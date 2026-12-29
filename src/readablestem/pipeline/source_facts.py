@@ -49,7 +49,7 @@ from readablestem.core.types import (
     Notice,
     SourceFacts,
 )
-from readablestem.pipeline import font_codes, glyph_boxes, layout, page_type, text_pass
+from readablestem.pipeline import font_codes, glyph_boxes, page_type, pdf_pages, text_pass
 from readablestem.pipeline.notices import (
     CUT_OFF,
     REPAIRED,
@@ -205,12 +205,12 @@ def _has_lang(doc) -> bool:
 def _has_title(doc) -> bool:
     """A metadata title a reader can use: not empty, a file name or a tool's default
     (layout's own test, the one that decides the HTML's title)."""
-    return layout._meaningful_title((doc.metadata or {}).get("title")) is not None
+    return pdf_pages._meaningful_title((doc.metadata or {}).get("title")) is not None
 
 
 def _pictures(page) -> int:
     """Raster images drawn on the page at a readable size (layout's decoration limit)."""
-    least = layout.MIN_IMAGE_PT
+    least = pdf_pages.MIN_IMAGE_PT
     return sum(
         1
         for info in page.get_image_info()
@@ -244,7 +244,7 @@ def _bold_letters(page) -> list[tuple[float, float]]:
 
 def _bold_span(span) -> bool:
     font = str(span.get("font", "")).split("+", 1)[-1]
-    return bool(int(span.get("flags", 0)) & _BOLD_FLAG) or bool(layout._BOLD_FONT.search(font))
+    return bool(int(span.get("flags", 0)) & _BOLD_FLAG) or bool(pdf_pages._BOLD_FONT.search(font))
 
 
 def _plain_letter(ch) -> bool:
@@ -341,7 +341,7 @@ def measure(
         equations_flattened=sum(1 for e in equations if flattened_parts(e, first_fix.get(e.id))),
         tables=sum(1 for e in elements if e.kind is Kind.TABLE),
     )
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
@@ -357,7 +357,7 @@ def _repair_state(pdf_bytes: bytes) -> tuple[bool, int] | None:
     """Whether MuPDF had to repair the file when it opened it, and its page count; None when
     it cannot be opened (layout opened it, so this is not expected). Holds layout's lock and
     quiets MuPDF's messages, like `measure`."""
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
@@ -381,7 +381,7 @@ def structure_notices(pdf_bytes: bytes) -> list[Notice]:
     instead (`core.structure_move`): such a file carries `structure_bound.IGNORED_KEY`, and every
     part cut from it keeps it. Holds layout's lock like `measure`. Never raises: a file it cannot
     judge says nothing."""
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

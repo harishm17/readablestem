@@ -175,7 +175,7 @@ _NEUTRAL = {
 
 def scrub(text: str) -> str:
     """Model text as document text: invisible characters out, control characters out, the
-    marker brackets neutralised (`layout._TEXT_MAP`'s rule). Spaces are kept."""
+    marker brackets neutralised (`pdf_pages._TEXT_MAP`'s rule). Spaces are kept."""
     text = text.translate(_NEUTRAL)
     return "".join(c for c in text if c.isspace() or unicodedata.category(c) not in {"Cc", "Cf"})
 

@@ -35,7 +35,7 @@ from fixtures.web.support import (
 )
 from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.app import create_app
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope

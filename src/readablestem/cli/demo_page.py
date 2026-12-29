@@ -381,7 +381,7 @@ def print_to_pdf(page_html: str, *, paper: Paper, footer_html: str) -> bytes:
 def png_bytes(data: bytes, *, max_side_px: int = 2048) -> bytes:
     """Any raster PyMuPDF reads (JPEG, PNG, GIF...) -> PNG, long side capped, no alpha.
 
-    The cap matches what `layout.crop` sends, so a figure costs what it does in a real
+    The cap matches what `pdf_pages.crop` sends, so a figure costs what it does in a real
     document.
     """
     import pymupdf

@@ -4,9 +4,9 @@ Untrusted input: MuPDF is C code parsing bytes from the internet, and some damag
 make it abort the whole process (a glibc double free while rendering). Before a page is
 extracted or rendered in this process, `page_facts.read` and `crop` have a child process do the
 same once (`_probe_pages`); a child that dies or hangs makes the file
-`LayoutError("unreadable")`. Before that, `page_facts.read` counts how far the selected pages'
+`PdfRefused("unreadable")`. Before that, `page_facts.read` counts how far the selected pages'
 drawing instructions inflate and refuses them over the content budget
-(`core.content_budget`, `LayoutError("content_too_large")`), since every step parses them.
+(`core.content_budget`, `PdfRefused("content_too_large")`), since every step parses them.
 MuPDF's own error and warning printing is switched off: it quotes content-stream tokens
 and resource names from the PDF, which must not reach the logs.
 
@@ -18,44 +18,38 @@ is finished so its content does not stay in memory even that long.
 
 from __future__ import annotations
 
-from readablestem.pipeline.layout.access import (
+from readablestem.pipeline.pdf_pages.access import (
     _LOCK,
     CROP_PAD,
     crop,
     release,
 )
-from readablestem.pipeline.layout.blocks import (
-    REASON_ABSTRACT,
-    REASON_LARGER_FONT,
-    REASON_NUMBERED,
-    _line_break,
+from readablestem.pipeline.pdf_pages.context import (
+    PdfRefused,
 )
-from readablestem.pipeline.layout.context import (
-    LayoutError,
-)
-from readablestem.pipeline.layout.document import (
-    REASON_IMAGE_HEADING,
-    REASON_TAGGED,
-    _meaningful_title,
-    heading_levels,
-    page_read_level,
-    tagged_level,
-)
-from readablestem.pipeline.layout.drawings import (
+from readablestem.pipeline.pdf_pages.crop_edges import clear_region
+from readablestem.pipeline.pdf_pages.drawings import (
     MIN_IMAGE_PT,
     _page_paths,
 )
-from readablestem.pipeline.layout.edges import clear_region
-from readablestem.pipeline.layout.glyphs import (
+from readablestem.pipeline.pdf_pages.glyphs import (
     _BOLD_FONT,
     _TEXT_MAP,
     _Char,
 )
-from readablestem.pipeline.layout.joins import (
-    REASON_HALF_FRACTION,
+from readablestem.pipeline.pdf_pages.headings import (
+    REASON_ABSTRACT,
+    REASON_IMAGE_HEADING,
+    REASON_LARGER_FONT,
+    REASON_NUMBERED,
     REASON_RUN_IN_LABEL,
+    REASON_TAGGED,
+    heading_levels,
+    page_read_level,
+    tagged_level,
 )
-from readablestem.pipeline.layout.rows import (
+from readablestem.pipeline.pdf_pages.line_joins import _line_break
+from readablestem.pipeline.pdf_pages.page_text import (
     CheckPage,
     FormField,
     Glyph,
@@ -68,7 +62,9 @@ from readablestem.pipeline.layout.rows import (
     page_rules,
     take_form_fields,
 )
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.page_visit import _meaningful_title
+from readablestem.pipeline.pdf_pages.shared import (
+    REASON_HALF_FRACTION,
     _Row,
 )
 
@@ -89,7 +85,7 @@ __all__ = [
     "FormField",
     "Glyph",
     "Highlight",
-    "LayoutError",
+    "PdfRefused",
     "Strike",
     "_Char",
     "_Row",

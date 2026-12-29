@@ -269,7 +269,9 @@ def _writing_not_transcribed(fix: Fix) -> bool:
 
 def from_fixes(elements: Iterable[Element], fixes: Iterable[Fix]) -> list[Notice]:
     """The notices that follow from these fixes, one per (code, element), in reading order."""
-    from readablestem.pipeline import assemble_tables  # (it imports the layout, which imports this)
+    from readablestem.pipeline import (
+        assemble_tables,  # (it imports `pdf_pages`, which imports this)
+    )
 
     elements = sorted(elements, key=lambda e: e.order)
     fixes = list(fixes)

@@ -6,9 +6,9 @@ line), and xy-pic does the same with its own fonts. The text layer reads those g
 characters: a triangle's slanted side came out as a paragraph of 17 quote marks, and no
 figure existed to hold the drawing (F-550).
 
-`layout._text_blocks` takes the glyphs of these fonts out of the text blocks it returns (one
+`page_text._text_blocks` takes the glyphs of these fonts out of the text blocks it returns (one
 place, so rows, the text pass's glyphs and the line reader all see text without them) and
-leaves them in one block of type `GLYPHS`. `layout._read_page`, where the page's drawings are
+leaves them in one block of type `GLYPHS`. `page_visit._read_page`, where the page's drawings are
 gathered, turns that block into entries of the page's drawing list (`strokes`), so the figure
 clustering, the page type and the ink analysis see a drawing.
 

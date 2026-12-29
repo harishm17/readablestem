@@ -403,9 +403,9 @@ def _classify(exc: BaseException) -> dict[str, Any]:
     from readablestem.config import ConfigError
     from readablestem.core.budget import BudgetExceeded
     from readablestem.models.pricing import UnknownModelError
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
 
-    if isinstance(exc, LayoutError):
+    if isinstance(exc, PdfRefused):
         return {"kind": "layout", "code": str(exc.code), "message": str(exc)}
     if isinstance(exc, BudgetExceeded):
         return {"kind": "budget", "scope": str(exc.scope), "message": str(exc)}

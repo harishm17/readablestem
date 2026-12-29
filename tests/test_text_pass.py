@@ -20,7 +20,7 @@ from readablestem.core.types import (
     Notice,
 )
 from readablestem.pipeline import language, text_pass
-from readablestem.pipeline.layout import Glyph
+from readablestem.pipeline.pdf_pages import Glyph
 from readablestem.pipeline.text_pass import (
     PdfLink,
     PdfText,

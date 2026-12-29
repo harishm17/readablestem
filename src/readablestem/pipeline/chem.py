@@ -1,25 +1,12 @@
-r"""Chemistry in text: finding formulas, ions and reactions in a PDF's text layer, and the
-`\ce{...}` (mhchem) subset the equation step accepts. Pure string work; no PDF, no model.
+r"""The `\ce{...}` (mhchem) subset that LaTeX from a model or a person may use, written as plain
+LaTeX (`ce_to_latex`, `convert_ce_commands`), and the MathML repairs a chemical formula needs
+(`arrows_as_operators`, `group_element_symbols`). Pure string work; no PDF, no model
+(docs/chemistry.md).
 
-Two jobs, one module because they share one idea of what a chemical formula is
-(docs/chemistry.md):
-
-**Detection** (`label_words`, `formulas`, `reactions`). Layout gives each prose row as words
-whose characters carry a script kind ("sub", "sup" or None, as `layout._script_glyphs` found
-them). A word is a *formula* when its letters read as element symbols and it carries evidence
-only chemistry has: a lowered number on an element or a bracket (`H2O`, `Al2(SO4)3`), a raised
-charge (`Na+`, `SO4 2-`, `Fe3+`), or a state symbol (`NaCl(aq)`). A word that reads as elements
-but has none of those (`HCl`, `NaOH`) is *bare*: it only counts inside a reaction, an arrow with
-formulas on both sides. The scripts are required: plain letters and digits that a PDF flattened
-(`H2O` set at one size) cannot be told from a word, so they are left alone. A word that is not
-made of element symbols is never a formula (`cm3`, `m2`, `Kw`, `Nature1`), and a raised number
-with no sign is an exponent or a footnote, not a charge.
-
-**Conversion** (`ce_to_latex`, `convert_ce_commands`). The equation model may write chemistry as
-`\ce{H2O}`, `\ce{SO4^2-}`, `\ce{2 H2 + O2 <=> 2 H2O}`. The strict LaTeX converter cannot read it,
-so the subset below is turned into plain LaTeX first. Anything outside the subset raises
-`CeError` and the caller leaves the `\ce` alone, which the LaTeX check then refuses: a reading we
-cannot convert is never guessed.
+A model may write chemistry as `\ce{H2O}`, `\ce{SO4^2-}`, `\ce{2 H2 + O2 <=> 2 H2O}`. The strict
+LaTeX converter cannot read it, so the subset below is turned into plain LaTeX first. Anything
+outside the subset raises `CeError` and the caller leaves the `\ce` alone, which the LaTeX check
+then refuses: a reading we cannot convert is never guessed.
 
 Supported: species of element symbols with lowered counts (`H2O`, `C6H12O6`), brackets and
 parentheses with counts (`Ca(OH)2`, `[Cu(NH3)4]^2+`), charges (`Na+`, `OH-`, `SO4^2-`,
@@ -48,12 +35,6 @@ STATE_SYMBOLS = frozenset({"aq", "s", "l", "g"})
 # Arrow glyphs a reaction is written with. The shaft of a long arrow ("−→", set as a minus
 # glued to the head in some fonts) is a dash in front of the head.
 ARROW_HEADS = frozenset("→⟶⇌⇄↔⟷←⟵⇋⇒⟹")
-
-
-# ============================================================================ detection
-
-
-# ============================================================================ conversion
 
 
 class CeError(ValueError):

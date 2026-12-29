@@ -99,7 +99,7 @@ FLAT_DPI = 100
 FLAT_LIGHT = 2.0  # text lighter than this contrast against white can be lost on the page
 CHAR_FILLED, CHAR_STROKED, CHAR_CLIPPED = 16, 32, 64  # mupdf.FZ_STEXT_FILLED, ...
 IMAGE_FLAGS = pymupdf.TEXT_PRESERVE_IMAGES | pymupdf.TEXT_MEDIABOX_CLIP
-# The flags of the one text extraction per page (`layout.TEXT_FLAGS` is this): defined
+# The flags of the one text extraction per page (`access.TEXT_FLAGS` is this): defined
 # here so the upload probe can read pages the same way without importing layout.
 TEXT_FLAGS = (
     pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP | pymupdf.TEXT_ACCURATE_BBOXES
@@ -287,10 +287,10 @@ HANDWRITTEN_PAGE = "handwritten_page"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 UNREAD_PAGE = "unread_page"  # painted, but nothing could be read from it
 # Layout raised while reading the page (a bug, not a property of the page): kept as its image,
-# the other pages are read. Set by `layout.page_facts`, never by `kept_reason`.
+# the other pages are read. Set by `pdf_pages.page_facts`, never by `kept_reason`.
 PAGE_READ_FAILED = "page_read_failed"
 # The page could not be drawn in the probe's child process (it crashed or ran out of time or
-# memory there): not read at all, no picture of it either. Set by `layout.page_facts`.
+# memory there): not read at all, no picture of it either. Set by `pdf_pages.page_facts`.
 PAGE_NOT_RENDERED = "page_not_rendered"
 # The page reader took the page and did not build it, so it is not converted yet: its picture,
 # with the text lines the PDF stores (`page_reader_pass`). One code for each cause.
@@ -316,7 +316,7 @@ def drawn_size(span: dict[str, Any]) -> float:
     font with the matrix [1 0 0 -1 0 0] and sets it at 72 over the printer's resolution, so
     10 pt text is stated as 0.24 pt (300 dpi) or 0.12 pt (600 dpi). There the font's height in
     its own units times the stated size is what the reader sees. Layout writes this over the
-    span's `size` where it reads the text (`layout._text_blocks`)."""
+    span's `size` where it reads the text (`page_text._text_blocks`)."""
     size = float(span.get("size", TINY_PT))
     if size >= TINY_PT:
         return size
@@ -861,7 +861,7 @@ def text_stats(
 @dataclass(frozen=True)
 class Unseen:
     """What nobody sees on a page although its span looks visible. Nothing in it can be changed:
-    it is kept with the open document (`layout.access`)."""
+    it is kept with the open document (`pdf_pages.access`)."""
 
     covered: frozenset[tuple]  # `TextStats.covered`, for `is_covered`
     faint: tuple[BBox, ...]  # the boxes of those characters, in unrotated page space

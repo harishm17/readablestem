@@ -45,8 +45,8 @@ from readablestem.core.types import (
     inline_marker,
 )
 from readablestem.pipeline import not_equation
-from readablestem.pipeline.layout.lists import marker_readings
 from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words, notes_words
+from readablestem.pipeline.pdf_pages.lists import marker_readings
 from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
     STRUCTURE_KEY,

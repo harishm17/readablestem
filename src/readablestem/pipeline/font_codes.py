@@ -6,7 +6,7 @@ code points, or plain letters that are not what is printed (Symbol's "h" is eta)
 then drops the control characters without a trace ("effects" becomes "eects", a bullet vanishes
 and its list becomes one paragraph) and passes the rest on as they are. This module is the one
 place a code is mapped. It rewrites, in place, the raw text
-dictionary of one page (`layout._text_blocks`) before anything else reads it, so rows, list
+dictionary of one page (`page_text._text_blocks`) before anything else reads it, so rows, list
 markers, maths detection and every output see the mapped character:
 
 - tables keyed on the font's base name (`_TABLES`): the Symbol family, Math1, Wingdings, MT-Extra,

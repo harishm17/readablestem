@@ -11,7 +11,7 @@ from typing import Protocol
 
 
 class Glyph(Protocol):
-    """What the rule reads of a character of a row (`layout._Char`)."""
+    """What the rule reads of a character of a row (`pdf_pages._Char`)."""
 
     @property
     def c(self) -> str: ...

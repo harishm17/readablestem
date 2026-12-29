@@ -103,8 +103,8 @@ from readablestem.pipeline import (
     image_page,
     inline_text,
     language,
-    layout,
     page_reader_numbered,
+    pdf_pages,
     reading_alternatives,
     source_facts,
     table_html,
@@ -1645,7 +1645,7 @@ class _Walker:
         medium = out.medium or ctx.medium
         reasons = [image_page.IMAGE_PAGE_REASON]
         if kind is Kind.HEADING:
-            reasons.append(f"{layout.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
+            reasons.append(f"{pdf_pages.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
         fields: dict[str, object] = dict(extra or {})
         if out.term_end:
             fields["term_end"] = out.term_end

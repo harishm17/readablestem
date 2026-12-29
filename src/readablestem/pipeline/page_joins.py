@@ -42,10 +42,10 @@ from readablestem.core import inline, triage
 from readablestem.core.types import Element, Fix, Kind, LaterPart
 from readablestem.pipeline import image_page
 from readablestem.pipeline.assemble_tables import rebuilt_grid, repeats_header
-from readablestem.pipeline.layout.joins import text_goes_on
-from readablestem.pipeline.layout.shared import REASON_CONTINUED
 from readablestem.pipeline.page_reader_build import OMITTED_WORDS_REASON, PageReport
 from readablestem.pipeline.page_reader_layer_check import cited_lines
+from readablestem.pipeline.pdf_pages.line_joins import text_goes_on
+from readablestem.pipeline.pdf_pages.shared import REASON_CONTINUED
 
 REASON_JOINED_PAGES = "joined across pages"
 

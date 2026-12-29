@@ -319,7 +319,7 @@ def edit_element(
 # --------------------------------------------------------------------------- a region of a page
 
 REGION_PAD_PT = 2.0  # a little page round the region in its crop
-REGION_DPI = 200  # as the conversion's own crops (`layout.crop`)
+REGION_DPI = 200  # as the conversion's own crops (`pdf_pages.crop`)
 REGION_MAX_SIDE_PX = 2048
 PICTURE = "picture"
 EQUATION = "equation"

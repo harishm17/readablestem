@@ -27,7 +27,7 @@ from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.core.types import BBox, Element
 from readablestem.pipeline import glyph_boxes, page_type
-from readablestem.pipeline.layout.context import LayoutError
+from readablestem.pipeline.pdf_pages.context import PdfRefused
 
 DOCUMENT_CACHE_SIZE = 4
 DOCUMENT_CACHE_TTL_S = 120.0  # a cached document unused for this long is closed
@@ -303,7 +303,7 @@ def page_rotation(pdf_bytes: bytes, page: int) -> int:
 
 
 def displayed(pdf_bytes: bytes, page: int, boxes: Sequence[BBox]) -> list[BBox]:
-    """Boxes of `page_blocks` in display coordinates (`layout.check_page`'s): as the page is
+    """Boxes of `page_blocks` in display coordinates (`pdf_pages.check_page`'s): as the page is
     shown, after its /Rotate."""
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None or not sheet.rotation % 360:
@@ -533,7 +533,7 @@ def _ensure_probed(pdf_bytes: bytes, key: str, pages: list[int]) -> None:
         _PROBED.popitem(last=False)
 
 
-def probe_failures(pdf_bytes: bytes, key: str, pages: list[int]) -> dict[int, LayoutError]:
+def probe_failures(pdf_bytes: bytes, key: str, pages: list[int]) -> dict[int, PdfRefused]:
     """Probe the pages of this document that have not passed a probe yet, and find the
     pages that fail it: page -> the error of its own probe. Hold `_LOCK`.
 
@@ -547,11 +547,11 @@ def probe_failures(pdf_bytes: bytes, key: str, pages: list[int]) -> dict[int, La
     probes or `PROBE_SEARCH_S` seconds without finishing."""
     done = _PROBED.get(key, set())
     todo = [page for page in pages if page not in done]
-    failed: dict[int, LayoutError] = {}
+    failed: dict[int, PdfRefused] = {}
     if todo:
         try:
             _probe_pages(pdf_bytes, todo)
-        except LayoutError as first:
+        except PdfRefused as first:
             failed = _halve(pdf_bytes, todo, first)
         _PROBED[key] = done | (set(todo) - set(failed))
     if key in _PROBED:
@@ -561,13 +561,13 @@ def probe_failures(pdf_bytes: bytes, key: str, pages: list[int]) -> dict[int, La
     return failed
 
 
-def _halve(pdf_bytes: bytes, pages: list[int], first: LayoutError) -> dict[int, LayoutError]:
+def _halve(pdf_bytes: bytes, pages: list[int], first: PdfRefused) -> dict[int, PdfRefused]:
     """The failing pages of `pages`, which are known to fail together with the error `first`."""
-    failed: dict[int, LayoutError] = {}
+    failed: dict[int, PdfRefused] = {}
     probes = 0
     started = time.monotonic()
 
-    def probe(group: list[int]) -> LayoutError | None:
+    def probe(group: list[int]) -> PdfRefused | None:
         nonlocal probes
         left = PROBE_SEARCH_S - (time.monotonic() - started)
         if probes >= PROBE_SEARCH_MAX or left <= 0:
@@ -575,13 +575,13 @@ def _halve(pdf_bytes: bytes, pages: list[int], first: LayoutError) -> dict[int, 
         probes += 1
         try:
             _probe_pages(pdf_bytes, group, left)
-        except LayoutError as exc:
+        except PdfRefused as exc:
             if time.monotonic() - started >= PROBE_SEARCH_S:
                 raise first from None  # the clock ended it: not the fault of these pages
             return exc
         return None
 
-    def split(group: list[int], error: LayoutError) -> None:
+    def split(group: list[int], error: PdfRefused) -> None:
         if len(group) == 1:
             failed[group[0]] = error
             return
@@ -597,7 +597,7 @@ def _halve(pdf_bytes: bytes, pages: list[int], first: LayoutError) -> dict[int, 
 
 
 def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = None) -> None:
-    """Extract and render `pages` in a child process; LayoutError("unreadable") if it crashes,
+    """Extract and render `pages` in a child process; PdfRefused("unreadable") if it crashes,
     "too_complex" if it takes too long or runs out of memory (killed from outside included).
     `at_most_s` cuts the child's time limit to that many seconds.
 
@@ -634,36 +634,36 @@ def _probe_pages(pdf_bytes: bytes, pages: list[int], at_most_s: float | None = N
             env=child_env(),  # no keys or secrets for the process that reads the PDF
         )
     except subprocess.TimeoutExpired:
-        raise LayoutError("too_complex", "the PDF took too long to render") from None
+        raise PdfRefused("too_complex", "the PDF took too long to render") from None
     # (the child's own memory cap answers "memory"; a SIGKILL that is not this process's, whose
     # timeout is caught above, is the kernel's memory killer)
     if (
         result.returncode == 0 and result.stdout == b"memory"
     ) or result.returncode == -signal.SIGKILL:
-        raise LayoutError("too_complex", "the PDF needs more memory than a page may use")
+        raise PdfRefused("too_complex", "the PDF needs more memory than a page may use")
     if result.returncode != 0 or result.stdout != b"ok":
-        raise LayoutError("unreadable", "the PDF could not be rendered")
+        raise PdfRefused("unreadable", "the PDF could not be rendered")
 
 
 def runnable(pdf_bytes: bytes) -> bytes:
     """`pdf_bytes` as bytes MuPDF may run (`structure_move.for_pages`: the structure tree moved
     off the catalog; only bytes `move` made in this process pass through). Every open of a PDF
     here, and every child that reads one, is given these, so no page is run with a tree for MuPDF
-    to walk. Raises `LayoutError` where the file cannot be read."""
+    to walk. Raises `PdfRefused` where the file cannot be read."""
     if not pdf_bytes:
-        raise LayoutError("unreadable", "the file is empty")
+        raise PdfRefused("unreadable", "the file is empty")
     try:
         return structure_move.for_pages(pdf_bytes)
     except content_budget.ContentTooLarge as exc:
-        raise LayoutError("content_too_large", str(exc)) from None
+        raise PdfRefused("content_too_large", str(exc)) from None
     except structure_move.MovedTooLarge:
-        raise LayoutError(
+        raise PdfRefused(
             "content_too_large", "the file holds far more than its size says"
         ) from None
     except structure_move.Encrypted:
-        raise LayoutError("encrypted", "the PDF needs a password to open") from None
+        raise PdfRefused("encrypted", "the PDF needs a password to open") from None
     except structure_move.NoPages:
-        raise LayoutError("no_pages", "the PDF has no pages") from None
+        raise PdfRefused("no_pages", "the PDF has no pages") from None
     except structure_move.NotMoved as exc:
         raise unreadable(exc, "the file could not be opened as a PDF") from exc
 
@@ -671,10 +671,10 @@ def runnable(pdf_bytes: bytes) -> bytes:
 def unreadable(exc: BaseException, message: str) -> Exception:
     """What a failure of MuPDF on the file is raised as: `MemoryError` where an allocation failed
     (the conversion child ends "conversion_oom", `web.conversion_child._classify`: the file needs
-    more than a conversion may use), else `LayoutError("unreadable")`."""
+    more than a conversion may use), else `PdfRefused("unreadable")`."""
     if isinstance(exc, structure_move.OutOfMemory) or structure_move.out_of_memory(exc):
         return MemoryError("the file needs more memory than a conversion may use")
-    return LayoutError("unreadable", message)
+    return PdfRefused("unreadable", message)
 
 
 def _open(pdf_bytes: bytes) -> pymupdf.Document:
@@ -685,10 +685,10 @@ def _open(pdf_bytes: bytes) -> pymupdf.Document:
         raise unreadable(exc, "the file could not be opened as a PDF") from exc
     if not doc.is_pdf:  # MuPDF sniffs content and happily opens a PNG as a 1-page document
         doc.close()
-        raise LayoutError("unreadable", "the file is not a PDF")
+        raise PdfRefused("unreadable", "the file is not a PDF")
     if doc.needs_pass:
         doc.close()
-        raise LayoutError("encrypted", "the PDF needs a password to open")
+        raise PdfRefused("encrypted", "the PDF needs a password to open")
     return doc
 
 
@@ -701,24 +701,24 @@ def _check_content(check: Callable[[], None]) -> None:
     try:
         check()
     except content_budget.ContentTooLarge as exc:
-        raise LayoutError("content_too_large", str(exc)) from None
+        raise PdfRefused("content_too_large", str(exc)) from None
 
 
 def _select_pages(page_count: int, pages: list[int] | None, max_pages: int | None) -> list[int]:
     if page_count == 0:
-        raise LayoutError("no_pages", "the PDF has no pages")
+        raise PdfRefused("no_pages", "the PDF has no pages")
     if pages is None:
         selected = list(range(page_count))
     else:
         selected = sorted(set(pages))
         if not selected:
-            raise LayoutError("no_pages", "no pages were requested")
+            raise PdfRefused("no_pages", "no pages were requested")
         if selected[0] < 0 or selected[-1] >= page_count:
-            raise LayoutError(
+            raise PdfRefused(
                 "page_out_of_range", f"page index out of range; the PDF has {page_count} pages"
             )
     if max_pages is not None and len(selected) > max_pages:
-        raise LayoutError(
+        raise PdfRefused(
             "too_many_pages", f"{len(selected)} pages requested; the limit is {max_pages}"
         )
     return selected

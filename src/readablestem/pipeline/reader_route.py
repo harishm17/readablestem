@@ -13,8 +13,8 @@ that matter later:
 
 A page with only typed text or drawings is always read. A page of R1 with no typed reason beside it
 (`PageRoute.also`) holds what the job is asked about first, so it is read only with the job's
-image-pages option (`takes`). A blank page is never read (`layout.page_facts`), nor is a page that
-cannot be drawn.
+image-pages option (`takes`). A blank page is never read (`pdf_pages.page_facts`), nor is a page
+that cannot be drawn.
 
 Results stored before 2026-12-29 also have R2 (typed maths) and reasons for a figure, a table and a
 gap in the text layer: the elements an analysis of the page made told those apart.

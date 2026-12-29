@@ -1,5 +1,5 @@
 """`equation_score`: the cheap, explainable "does this text look like maths" score, and the maths
-fonts and character sets it is made of. `pipeline.layout` reads them."""
+fonts and character sets it is made of. `pipeline.pdf_pages` reads them."""
 
 from __future__ import annotations
 

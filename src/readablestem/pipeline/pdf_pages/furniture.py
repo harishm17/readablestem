@@ -9,12 +9,12 @@ import re
 import pymupdf
 
 from readablestem.core.types import BBox
-from readablestem.pipeline.layout.access import _cached_page
-from readablestem.pipeline.layout.figures import (
+from readablestem.pipeline.pdf_pages.access import _cached_page
+from readablestem.pipeline.pdf_pages.figures import (
     FULL_PAGE_FRACTION,
     _image_xrefs,
 )
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.shared import (
     _area,
     _Display,
 )

@@ -55,7 +55,7 @@ from readablestem.core.types import (
     Status,
     TableGrid,
 )
-from readablestem.pipeline import hyphens, layout, page_reader, text_layer_compare
+from readablestem.pipeline import hyphens, page_reader, pdf_pages, text_layer_compare
 from readablestem.pipeline.font_codes import draws_no_letters
 from readablestem.pipeline.image_page import (
     IMAGE_PAGE_OMISSION_REASON,
@@ -63,17 +63,17 @@ from readablestem.pipeline.image_page import (
     Built,
     is_original,
 )
-from readablestem.pipeline.layout import access
-from readablestem.pipeline.layout.furniture import (
+from readablestem.pipeline.maths_marks import formulas
+from readablestem.pipeline.notices import LINES_MISSING_REASON
+from readablestem.pipeline.output_chars import NOT_TEXT
+from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
+from readablestem.pipeline.pdf_pages import access
+from readablestem.pipeline.pdf_pages.furniture import (
     MARGIN_BAND,
     box_zone,
     is_page_digits,
     page_is_picture,
 )
-from readablestem.pipeline.maths_marks import formulas
-from readablestem.pipeline.notices import LINES_MISSING_REASON
-from readablestem.pipeline.output_chars import NOT_TEXT
-from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
 from readablestem.pipeline.signs import MINUS, sign_class
 from readablestem.pipeline.text_layer_compare import UNNAMED, Stored, mathml_text, without
 
@@ -200,7 +200,7 @@ def cited_lines(hint: str | None) -> set[int]:
 PAGE_NUMBER_BAND: Final = 0.15  # a page number alone on its line this near the edge is furniture
 
 
-def _furniture_boxes(check: layout.CheckPage) -> list[tuple]:
+def _furniture_boxes(check: pdf_pages.CheckPage) -> list[tuple]:
     """The boxes of the page numbers alone on their line in the head or foot band."""
     return [
         row.bbox
@@ -260,7 +260,7 @@ def _layer(
     lines = page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
     if not lines:
         return skipped("no_layer")
-    check = layout.check_page(pdf_bytes, page)
+    check = pdf_pages.check_page(pdf_bytes, page)
     if check is None:
         return skipped("no_page")
     shown = access.displayed(pdf_bytes, page, [line.bbox for line in lines])
@@ -268,7 +268,7 @@ def _layer(
     furnished = _furniture_boxes(check)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
-    rules = cache(lambda: layout.page_rules(pdf_bytes, page))
+    rules = cache(lambda: pdf_pages.page_rules(pdf_bytes, page))
     layer = _Layer({}, {}, [], {}, set(), check.height, set(), rules)
     layer.clean = undecoded <= UNDECODED_SHARE * total
     for line in lines:

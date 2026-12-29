@@ -1,4 +1,4 @@
-"""layout.crop: region rendering, size limits, rotation, the document cache, threads, and
+"""pdf_pages.crop: region rendering, size limits, rotation, the document cache, threads, and
 the child-process probe that keeps a crashing PDF from taking the process down."""
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import glyph_boxes
-from readablestem.pipeline.layout import (
-    LayoutError,
+from readablestem.pipeline.pdf_pages import (
+    PdfRefused,
     access,
     clear_region,
     crop,
@@ -42,13 +42,13 @@ def block_pdf(label: str = "") -> bytes:
 
 
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_the_conversion():
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         crop(b"not a pdf", element((0, 0, 10, 10)))
     assert exc.value.code == "unreadable"
     doc = pymupdf.open()
     doc.new_page()
     locked = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="u", owner_pw="o")
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         crop(locked, element((0, 0, 10, 10)))
     assert exc.value.code == "encrypted"
 
@@ -68,10 +68,10 @@ def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unpr
         access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)"
     )
     data = block_pdf()
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         page_facts.read(data)
     assert exc.value.code == "unreadable"
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         crop(data, element((100, 100, 200, 150)))
     assert exc.value.code == "unreadable"
     # A SIGKILL this process did not send is the kernel's memory killer: the PDF asks for too
@@ -79,7 +79,7 @@ def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unpr
     monkeypatch.setattr(
         access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
     )
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         page_facts.read(data)
     assert exc.value.code == "too_complex"
 
@@ -88,7 +88,7 @@ def test_a_pdf_that_hangs_the_renderer_is_too_complex_not_a_hang(monkeypatch, un
     monkeypatch.setattr(access, "_PROBE_SCRIPT", "import time; time.sleep(60)")
     monkeypatch.setattr(access, "PROBE_TIMEOUT_S", 0.5)
     started = time.monotonic()
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         page_facts.read(block_pdf())
     assert exc.value.code == "too_complex" and time.monotonic() - started < 10
 

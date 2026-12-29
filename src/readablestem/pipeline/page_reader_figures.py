@@ -45,13 +45,13 @@ from readablestem.models.pricing import UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import ask_text
 from readablestem.pipeline import page_reader
-from readablestem.pipeline.layout import access
 from readablestem.pipeline.page_reader_answer import (
     AnswerRefused,
     Node,
     page_html_of,
     parse_answer,
 )
+from readablestem.pipeline.pdf_pages import access
 
 log = logging.getLogger(__name__)
 

@@ -11,8 +11,8 @@ import pymupdf
 
 from readablestem.core import images as pixel_budget
 from readablestem.core.types import BBox
-from readablestem.pipeline.layout.context import LayoutError
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.context import PdfRefused
+from readablestem.pipeline.pdf_pages.shared import (
     _Path,
 )
 
@@ -114,7 +114,7 @@ def _charge(memo: _DecodeMemo, started: float) -> None:
     the layout stops (`image_too_large`)."""
     memo.spent_s += time.perf_counter() - started
     if memo.spent_s > pixel_budget.DECODE_BUDGET_S:
-        raise LayoutError("image_too_large", "the pictures took too long to read")
+        raise PdfRefused("image_too_large", "the pictures took too long to read")
 
 
 def _decode_memo(doc: pymupdf.Document) -> _DecodeMemo:

@@ -1,7 +1,7 @@
 """Pages made of tens of thousands of tiny vector paths, or of thousands of notes.
 
 A scanned-looking or handwritten PDF can be 86,000 separate strokes a page, and reading 30 such
-pages once took minutes and gigabytes. These tests build small synthetic files (`layout_synth`)
+pages once took minutes and gigabytes. These tests build small synthetic files (`pdf_synth`)
 and check the guards: a page over the drawing cap is kept as its page image at once, the typed
 words under pen strokes are still read, and every one finishes under a bound set far above what
 it takes, so only a return of the old cost fails them.
@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import pymupdf
 
-from layout_synth import bordered_table_page, dots_page, ink_document, slide_with_ink
+from pdf_synth import bordered_table_page, dots_page, ink_document, slide_with_ink
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import page_type, text_pass
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 from steps_support import converted
 from work_support import cpu_limit
 

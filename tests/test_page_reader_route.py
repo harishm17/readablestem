@@ -35,10 +35,10 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     assemble,
     checked,
-    layout,
     page_reader_build,
     page_reader_pass,
     page_type,
+    pdf_pages,
     run,
 )
 from readablestem.pipeline.export_docx import export_docx
@@ -1799,14 +1799,14 @@ def test_pages_neither_check_could_look_at_are_one_required_question(looked, mon
     doc = pymupdf.open()
     for _ in range(3):
         doc.new_page().insert_text((72, 100), "Water the plants every day.", fontsize=14)
-    whole = layout.check_page
+    whole = pdf_pages.check_page
 
     def compare(pdf: bytes, page: int) -> Any:
         if page < 2:
             raise RuntimeError
         return whole(pdf, page)
 
-    monkeypatch.setattr(layout, "check_page", compare)
+    monkeypatch.setattr(pdf_pages, "check_page", compare)
     answer = '<answer>{"errors": []}</answer>' if looked else "no answer here"
     fake = FakeVisionClient(
         budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),

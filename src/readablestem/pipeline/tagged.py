@@ -17,7 +17,7 @@ uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
   model gives no usable description. It never goes into the output on its own.
 
 Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings and
-figures come from the one reader of the structure tree (`layout.stated`): the file's tree is
+figures come from the one reader of the structure tree (`pdf_pages.stated`): the file's tree is
 read from the private key it was moved to (`core.structure_move`), never by MuPDF. A heading is an
 element whose standard type (the roles mapped) is `H1` to `H6`, with the characters its own marked
 sequences own, whatever level the rest of the page can be stated at (`stated.tags`). One whose own
@@ -37,8 +37,8 @@ import pymupdf
 
 from readablestem.core import structure_move
 from readablestem.core.types import BBox, Element, Kind
-from readablestem.pipeline import layout, validate
-from readablestem.pipeline.layout import REASON_TAGGED, stated
+from readablestem.pipeline import pdf_pages, validate
+from readablestem.pipeline.pdf_pages import REASON_TAGGED, stated
 
 log = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
     """The tagged headings and figure alt texts of the analysed `pages` (0-based); empty
     for an untagged PDF. Never raises. Holds layout's PyMuPDF lock."""
     wanted = set(pages)
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

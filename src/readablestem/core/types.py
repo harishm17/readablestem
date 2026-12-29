@@ -742,7 +742,7 @@ class ScriptRun(_Span):
 # there in `text`, written as `<br>` in its place (`pipeline.inline_text`). It moves with its
 # space when a reviewer edits the words and is dropped when the space goes, like every span.
 # "page": the page number an entry of a table of contents ends in, as the file printed it
-# (`<span class="page-number">`; `layout.elements`). The entry's `text` keeps it after a space.
+# (`<span class="page-number">`; `pdf_pages.headings`). The entry's `text` keeps it after a space.
 # Later kinds are new values here, not new fields.
 # "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
 # "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
@@ -987,7 +987,7 @@ class GlyphContext(BaseModel):
 
 # A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
 # `stop` (docs/layout.md "Glyph ownership"). A glyph is one inked character of the page's text
-# layer, numbered per page as layout first reads it (`layout.rows.number_glyphs`).
+# layer, numbered per page as layout first reads it (`pdf_pages.page_text.number_glyphs`).
 GlyphRange = tuple[int, int, int]
 
 # Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
@@ -1562,7 +1562,7 @@ ReaderReason = Literal[
 class PageRoute(BaseModel):
     """Which pages the page reader takes, and why (`pipeline.reader_route`): one row per page with
     something on it. Content-free: codes and counts. Decided before any page is read
-    (`pipeline.layout.page_facts`), whether or not the job asks for the page.
+    (`pipeline.pdf_pages.page_facts`), whether or not the job asks for the page.
 
     - `route`: "r1" (visible content with no trustworthy reading) or "r3" (any other page). A
       result stored before 2026-12-29 may also have "r2" (typed maths);

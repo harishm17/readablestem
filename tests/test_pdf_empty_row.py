@@ -12,7 +12,7 @@ import pytest
 
 from readablestem.config import Settings
 from readablestem.core import uid
-from readablestem.pipeline.layout import LayoutError, access, page_facts
+from readablestem.pipeline.pdf_pages import PdfRefused, access, page_facts
 from readablestem.pipeline.run import convert_pdf
 from steps_support import offline_client
 
@@ -88,7 +88,7 @@ def test_a_page_that_raises_is_still_read_or_is_its_picture_and_a_notice(
             raise KeyError(SENTENCE)
 
         monkeypatch.setattr(page_facts, "_typed_text_on", unreadable)
-    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.layout"):
+    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.pdf_pages"):
         result = _convert(_document())
     kept = [f.review for f in result.fixes if f.reason == "page_read_failed"]
     said = [n.page for n in result.notices if n.code == "page_read_failed"]
@@ -168,7 +168,7 @@ def test_a_page_that_cannot_be_drawn_is_a_note_and_a_decision_and_the_others_are
         return real_load(self, page_id)
 
     monkeypatch.setattr(pymupdf.Document, "load_page", load_page)
-    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.layout"):
+    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.pdf_pages"):
         result = _convert(pdf)
     assert 2 not in loaded and {0, 1, 3, 4} <= set(loaded)  # page 3 is never built
     with pymupdf.open("pdf", pdf) as again:  # built here, apart from the conversion
@@ -189,6 +189,6 @@ def test_a_document_in_which_no_page_can_be_drawn_still_fails(monkeypatch):
     monkeypatch.setattr(access, "_PROBED", OrderedDict())
     # (a child that dies by SIGKILL is the kernel's memory killer, "too_complex": a crash is not)
     monkeypatch.setattr(access, "_PROBE_SCRIPT", "import os; os._exit(7)")
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         page_facts.read(_document(3))
     assert exc.value.code == "unreadable"

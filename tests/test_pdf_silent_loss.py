@@ -15,7 +15,7 @@ from fixtures.handwriting.make_fixtures import (
     scan_png,
 )
 from readablestem.pipeline import page_reader
-from readablestem.pipeline.layout import access, page_facts
+from readablestem.pipeline.pdf_pages import access, page_facts
 from readablestem.web import pdf_probe
 
 LETTER = (612.0, 792.0)

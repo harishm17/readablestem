@@ -25,7 +25,7 @@ back a `Deck`. Deterministic, no model calls.
    slide title, and at most `MAX_SUBTITLE_ROWS` other lines in its body) when the file's first
    page is one too. A deck that starts on a title slide has that slide's title as its title
    (`Deck.starts`). When the file holds more than one deck, or a deck has a title, each heading
-   on a deck's pages says which deck it is in (`DECK_REASON`), and `layout.heading_levels`
+   on a deck's pages says which deck it is in (`DECK_REASON`), and `pdf_pages.heading_levels`
    judges heading sizes deck by deck: a deck's title is level 1, each page's largest heading
    is its slide's title, one level for every slide whatever its size, and every other heading
    of the deck is under them, so the written outline is the document's title, then each deck's

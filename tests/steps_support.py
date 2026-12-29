@@ -17,7 +17,7 @@ from readablestem.models import make_vision_client
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import page_reader_pass, run
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 
 # The fields of a figure answer beyond its alt text, for a figure that needs none of them.
 NO_FIGURE_DETAILS = {

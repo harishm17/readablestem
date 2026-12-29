@@ -1,4 +1,4 @@
-"""What is known of the document being read (`_Document`), the refusal of a file (`LayoutError`)
+"""What is known of the document being read (`_Document`), the refusal of a file (`PdfRefused`)
 and the guard that keeps one failing page from stopping the document (`_PageGuard`).
 """
 
@@ -15,7 +15,7 @@ from readablestem.models.pricing import UnknownModelError
 from readablestem.pipeline import page_type
 from readablestem.pipeline.step_facts import PageTrace
 
-log = logging.getLogger("readablestem.pipeline.layout")
+log = logging.getLogger("readablestem.pipeline.pdf_pages")
 
 
 @dataclass
@@ -38,7 +38,7 @@ class _Document:
     ink: page_type.InkBudget = field(default_factory=page_type.InkBudget)
 
 
-class LayoutError(ValueError):
+class PdfRefused(ValueError):
     """The PDF cannot be processed. `code` is a category, safe to log."""
 
     def __init__(self, code: str, message: str) -> None:
@@ -58,7 +58,7 @@ _STOPS: tuple[type[Exception], ...] = (
     BudgetExceeded,
     ConfigError,
     UnknownModelError,
-    LayoutError,
+    PdfRefused,
 )
 
 

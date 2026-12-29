@@ -7,7 +7,7 @@ brackets and the pieces of built-up ones, so the text layer gives U+FFFD or one 
 private-use codes. The file still names each glyph, inside the embedded font program, and
 `glyph-names.tsv` (data/README.md) says which character each name is.
 
-`recover` is the second step of the ladder `layout._text_blocks` runs, for the glyphs the
+`recover` is the second step of the ladder `page_text._text_blocks` runs, for the glyphs the
 file's own table left undecoded (the first step is MuPDF's; a font whose slot names are not
 in the data file, the MathTime fonts, has its own names in `font_codes`, asked first);
 `font_codes.remap` is the third

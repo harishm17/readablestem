@@ -11,7 +11,7 @@ import pymupdf
 
 from readablestem.core.types import BBox
 from readablestem.pipeline import page_type
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.shared import (
     _Display,
     _Path,
     _Straight,

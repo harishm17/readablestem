@@ -17,7 +17,7 @@ from readablestem.core.types import BBox
 from readablestem.pipeline import (
     chem,
 )
-from readablestem.pipeline.layout.glyphs import (
+from readablestem.pipeline.pdf_pages.glyphs import (
     _Char,
     _clean,
 )
@@ -315,3 +315,6 @@ def _area(box: BBox) -> float:
 
 # On a table: it goes on from the last table of the page before (`page_joins` says so).
 REASON_CONTINUED = "continued from previous page"
+
+# A display equation's crop shows half of a stacked fraction: the equation step lowers its trust.
+REASON_HALF_FRACTION = "half a fraction"

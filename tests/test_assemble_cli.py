@@ -31,7 +31,7 @@ from readablestem.core.types import (
 )
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, heading_step, layout
+from readablestem.pipeline import equation_step, figure_step, heading_step, pdf_pages
 from steps_support import pages_read_as
 
 TITLE = "Private lecture notes on kinematics"
@@ -125,7 +125,7 @@ def pipeline(monkeypatch, tmp_path) -> Pipeline:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))  # where answers are kept
     fake = Pipeline()
     fake.asked = pages_read_as(monkeypatch, fake.elements(), title=TITLE)
-    monkeypatch.setattr(layout, "crop", fake.crop)
+    monkeypatch.setattr(pdf_pages, "crop", fake.crop)
     monkeypatch.setattr(heading_step, "heading_fixes", fake.heading_fixes)
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
     monkeypatch.setattr(figure_step, "describe", fake.transcribe)

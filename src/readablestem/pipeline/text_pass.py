@@ -53,7 +53,7 @@ Every notice is optional ("Worth a look"); nothing here adds a decision.
 How a rectangle on the page becomes offsets into `Element.text`: layout does not keep
 where each character of an element's text was printed (the text is cleaned, joined
 across lines and dehyphenated), so the pass reads the page's glyphs again
-(`layout.page_glyphs`, with their colours) and aligns the element's text with the
+(`pdf_pages.page_glyphs`, with their colours) and aligns the element's text with the
 glyphs inside its box (`align`: `difflib.SequenceMatcher` on the characters, spaces and
 inline markers left out). A link covers the characters whose glyph box is at least half
 inside its rectangle (`MIN_GLYPH_OVERLAP`), so a rectangle that grazes the next word does
@@ -99,15 +99,15 @@ from readablestem.pipeline import (
     glyph_boxes,
     inline_text,
     language,
-    layout,
     page_links,
     page_type,
+    pdf_pages,
     strike_rule,
 )
 from readablestem.pipeline import notices as notice_rules
-from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
-from readablestem.pipeline.layout.elements import heading_number
-from readablestem.pipeline.layout.glyphs import clean_text
+from readablestem.pipeline.pdf_pages import FormField, Glyph, Highlight, Strike
+from readablestem.pipeline.pdf_pages.glyphs import clean_text
+from readablestem.pipeline.pdf_pages.headings import heading_number
 
 log = logging.getLogger(__name__)
 
@@ -197,10 +197,10 @@ class PdfText:
     glyphs: dict[int, list[Glyph]] = field(default_factory=dict)
     annotations: int = 0  # link annotations of any kind on the analysed pages
     # Per page, the marks that may strike text through and the ones that may highlight it
-    # (`layout.page_paint`).
+    # (`pdf_pages.page_paint`).
     strikes: dict[int, list[Strike]] = field(default_factory=dict)
     highlights: dict[int, list[Highlight]] = field(default_factory=dict)
-    # Per page, its fillable fields (`layout.take_form_fields`): the notice, and the value of a
+    # Per page, its fillable fields (`pdf_pages.take_form_fields`): the notice, and the value of a
     # filled field as the run that says it is one.
     fields: dict[int, list[FormField]] = field(default_factory=dict)
     # Per page, the annotations that carry a comment, and the names of the files attached to
@@ -360,13 +360,13 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
 
     Glyphs are read on every page: they carry the colour, weight, slant and pitch of each
     character (`style_runs`, `colour_runs`), where links and strikes need them too.
-    `layout.page_facts.read` has already rendered these pages in its crash probe, so reading them in
-    this process is safe; PyMuPDF is not thread-safe, so this holds layout's lock like every
-    other PyMuPDF call. Raises whatever PyMuPDF raises.
+    `pdf_pages.page_facts.read` has already rendered these pages in its crash probe, so reading
+    them in this process is safe; PyMuPDF is not thread-safe, so this holds the lock of
+    `pdf_pages` like every other PyMuPDF call. Raises whatever PyMuPDF raises.
     """
     wanted = sorted(set(pages))
     found = PdfText()
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:
@@ -377,7 +377,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
                 in_doc = {p for p in wanted if 0 <= p < doc.page_count}
                 for number in sorted(in_doc):
                     page_type.turn_page(doc[number])  # layout's display frame
-                    fields = layout.take_form_fields(doc[number])  # before the glyphs are read
+                    fields = pdf_pages.take_form_fields(doc[number])  # before the glyphs are read
                     if fields:
                         found.fields[number] = fields
                     marks, names, attached = page_marks(doc, doc[number])
@@ -392,8 +392,8 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
                     links = _pdf_links(doc, number, annotations, in_doc)
                     if links:
                         found.links[number] = links
-                    strikes, lit = layout.page_paint(doc[number])
-                    found.glyphs[number] = layout.page_glyphs(doc[number])
+                    strikes, lit = pdf_pages.page_paint(doc[number])
+                    found.glyphs[number] = pdf_pages.page_glyphs(doc[number])
                     if lit:
                         found.highlights[number] = lit
                     if strikes:
@@ -432,7 +432,7 @@ def align(text: str, glyphs: Sequence[Glyph]) -> list[int | None]:
 
     Characters are matched as printed first. What that leaves unplaced on both sides is then
     compared without case: layout reads a small capital as the lower-case letter it stands
-    for (`layout.shared.mark_small_capitals`), and the page prints a capital. Only there: a
+    for (`pdf_pages.shared.mark_small_capitals`), and the page prints a capital. Only there: a
     capital that is not in the text (a bold vector of an inline formula) must not take the
     place of the same letter in lower case beside it."""
     out: list[int | None] = [None] * len(text)

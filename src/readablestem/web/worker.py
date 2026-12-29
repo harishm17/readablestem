@@ -83,7 +83,7 @@ workers or instances:
   (`PROGRESS_WRITE_S`), only while this attempt owns the job; a requeued job starts
   again from none.
 
-Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
+Failures become `Job.error_code` categories: `PdfRefused.code`, "budget_<scope>",
 "timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
 "result_too_large", "model_not_configured" or "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
@@ -333,9 +333,9 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
 
 def error_code_for(exc: BaseException) -> str:
     """Category code for a failed job. Never derived from the exception message."""
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
 
-    if isinstance(exc, LayoutError):
+    if isinstance(exc, PdfRefused):
         code = str(exc.code)
         return code if _CODE.match(code) else "layout_error"
     if isinstance(exc, BudgetExceeded):

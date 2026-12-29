@@ -44,8 +44,8 @@ from readablestem.pipeline import (
     second_look,
 )
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.layout import access, rows
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
+from readablestem.pipeline.pdf_pages import access, page_text
 
 log = logging.getLogger(__name__)
 
@@ -211,7 +211,7 @@ def stored_text(
     (`Layout.line_break`)."""
     turned = access.page_rotation(pdf_bytes, number) != 0  # (the blocks' boxes are not turned)
     out: list[Element] = []
-    for block in rows.shown_blocks(pdf_bytes, number):
+    for block in page_text.shown_blocks(pdf_bytes, number):
         text = ""
         for line in page_reader.layer_lines([block]):
             before, space = line_break(text, line.stored) if text else ("", "")

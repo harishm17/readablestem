@@ -17,7 +17,7 @@ free_text`, `models.base.TextClient.run_text`). This module is the request side:
 - `read_page`: one request, and one resend if the provider refuses the picture as too large.
 
 Where this differs from the pictures the product's other steps send: they cap the picture by
-its long edge alone (`layout.access.render_page`), which does not give the bytes the recorded
+its long edge alone (`pdf_pages.access.render_page`), which does not give the bytes the recorded
 answers were made from, so the picture and the text layer are built here the way the prototype
 that recorded them built them. The
 text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the
@@ -46,7 +46,7 @@ from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, Unkn
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
 from readablestem.pipeline import hyphens, page_type
-from readablestem.pipeline.layout import access
+from readablestem.pipeline.pdf_pages import access
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +202,7 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
     (`page_type.span_hidden`) is not shown: it can be anything, and the page's reader is not
     told of it. A line with no visible span is skipped and takes no number, so the numbers are
     the ones the prompt shows (`text_layer`) and each keeps its box, for the parser to place
-    what the answer cites. `blocks`: `layout.access.page_blocks`."""
+    what the answer cites. `blocks`: `pdf_pages.access.page_blocks`."""
     lines: list[LayerLine] = []
     for block in blocks:
         for line in block.get("lines", []):

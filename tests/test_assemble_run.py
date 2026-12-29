@@ -36,11 +36,11 @@ from readablestem.pipeline import (
     equation_step,
     figure_step,
     heading_step,
-    layout,
     page_reader,
+    pdf_pages,
     run,
 )
-from readablestem.pipeline.layout import LayoutError, page_facts
+from readablestem.pipeline.pdf_pages import PdfRefused, page_facts
 from readablestem.pipeline.run import CONTEXT_CHARS, convert_pdf
 from steps_support import blank_pdf, pages_read_as
 
@@ -128,7 +128,7 @@ class FakePipeline:
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> FakePipeline:
         self.asked = pages_read_as(monkeypatch, self.elements, pages=3, title="Motion")
-        monkeypatch.setattr(layout, "crop", self.crop)
+        monkeypatch.setattr(pdf_pages, "crop", self.crop)
         monkeypatch.setattr(heading_step, "heading_fixes", self.heading_fixes)
         monkeypatch.setattr(equation_step, "transcribe", self.transcribe)
         monkeypatch.setattr(figure_step, "describe", self.describe)
@@ -379,13 +379,13 @@ def test_configuration_errors_stop_the_run_instead_of_failing_each_element(
 
 
 def install_release(monkeypatch, events: list[tuple[str, Any]]) -> None:
-    """A `layout.release` like WP2's (the stub in this package has none) that logs calls."""
-    monkeypatch.setattr(layout, "release", lambda pdf: events.append(("release", pdf)), False)
+    """A `pdf_pages.release` like WP2's (the stub in this package has none) that logs calls."""
+    monkeypatch.setattr(pdf_pages, "release", lambda pdf: events.append(("release", pdf)), False)
 
 
 def raise_in_reading(monkeypatch):
     def unreadable(pdf_bytes, *, pages=None, max_pages=None, **_):
-        raise LayoutError("too_many_pages", "too long")
+        raise PdfRefused("too_many_pages", "too long")
 
     monkeypatch.setattr(page_facts, "read", unreadable)
 
@@ -395,7 +395,7 @@ def test_the_document_is_released_when_the_run_fails(monkeypatch):
     events: list[tuple[str, Any]] = []
     install_release(monkeypatch, events)
     raise_in_reading(monkeypatch)
-    with pytest.raises(LayoutError):
+    with pytest.raises(PdfRefused):
         convert_pdf(PDF, settings=settings(), client=fake_client())
     assert [name for name, _ in events] == ["release"]
 
@@ -415,7 +415,7 @@ def twin_figures(
     ]
     pipeline = FakePipeline(elements=elements)
     pipeline.install(monkeypatch)
-    monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: PNG_SIGNATURE + b"same")
+    monkeypatch.setattr(pdf_pages, "crop", lambda pdf, element, **kw: PNG_SIGNATURE + b"same")
     describe = pipeline.describe
 
     def slow_first(element, png, **kw):

@@ -18,7 +18,7 @@ import pymupdf
 
 from readablestem.core.types import BBox, Element
 from readablestem.pipeline import glyph_boxes
-from readablestem.pipeline.layout.access import TEXT_FLAGS, _cached_page, padded
+from readablestem.pipeline.pdf_pages.access import TEXT_FLAGS, _cached_page, padded
 
 SHARE = 0.6  # of a line's letters, in one run, must be the block's: a formula is written otherwise
 START = 10  # letters a caption's first line shares with the caption: more than "Figure 2.11"

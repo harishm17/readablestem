@@ -52,8 +52,8 @@ from readablestem.core.types import (
     inline_marker,
 )
 from readablestem.pipeline import assemble, language, text_pass
-from readablestem.pipeline.layout.elements import _contents_links
 from readablestem.pipeline.notices import LANGUAGE_CODES
+from readablestem.pipeline.pdf_pages.headings import _contents_links
 
 _PAGE_ID = re.compile(r"p(\d+)-(.+)")
 # What the assembler writes a passage's `lang` on (`inline_text.passage_attrs`).

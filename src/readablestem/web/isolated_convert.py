@@ -28,7 +28,7 @@ carries only plain data (requests, answers, results as JSON).
 
 Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
 
-- the child answers: the result, or the error it ended with (`LayoutError`, `BudgetExceeded`,
+- the child answers: the result, or the error it ended with (`PdfRefused`, `BudgetExceeded`,
   `ConfigError`, `UnknownModelError` raised again here; any other error "internal_error");
 - the child dies of a signal or exits without an answer (MuPDF aborting, a segfault):
   `ConversionCrashed`, "conversion_crashed";
@@ -1078,12 +1078,12 @@ class _Conversion:
     def _error(self, header: dict[str, Any]) -> Exception:
         """The exception for the error the child ended with."""
         from readablestem.models.pricing import UnknownModelError
-        from readablestem.pipeline.layout import LayoutError
+        from readablestem.pipeline.pdf_pages import PdfRefused
 
         kind = header["kind"]
         message = str(header.get("message", ""))
         if kind == "layout":
-            return LayoutError(str(header["code"]), message)
+            return PdfRefused(str(header["code"]), message)
         if kind == "budget":
             return BudgetExceeded(str(header["scope"]), message)
         if kind == "config":

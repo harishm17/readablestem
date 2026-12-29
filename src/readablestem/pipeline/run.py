@@ -131,7 +131,6 @@ from readablestem.pipeline import (
     heading_step,
     html_checks,
     image_page,
-    layout,
     output_audit,
     page_joins,
     page_labels,
@@ -142,6 +141,7 @@ from readablestem.pipeline import (
     page_reader_pass,
     page_turn,
     page_type,
+    pdf_pages,
     reader_route,
     second_look,
     slides,
@@ -152,7 +152,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline import source_facts as pdf_facts
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.pipeline.version import PIPELINE_VERSION
 from readablestem.source import envelope as source_envelope
 
@@ -764,15 +764,15 @@ def _unit_scale(_element: Element) -> float:
 
 def _clear_crop(pdf: bytes, element: Element, elements: Iterable[Element]) -> bytes | None:
     """The picture of a figure or a table for the student file, cut clear of the text beside it
-    (`layout.clear_region`); None: the ordinary crop is used."""
+    (`pdf_pages.clear_region`); None: the ordinary crop is used."""
     if element.kind not in (Kind.FIGURE, Kind.TABLE) or image_page.is_original(element):
         return None
     others = [e for e in elements if e.page == element.page and e.id != element.id]
     try:
-        region = layout.clear_region(pdf, element, others)
+        region = pdf_pages.clear_region(pdf, element, others)
         if region is None:
             return None
-        return layout.crop(pdf, element, region=region, tag_dpi=True)  # shown at its own size
+        return pdf_pages.crop(pdf, element, region=region, tag_dpi=True)  # shown at its own size
     except Exception as exc:
         log.warning("clear crop failed: %s", type(exc).__name__)
         return None
@@ -791,9 +791,9 @@ def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
             if element.kind not in _MODEL_KINDS or page_type.PAGE_NOT_RENDERED in element.reasons:
                 continue
             try:
-                png = layout.crop(pdf, element)
+                png = pdf_pages.crop(pdf, element)
                 if element.kind is Kind.EQUATION:
-                    png = layout.crop(
+                    png = pdf_pages.crop(
                         pdf, element, dpi=equation_scale.crop_dpi(scale(element)), tag_dpi=True
                     )
                 else:
@@ -803,7 +803,7 @@ def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
                 continue
             crops[element.id] = png
     finally:
-        layout.release(pdf)  # the cached copy of a PDF is not kept
+        pdf_pages.release(pdf)  # the cached copy of a PDF is not kept
     return crops
 
 
@@ -914,7 +914,7 @@ class _Run:
         if element.kind is not Kind.EQUATION:
             return None
         try:
-            return layout.crop(
+            return pdf_pages.crop(
                 self.pdf_bytes,
                 element,
                 dpi=equation_scale.crop_dpi(self.eq_scale(element)),
@@ -930,7 +930,7 @@ class _Run:
     def crop_and_submit(self, element: Element) -> None:
         self.raise_if_fatal()
         try:
-            png = layout.crop(self.pdf_bytes, element)
+            png = pdf_pages.crop(self.pdf_bytes, element)
         except Exception as exc:
             log.warning("crop failed: %s", type(exc).__name__)
             # (a prose block's crop, and a converted page's picture, are only conveniences)
@@ -1205,7 +1205,7 @@ def _page_labels(
     """`page_labels.read`, which never raises; none if it did anyway (page markers are a
     convenience: a bug there must not cost the user a finished conversion)."""
     try:
-        with layout._LOCK:
+        with pdf_pages._LOCK:
             return page_labels.read(pdf_bytes, pages, unloaded, reader)
     except Exception as exc:
         log.warning("page labels failed: %s", type(exc).__name__)
@@ -1232,9 +1232,9 @@ class _CachedDocument:
             return
         self._released = True
         try:
-            layout.release(self._pdf_bytes)
+            pdf_pages.release(self._pdf_bytes)
         except Exception as exc:  # a cache problem must not fail the conversion
-            log.warning("layout.release failed: %s", type(exc).__name__)
+            log.warning("pdf_pages.release failed: %s", type(exc).__name__)
 
 
 def _process(
@@ -1282,7 +1282,7 @@ def convert_pdf(
 ) -> ConversionOutput:
     """Convert one PDF (0-based `pages`, all by default) into a `ConversionOutput`.
 
-    Raises `layout.LayoutError` when the PDF cannot be read (or has more than
+    Raises `pdf_pages.PdfRefused` when the PDF cannot be read (or has more than
     `settings.max_pages_per_job` pages), and `config.ConfigError` or
     `pricing.UnknownModelError` when the model client is misconfigured (no API key, an
     unpriced model): the first one stops the run, since every element would fail the
@@ -1416,7 +1416,7 @@ def _convert(
     bytes MuPDF may run (`core.structure_move`: bytes are moved here unless `move` made them in
     this process, a stored file or a file from outside whatever it carries), so no pass below,
     and no child it starts, runs a page of a file that has a structure tree."""
-    pdf_bytes = layout.access.runnable(pdf_bytes)
+    pdf_bytes = pdf_pages.access.runnable(pdf_bytes)
     started = time.perf_counter()
     # What this conversion measures of itself (`pipeline.step_facts`): each stage's wall
     # time, and every request to a model with its page.
@@ -1537,7 +1537,8 @@ def _convert(
             if page not in typed_pages:
                 return None
             return [
-                x.text for x in page_reader.layer_lines(layout.access.page_blocks(pdf_bytes, page))
+                x.text
+                for x in page_reader.layer_lines(pdf_pages.access.page_blocks(pdf_bytes, page))
             ]
 
         # What runs over a page break, now that both pages are read.

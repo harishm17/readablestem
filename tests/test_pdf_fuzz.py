@@ -40,11 +40,11 @@ cpus = sorted(os.sched_getaffinity(0))
 os.sched_setaffinity(0, {cpus[int(sys.argv[1]) % len(cpus)]})
 limit = int(sys.argv[2])
 resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 data = sys.stdin.buffer.read()
 try:
     page_facts.read(data, max_pages=30)
-except Exception:  # LayoutError (the probe said no) and Python errors are handled
+except Exception:  # PdfRefused (the probe said no) and Python errors are handled
     pass
 sys.stdout.write("ok")
 """

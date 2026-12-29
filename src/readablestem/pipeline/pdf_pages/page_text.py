@@ -23,18 +23,18 @@ from readablestem.pipeline import (
     glyph_strokes,
     page_type,
 )
-from readablestem.pipeline.layout.access import (
+from readablestem.pipeline.pdf_pages.access import (
     TEXT_FLAGS,
     _cached_page,
     without_covered,
 )
-from readablestem.pipeline.layout.glyphs import (
+from readablestem.pipeline.pdf_pages.glyphs import (
     _TEXT_MAP,
     _Char,
     face_traits,
     mark_greek_words,
 )
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.shared import (
     _Display,
     _Row,
     mark_small_capitals,

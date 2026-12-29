@@ -24,7 +24,7 @@ page. Modelling it was the wrong bound. The bound here is that it never happens:
   pages are the empty ones, else `file_repaired`). The bytes are about the size of the file's,
   and the same file gives the same bytes. The bytes are at most `moved_cap` of the file's size
   and the caller's limit: over it, `MovedTooLarge`.
-- Our own reader (`pipeline.layout.stated`) reads the tree from `PRIVATE_KEY`, with object reads
+- Our own reader (`pipeline.pdf_pages.stated`) reads the tree from `PRIVATE_KEY`, with object reads
   only, bounded by its own counts. `Document.select` keeps only five catalog keys and drops the
   private one, so a cut carries it (`web.pdf_probe._catalog_keys`, `web.tagged_cut`).
 - No marker in a file is trusted. A file can carry any key, and MuPDF repairs a damaged one on

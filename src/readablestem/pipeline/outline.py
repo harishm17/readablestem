@@ -7,7 +7,7 @@ more than font sizes can (docs/layout.md, "The PDF's outline"):
 
 - a heading that layout found, whose text is a bookmark's title on that bookmark's page,
   has the bookmark's level (`REASON_OUTLINE`, "outline heading h2"); the heading step treats
-  it like a tagged heading (`layout.tagged_level`), and a real tag wins over it;
+  it like a tagged heading (`pdf_pages.tagged_level`), and a real tag wins over it;
 - a paragraph that is a bookmark's title becomes a heading only if it looks like one
   (`_promotion`): short, no sentence end, and either bold or set larger than the body
   text (`REASON_OUTLINE`, as above) or set off by space above it (`REASON_OUTLINE_WEAK`,

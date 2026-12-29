@@ -38,8 +38,8 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline import checked_words, page_type, table_math
-from readablestem.pipeline.layout import CROP_PAD
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
+from readablestem.pipeline.pdf_pages import CROP_PAD
 from readablestem.pipeline.speech import refresh_readings
 from readablestem.web import (
     events,

@@ -7,8 +7,8 @@ without its hyphen. `pipeline/hyphens.py` tells them apart with a list of Englis
 
 from __future__ import annotations
 
-from readablestem.pipeline.layout import _line_break
-from readablestem.pipeline.layout.context import _Document
+from readablestem.pipeline.pdf_pages import _line_break
+from readablestem.pipeline.pdf_pages.context import _Document
 
 
 def _joined(before: str, after: str) -> tuple[str, str]:
@@ -33,7 +33,7 @@ def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_
     two lines ("Smith" / "Jones", "Khan" / "Academy.", "Dr." / "Smith") keeps its space."""
     import pymupdf
 
-    from readablestem.pipeline.layout import page_facts
+    from readablestem.pipeline.pdf_pages import page_facts
 
     address = "https://doi.org/10.1103/PhysRevLett.123.4567"
     lines = [

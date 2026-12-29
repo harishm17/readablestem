@@ -11,7 +11,7 @@ import pytest
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from image_page_support import scan_pdf
 from readablestem.models import make_vision_client
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect

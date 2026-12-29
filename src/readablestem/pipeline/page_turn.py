@@ -33,7 +33,7 @@ from readablestem.core.types import ModelCall
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
 from readablestem.models.prompts import load_prompt
-from readablestem.pipeline.layout import access
+from readablestem.pipeline.pdf_pages import access
 
 log = logging.getLogger(__name__)
 

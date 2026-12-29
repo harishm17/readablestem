@@ -1,6 +1,6 @@
-"""What a conversion knows of a file before its pages are read (`layout.page_facts`), on PDFs built
-here: which pages are read and which way up, the file's title and language, what it refuses, and
-what it says of text the page does not show."""
+"""What a conversion knows of a file before its pages are read (`pdf_pages.page_facts`), on PDFs
+built here: which pages are read and which way up, the file's title and language, what it refuses,
+and what it says of text the page does not show."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.pipeline.layout import LayoutError, page_facts
+from readablestem.pipeline.pdf_pages import PdfRefused, page_facts
 from steps_support import converted
 
 LECTURE = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
@@ -78,7 +78,7 @@ def test_password_protected_pdf_is_refused_but_owner_only_protection_is_fine():
         user_pw="user",
         owner_pw="owner",
     )
-    with pytest.raises(LayoutError) as exc:
+    with pytest.raises(PdfRefused) as exc:
         page_facts.read(secret)
     assert exc.value.code == "encrypted"
     assert "Private" not in str(exc.value)

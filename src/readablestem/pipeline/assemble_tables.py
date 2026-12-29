@@ -56,7 +56,7 @@ from readablestem.core.types import (
     grid_problems,
 )
 from readablestem.pipeline import inline_text, student_sheet
-from readablestem.pipeline.layout.shared import REASON_CONTINUED
+from readablestem.pipeline.pdf_pages.shared import REASON_CONTINUED
 from readablestem.pipeline.safe_html import escape_text
 from readablestem.pipeline.table_html import caption_has_maths, render_table
 

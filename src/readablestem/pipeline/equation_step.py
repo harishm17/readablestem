@@ -130,10 +130,10 @@ from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
     glyph_reconcile,
-    layout,
     math_canonical,
     not_equation,
     notation_memory,
+    pdf_pages,
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
@@ -577,7 +577,7 @@ NOT_COMPARED = "equation.not_compared"
 TEXT_LAYER_CHECK = "equation.text_layer"
 BOLD_LETTER_CAUSE = "bold_letter"
 # Layout found a fraction bar against the equation's region with the bar's other side
-# holding glyphs of something else (`layout.REASON_HALF_FRACTION`): the crop shows half of
+# holding glyphs of something else (`pdf_pages.REASON_HALF_FRACTION`): the crop shows half of
 # a fraction, so whatever is read from it cannot be trusted. Never accepted without a
 # decision (the listed reason `half_fraction`).
 HALF_FRACTION_CODE = "half_fraction"
@@ -1404,7 +1404,7 @@ def _owes_main_reading(
         return False
     if _served(candidate) == settings.model_for("equation"):
         return False
-    if layout.REASON_HALF_FRACTION in element.reasons:
+    if pdf_pages.REASON_HALF_FRACTION in element.reasons:
         return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
     # A second reading counts only when another model made it, and which model made it is what
     # the call that made it says (`Element.page_model`), not what the settings name: in an
@@ -1740,7 +1740,7 @@ def transcribe(
         )
         if rereading and agrees is False and element.page_latex:
             other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
-    if layout.REASON_HALF_FRACTION in element.reasons:
+    if pdf_pages.REASON_HALF_FRACTION in element.reasons:
         candidate.checks.append(
             Check(
                 name="equation.region",

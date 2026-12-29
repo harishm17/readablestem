@@ -365,7 +365,7 @@ def _convert(args: argparse.Namespace) -> int:
     from readablestem.core.childenv import limit_arenas
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
     from readablestem.pipeline.run import FATAL_ERRORS, convert_pdf
 
     settings = get_settings()
@@ -428,7 +428,7 @@ def _convert(args: argparse.Namespace) -> int:
             )
     except FATAL_ERRORS as exc:  # the client's own setup failed on its first request
         raise _CliError(_setup_message(exc)) from None
-    except LayoutError as exc:
+    except PdfRefused as exc:
         hint = (
             f" (more than MAX_PAGES_PER_JOB={settings.max_pages_per_job}; pick pages with --pages)"
             if exc.code == "too_many_pages"

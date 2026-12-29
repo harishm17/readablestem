@@ -11,7 +11,7 @@ import pytest
 
 from readablestem.core.types import Element, Kind, Link
 from readablestem.pipeline import equation_step, figure_details, text_words, validate
-from readablestem.pipeline.layout import page_facts
+from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.source import intake, report
 from work_support import cpu_limit
 

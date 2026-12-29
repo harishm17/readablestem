@@ -18,7 +18,7 @@ from readablestem.core import structure_move
 from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
-from readablestem.pipeline.layout import heading_levels, stated, tagged_level
+from readablestem.pipeline.pdf_pages import heading_levels, stated, tagged_level
 from readablestem.web import pdf_probe
 from steps_support import converted, figure_element, make_settings
 from tagged_support import (

@@ -19,7 +19,7 @@ import pymupdf
 from readablestem.core import content_budget
 from readablestem.core.types import BBox, Notice, PageRoute, PageStageFact
 from readablestem.pipeline import glyph_boxes, hyphens, page_type, reader_route
-from readablestem.pipeline.layout.access import (
+from readablestem.pipeline.pdf_pages.access import (
     _LOCK,
     _check_content,
     _digest,
@@ -30,9 +30,23 @@ from readablestem.pipeline.layout.access import (
     probe_failures,
     unreadable,
 )
-from readablestem.pipeline.layout.blocks import _line_break
-from readablestem.pipeline.layout.context import _STOPS, _Document, _PageGuard, log
-from readablestem.pipeline.layout.document import (
+from readablestem.pipeline.pdf_pages.context import _STOPS, _Document, _PageGuard, log
+from readablestem.pipeline.pdf_pages.drawings import MIN_IMAGE_PT
+from readablestem.pipeline.pdf_pages.figures import _image_xrefs, _page_furniture
+from readablestem.pipeline.pdf_pages.furniture import (
+    MARGIN_PLACE_BAND,
+    _page_pictures,
+    box_zone,
+    is_page_digits,
+)
+from readablestem.pipeline.pdf_pages.line_joins import _line_break
+from readablestem.pipeline.pdf_pages.notices import (
+    _actualtext_notices,
+    _hidden_text_notices,
+    _ink_notices,
+    _turned_notices,
+)
+from readablestem.pipeline.pdf_pages.page_visit import (
     INK_REASONS,
     _kept_whole,
     _link_cuts,
@@ -42,21 +56,7 @@ from readablestem.pipeline.layout.document import (
     _read_page,
     _unloaded_size,
 )
-from readablestem.pipeline.layout.drawings import MIN_IMAGE_PT
-from readablestem.pipeline.layout.figures import _image_xrefs, _page_furniture
-from readablestem.pipeline.layout.furniture import (
-    MARGIN_PLACE_BAND,
-    _page_pictures,
-    box_zone,
-    is_page_digits,
-)
-from readablestem.pipeline.layout.notices import (
-    _actualtext_notices,
-    _hidden_text_notices,
-    _ink_notices,
-    _turned_notices,
-)
-from readablestem.pipeline.layout.shared import _Display, _Path, _Row
+from readablestem.pipeline.pdf_pages.shared import _Display, _Path, _Row
 
 _DIGITS = re.compile(r"\d+")
 
@@ -88,7 +88,7 @@ def read(
     on_page: Callable[[int, int], None] | None = None,
 ) -> DocumentFacts:
     """The facts of the given 0-based pages (all by default; duplicates ignored). Raises
-    `LayoutError` for a file that cannot be read or is over a limit.
+    `PdfRefused` for a file that cannot be read or is over a limit.
 
     The pages are first drawn once in a child process (`access.probe_failures`): one that kills it
     is never opened here, and is a page not drawn (`page_type.PAGE_NOT_RENDERED`). A page that

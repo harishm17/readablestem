@@ -743,7 +743,8 @@ def _unit_scale(_element: Element) -> float:
 
 def _size_attrs(element: Element, png: bytes | None) -> str:
     """Display the crop at its printed size: the element's box, or the crop's own size when it
-    says the resolution it was cut at (cut clear of the text beside it, `layout.clear_region`)."""
+    says the resolution it was cut at (cut clear of the text beside it,
+    `pdf_pages.clear_region`)."""
     x0, y0, x1, y1 = element.bbox
     width, height = round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX)
     if png is not None and (size := equation_scale.display_size(png, 1.0, (width, height))):

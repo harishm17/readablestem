@@ -1,6 +1,5 @@
 """One page read for its facts (`_read_page`), the slide deck the pages make up (`_read_deck`),
-the size of a page that is not opened, and the levels of the document's headings
-(`heading_levels`).
+and the size of a page that is not opened.
 """
 
 from __future__ import annotations
@@ -8,69 +7,54 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 from functools import partial
 from itertools import pairwise
 from typing import Any
 
 import pymupdf
 
-from readablestem.core.types import Element, Kind
 from readablestem.pipeline import (
     glyph_strokes,
     hyphens,
-    outline,
     page_labels,
     page_links,
     page_type,
     slides,
 )
-from readablestem.pipeline.layout.blocks import (
-    MAX_HEADING_CHARS,
-    REASON_ABSTRACT,
-    REASON_LARGER_FONT,
-    REASON_LETTER,
-    REASON_LETTERED,
-    section_number,
-)
-from readablestem.pipeline.layout.context import (
+from readablestem.pipeline.pdf_pages.context import (
     _Document,
     _PageGuard,
 )
-from readablestem.pipeline.layout.drawings import _page_paths
-from readablestem.pipeline.layout.figures import (
+from readablestem.pipeline.pdf_pages.drawings import _page_paths
+from readablestem.pipeline.pdf_pages.figures import (
     _image_infos,
     _plain_image,
 )
-from readablestem.pipeline.layout.furniture import (
+from readablestem.pipeline.pdf_pages.furniture import (
     _page_pictures,
 )
-from readablestem.pipeline.layout.glyphs import _clean
-from readablestem.pipeline.layout.rows import (
+from readablestem.pipeline.pdf_pages.glyphs import _clean
+from readablestem.pipeline.pdf_pages.headings import (
+    MAX_HEADING_CHARS,
+)
+from readablestem.pipeline.pdf_pages.page_text import (
     _field_rows,
     _page_rows,
     _text_blocks,
     take_form_fields,
 )
-from readablestem.pipeline.layout.shared import (
+from readablestem.pipeline.pdf_pages.shared import (
     _Display,
     _Path,
     _Row,
 )
-
-HEADING_LEVEL_TOLERANCE = 0.05  # heading sizes within 5 % of each other share a level
 
 # Page-type reasons for ink on a page: a page-filling drawing there is never a figure for
 # the model (it may be a page of notes). When the ink was not confirmed (rejected or not
 # analysed) the safety net keeps the page image instead; on a typed page with
 # handwriting (mixed_ink) the handwriting is cut out already and the rest is left out.
 INK_REASONS = frozenset({"ink_rejected", "ink_not_analysed", "ink_some", "ink_writing"})
-
-# The PDF's own tags call this line a heading, "tagged heading h2" (`pipeline.tagged`).
-REASON_TAGGED = "tagged heading h"
-
-# A heading read from an image of a page (ADR 0007): the level the page reader gave it.
-REASON_IMAGE_HEADING = "image heading h"
 
 _JUNK_TITLE = re.compile(
     r"^(?:untitled|document\s*\d*$|microsoft\s+(?:word|powerpoint)|powerpoint presentation"
@@ -79,116 +63,6 @@ _JUNK_TITLE = re.compile(
     r"|\[\w+=[^\]]*\]",  # the options of a LaTeX command hyperref left in: "[scale=0.5]logo"
     re.IGNORECASE,
 )
-
-
-def tagged_level(element: Element) -> int | None:
-    """The heading level the PDF's tags gave this element, else the level of its bookmark
-    (`outline.REASON_OUTLINE`), else the level the page reader gave a heading read from an
-    image of a page (`REASON_IMAGE_HEADING`), or None. A tag wins over a bookmark."""
-    for prefix in (REASON_TAGGED, outline.REASON_OUTLINE, REASON_IMAGE_HEADING):
-        for reason in element.reasons:
-            if reason.startswith(prefix) and reason[len(prefix) :].isdigit():
-                return int(reason[len(prefix) :])
-    return None
-
-
-def page_read_level(element: Element) -> int | None:
-    """The level the page reader gave this heading, when nothing in the PDF gives one."""
-    stated = (REASON_TAGGED, outline.REASON_OUTLINE)
-    if any(reason.startswith(stated) for reason in element.reasons):
-        return None
-    return tagged_level(element)
-
-
-def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
-    """Raw outline level (1-6) per heading element id, before outline repair.
-
-    Sizes of size-based headings are clustered (within `HEADING_LEVEL_TOLERANCE`), the
-    largest cluster is level 1. Bold body-size and plain numbered headings sit one level
-    below the smallest size cluster; among them, deeper section numbers ("2.3.1" under
-    "2.3") go one level deeper per extra number. A heading the PDF's tags gave a level
-    (`REASON_TAGGED`) has that level. Used by heading_step and for the title.
-    """
-    headings = [e for e in elements if e.kind == Kind.HEADING]
-    # Sizes are judged per slide deck (`slides.DECK_REASON`; every heading of a file with no
-    # deck is in the one group None): a deck's title is level 1 and the rest of its headings
-    # are under it, whatever sizes another deck uses.
-    group_of = {e.id: slides.deck_number(e.reasons) for e in headings}
-    level_of: dict[tuple[int | None, float], int] = {}
-    below: dict[int | None, int] = {}
-    titled_decks: set[int | None] = set()
-    # In a deck each page's largest heading is its slide's title, and every slide title is one
-    # level whatever its size: a slide may set its title in 80 points and the next in 48.
-    slide_title: dict[str, int] = {}
-    for group in set(group_of.values()):
-        in_group = [e for e in headings if group_of[e.id] == group]
-        titled = any(slides.DECK_TITLE_REASON in e.reasons for e in in_group)
-        if titled:
-            titled_decks.add(group)
-        sized_in = [
-            e
-            for e in in_group
-            if REASON_LARGER_FONT in e.reasons and slides.DECK_TITLE_REASON not in e.reasons
-        ]
-        if group is not None:
-            # Two headings of the page's largest size ("Pros" and "Cons", alike within the
-            # tolerance that makes one level of two sizes) are both titles: peers stay one level.
-            largest: dict[int, float] = {}
-            for e in sized_in:
-                largest[e.page] = max(largest.get(e.page, 0.0), round(e.font_size or 0.0, 1))
-            slide_title.update(
-                (e.id, int(titled) + 1)
-                for e in sized_in
-                if round(e.font_size or 0.0, 1)
-                >= largest[e.page] * (1 - HEADING_LEVEL_TOLERANCE) - 0.05
-            )
-            sized_in = [e for e in sized_in if e.id not in slide_title]
-        sized = sorted({round(e.font_size or 0.0, 1) for e in sized_in}, reverse=True)
-        # the deck's title is level 1: the rest start at 2, under the slide titles when there are
-        level, top = int(titled) + int(any(group_of[k] == group for k in slide_title)), None
-        for size in sized:
-            if top is None or size < top * (1 - HEADING_LEVEL_TOLERANCE) - 0.05:
-                level, top = level + 1, size
-            level_of[group, size] = level
-        below[group] = level + 1
-    depth = {e.id: _section_depth(e) for e in headings if REASON_LARGER_FONT not in e.reasons}
-    shallowest = min((d for d in depth.values() if d), default=1)
-    levels: dict[str, int] = {}
-    for e in headings:
-        group = group_of[e.id]
-        if slides.DECK_TITLE_REASON in e.reasons:
-            raw = 1
-        elif e.id in slide_title:
-            raw = slide_title[e.id]
-        elif REASON_LARGER_FONT in e.reasons:
-            raw = level_of[group, round(e.font_size or 0.0, 1)]
-        elif REASON_ABSTRACT in e.reasons:
-            raw = min(2, below[group])  # one level under the title, when there is one
-        else:
-            raw = below[group] + max(0, (depth[e.id] or shallowest) - shallowest)
-        level = tagged_level(e)
-        if (
-            level
-            and group in titled_decks
-            and any(r.startswith(REASON_IMAGE_HEADING) for r in e.reasons)
-        ):
-            # The page reader numbers a slide's headings from its own title (1); under the
-            # deck's title that title is a slide title, as a typed slide's is.
-            level += 1
-        levels[e.id] = max(1, min(6, level or outline.weak_level(e) or raw))
-    section = None  # the level of the last heading that is not a letter of an index
-    for e in sorted(headings, key=lambda e: e.order):
-        if REASON_LETTER not in e.reasons and REASON_LETTERED not in e.reasons:
-            section = levels[e.id]
-        elif section is not None:
-            levels[e.id] = min(6, section + 1)  # one level under the section it heads
-    return levels
-
-
-def _section_depth(element: Element) -> int | None:
-    """Depth of a real section number ("2.3.1" -> 3); list-style "1." does not count."""
-    number = section_number(element.text or "")
-    return number[0] if number and not number[1] else None
 
 
 def _meaningful_title(raw: str | None) -> str | None:
@@ -372,6 +246,7 @@ def _slide_marks(page: pymupdf.Page, paths: list[_Path], height: float) -> list[
 
 
 NUMBER_BODY_BAND = 0.12  # the footline's share of a slide (bare slide numbers live there)
+
 PROGRESS_BAR_PT = 4.0  # a headline or footline bar at most this tall is furniture
 
 

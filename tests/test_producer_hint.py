@@ -1,5 +1,4 @@
-"""`page_type.producer_hint`: which PDFs are called TeX-made (the layout reads TeX conventions only
-from those: `layout._TEX_MADE`), and which are not.
+"""`page_type.producer_hint`: which PDFs are called TeX-made, and which are not.
 
 XeLaTeX (`xdvipdfmx`, what Overleaf offers) and Tectonic wrote no "tex" in their producer and were
 missed; a substring match took "PDFContext" (Quartz, a Mac-saved Word file) and "iText" for TeX."""

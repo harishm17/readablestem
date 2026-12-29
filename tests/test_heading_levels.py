@@ -1,10 +1,10 @@
-"""heading_step.heading_fixes and layout.heading_levels (deterministic, no model)."""
+"""heading_step.heading_fixes and pdf_pages.heading_levels (deterministic, no model)."""
 
 from __future__ import annotations
 
 from readablestem.core.types import Element, Kind, Status
 from readablestem.pipeline.heading_step import heading_fixes
-from readablestem.pipeline.layout import (
+from readablestem.pipeline.pdf_pages import (
     REASON_IMAGE_HEADING,
     REASON_LARGER_FONT,
     REASON_NUMBERED,

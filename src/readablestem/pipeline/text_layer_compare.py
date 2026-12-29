@@ -32,7 +32,7 @@ about them: a journal's maths font may keep its "=" at the place of "¼" and nam
 Two more things live here, for the glyph checks (docs/steps.md, "Glyph checks"):
 `extend_text_layer` finds the glyphs beside a span that a reading reaching past the span covers,
 and `compare_letter_styles` compares each letter's style in the reading's LaTeX
-(`latex_letter_styles`) with the style of its glyph (`layout.glyph_style`).
+(`latex_letter_styles`) with the style of its glyph.
 
 Pure functions of text and MathML; no model, no network. Ported from stemcheck
 (checks/maths.py, `compare_numbers`, `compare_case`) and adapted to this module's

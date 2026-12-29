@@ -1775,9 +1775,11 @@ def _spelled(page: pymupdf.Page, plain: Sequence[tuple[Any, str]], raw: list[dic
     symbol fonts as what they draw, `font_codes`), or as the reading's own where layout's has
     other characters (a font of drawn glyphs). `raw` is the extraction `_plain_chars` read, which
     layout's reading refines in place (it was read into `plain` before)."""
-    from readablestem.pipeline.layout import rows  # layout's own reading of the characters
+    from readablestem.pipeline.pdf_pages import (
+        page_text,  # the conversion's own reading of the characters
+    )
 
-    blocks = [b for b in rows._refine_blocks(page, raw) if b.get("type") == 0]
+    blocks = [b for b in page_text._refine_blocks(page, raw) if b.get("type") == 0]
     stated = [text for _, text in plain]
     return _spell(
         [c["c"] for block in blocks for line in block["lines"] for span in line["spans"]
