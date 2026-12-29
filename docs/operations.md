@@ -875,6 +875,4 @@ pull request already passed on the same tree ([development.md](development.md), 
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes
-updates monthly. `eval-guard.yml` fails a pull request that changes a model constant or a
-prompt without the matching `data/eval/latest-*.json` (label `eval-unchanged` or trailer
-`Eval-Unchanged: <reason>` to opt out). See `docs/eval.md`, "Eval guard".
+updates monthly.

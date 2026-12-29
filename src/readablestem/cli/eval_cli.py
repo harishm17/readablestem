@@ -35,7 +35,7 @@ def _cmd_bar(args: argparse.Namespace) -> int:
 def _kept_source(kept: Any) -> tuple[str, bool]:
     """The state of the source a kept-records file says it was measured on (`--records` writes
     it as `source`). A file with none, or a malformed one, is stamped as made on a tree with
-    changes, which the eval guard does not take as the commit that made it."""
+    changes: no commit is known to have made it."""
     source = kept.get("source") if isinstance(kept, dict) else None
     if (
         isinstance(source, list)

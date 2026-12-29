@@ -139,7 +139,7 @@ Installed system packages (LaTeXML, Chromium's libraries) are kept by
 compiled files: it dates each source by its content, so a changed file is always compiled again.
 
 **Cancelling.** A newer push to a pull request cancels that pull request's earlier runs of
-`ci.yml`, `epub.yml` and `eval-guard.yml`. Runs on `main` and manual
+`ci.yml` and `epub.yml`. Runs on `main` and manual
 runs are never cancelled.
 
 ## Speech oracles (optional)
