@@ -17,7 +17,8 @@
   and nothing said so. Another doubt, another question, other words or a changed picture ask again, and the document
   page says so.
 - An item that a person accepted, such as an equation or a table, asks again where the page reader has another doubt
-  about it now. Before, the new doubt was not shown.
+  about it now, and so does a heading or table they changed (the change stays). Before, the new doubt was not shown.
+  The document page says so, also after “Convert it again”.
 - In a new version, answers to formulas inside a line are kept on every page that looks exactly the same in both files,
   also where its number moved. Before, they were asked again on every page.
 - When the database goes away while a document converted again is stored, the second try starts from the conversion as

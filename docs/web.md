@@ -396,7 +396,7 @@ page. A decision on the wrong equation is worse than one more question.
 A paragraph or list item that the page reader was unsure of keeps its answer when its words, its
 picture and the doubts are the same. A doubt that was not there before, or not in that place, asks
 again, and so does any other new question about its words. An accept of any other item is not kept
-where the reader has another doubt about it now.
+where the reader has another doubt about it now; a changed heading level or table stays, and asks.
 
 The same is done when a document is converted again. An equation inside a line has no picture of its
 own on a page that is read whole, so in the same file it is known by its place, the words around it,

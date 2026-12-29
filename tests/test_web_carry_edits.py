@@ -361,6 +361,8 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     decide(web, web.first, "p1-e2", action="accept")
     for doubt, status in (("B", Status.ACCEPTED), ("8", Status.NEEDS_REVIEW)):
         assert convert_again(read_whole(r"\beta", doubt=doubt))[0].status is status
+        page = text_of(web.browser.get(f"/jobs/{web.first}").text)
+        assert ("1 item changed" in page) == (status is Status.NEEDS_REVIEW)
     # In a new version the correction stays where the page looks the same, and only there.
     decide(web, web.first, "p1-e2", action="edit", latex=r"\Omega")
     for changed, latex in ((2, r"\Omega"), (0, r"\beta")):

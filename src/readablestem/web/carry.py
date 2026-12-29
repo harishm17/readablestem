@@ -35,7 +35,7 @@ when, and only when, the item is the same item:
 - An answer about words read from the picture of a page (the reader's doubt, words it could not
   read) is carried only where the picture of the paragraph or list item is the same too, and
   every doubt there is one the person was shown (`_asked_anew`). Of the other kinds, an accept
-  is not carried where the reader has another doubt now.
+  is not carried where the reader has another doubt now, and a changed level or table asks.
 - A heading level is carried only if the output would still write that level there.
 - An image the instructor described in words (T3-16) is a rejection that holds the
   description: it is carried with the decision, onto the same picture only.
@@ -377,10 +377,14 @@ def _doubts(element: Element) -> Counter[tuple[str, str | int]]:
 def _asked_anew(old_fix: Fix, old: Element, fix: Fix, new: Element, *, same_look: bool) -> bool:
     """Does the reading of this item ask something the person was not shown on the earlier one:
     for a paragraph or list item another picture, another question or another doubt, for any
-    other kind another doubt about what was accepted?"""
+    other kind another doubt? A formula or description the person wrote answers every doubt; a
+    level or a cell they changed says nothing about the rest."""
     known = _doubts(new) <= _doubts(old)
     if fix.kind not in TEXT_DECISION_KINDS:
-        return fix.pending and old_fix.status is Status.ACCEPTED and not known
+        settled = old_fix.status is Status.REJECTED or (
+            old_fix.status is Status.EDITED and fix.kind not in (Kind.HEADING, Kind.TABLE)
+        )
+        return fix.pending and not settled and not known
     if fix.pending and fix.reason not in (None, old_fix.reason):
         return True  # a question without a check of its own, such as words not on the page
     asks = _reading_asks(fix)
