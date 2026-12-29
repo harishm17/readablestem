@@ -139,7 +139,7 @@ def test_a_picture_of_a_page_keeps_its_typed_text_and_its_image():
     assert doc.kept_pages == {0: "unread_page"}
     assert [e.text for e in doc.elements] == ["PHYS 101 Week 3 reading"]
     result = convert("title_slide.pdf").result
-    assert [e.kind for e in result.elements] == [Kind.HEADING, Kind.FIGURE]
+    assert [e.text for e in result.elements] == ["Lecture 3: Kinematics", None]  # and its picture
     assert "Lecture 3: Kinematics" in text_of(result.html)
     assert 'alt="Page 1: not converted to text."' in result.html
     assert "scanned" not in text_of(result.html)

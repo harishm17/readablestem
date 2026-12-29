@@ -2117,6 +2117,26 @@ def _convert(
                             "image_page",
                             (g for g in range(first, stop) if (page, g) not in still),
                         )
+        # A page that stays a picture and was not asked about, with typed words of its own (a
+        # title on a photograph, a stamp on a scan): those words as the file stores them.
+        worded = {
+            n
+            for n in kept.keys() - unread.keys()
+            if n in page_types and page_type.keeps_text(page_types[n])
+        }
+        if worded:
+            replaced += [e for e in elements if e.page in worded]
+            elements = sorted(
+                [
+                    *(e for e in elements if e.page not in worded),
+                    *(
+                        e
+                        for number in worded
+                        for e in _stored_text(pdf_bytes, number, boxes[number], doc.line_break)
+                    ),
+                ],
+                key=lambda e: (e.page, e.order),
+            )
         # Layout's notices on a page the pass took go with layout's elements there: the
         # page's elements are numbered again, so a notice bound to an old id would
         # fall on whatever now has it (a body paragraph written as a footnote), and the
