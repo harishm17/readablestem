@@ -1525,11 +1525,20 @@ def test_a_paragraph_over_a_break_is_joined_when_both_pages_say_so():
 
 
 @pytest.mark.parametrize(
-    ("tail", "under", "head", "joined"),
+    ("above", "tail", "under", "head", "joined"),
     [
-        ("toward the", "", "far end of the rail.", True),
+        ("", "toward the", "", "far end of the rail.", True),
+        # A paragraph far above that ends without a full stop has nothing to do with it.
+        (
+            "<p>The rail is straight (Lee, 2020)</p><p>Its ends are closed.</p>",
+            "toward the",
+            "",
+            "far end of the rail.",
+            True,
+        ),
         # A footnote written as a paragraph: which of the two goes on is not known.
         (
+            "",
             "toward the",
             "<p>1 See the manual for the mass of each cart</p>",
             "far end of the rail.",
@@ -1537,24 +1546,25 @@ def test_a_paragraph_over_a_break_is_joined_when_both_pages_say_so():
         ),
         # A word the reader doubts is shown beside its own page.
         (
+            "",
             "toward the",
             "",
             'far end of the <mark class="unsure" data-alt="nail">rail</mark>.',
             False,
         ),
         # A part somebody has to decide about can be kept as its picture, which is of one page.
-        ("[illegible] toward the", "", "far end of the rail.", False),
+        ("", "[illegible] toward the", "", "far end of the rail.", False),
     ],
 )
 def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_unclear(
-    tail: str, under: str, head: str, joined: bool
+    above: str, tail: str, under: str, head: str, joined: bool
 ):
     def page(html: str, **says: bool) -> str:
         return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
 
     answers = iter(
         [
-            page(f"<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
+            page(f"{above}<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
             page(f"<p>{head}</p><p>It stops.</p>", continues_from_previous=True),
         ]
     )
