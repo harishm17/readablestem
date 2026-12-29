@@ -39,14 +39,10 @@ CONVERSION = ("pipeline", "source")
 # What a clock is read for.
 TIMING = "timing: it is written in a field of seconds and decides nothing"
 CACHE = "cache: when a kept object is forgotten; a forgotten one is made again the same"
-SAYS_SO = "limit: it stops the step, which writes a 'not finished' fact"
 ENDS_JOB = "limit: it ends the conversion with a failure code, so no document differs"
 # The ink analysis is bounded per page by counts of work (plan WS14.9); its clock is only a
 # guard against a hang, far above any honest page, and a page it stops writes a fact.
 INK = "hang guard: per page, 40 times the slowest corpus page; it writes a 'not finished' fact"
-# A clock all the same: a stop writes the fact, and only a slower core (not a busy machine)
-# reaches it sooner. Evals and replays run without it (`TABLE_SEARCH_UNLIMITED`).
-TABLE_SEARCH = "limit in the thread's CPU time: a stop writes a 'not finished' fact (WS5.14)"
 
 # Every place the conversion reads a clock: (file, the function or class it is in) and what
 # for. A new read fails the first test until it is named here, which is the
@@ -67,8 +63,6 @@ CLOCKS = {
     ("pipeline/layout/figures.py", "_charge"): ENDS_JOB,
     ("pipeline/page_type.py", "InkBudget"): INK,
     ("pipeline/page_reader_layer_check.py", "check_pages"): TIMING,
-    ("pipeline/tables.py", "propose"): TABLE_SEARCH,
-    ("pipeline/tables.py", "find_continued"): TABLE_SEARCH,
     ("source/convert.py", "_convert"): TIMING,
     ("source/convert.py", "_finish"): TIMING,
     ("source/latexml.py", "convert"): ENDS_JOB,

@@ -194,23 +194,6 @@ jobs:
         uses: ./.github/actions/bytecode
         with:
           name: workflow
-      # The answers were recorded with the SLANet-plus table-structure model present, as in
-      # the deployed image. Without it tables use PyMuPDF's grid, the questions differ and
-      # the replay stops on answers it does not hold. The key names the pinned checksum.
-      - name: Cache the table-structure model
-        id: table-model-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/readablestem/models
-          key: table-model-slanet-plus-d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b
-      - name: Fetch the table-structure model (checksum-verified)
-        if: steps.table-model-cache.outputs.cache-hit != 'true'
-        run: |
-          for attempt in 1 2 3 4; do
-            make table-model && exit 0
-            echo "fetch attempt $attempt failed; retrying"; sleep $((attempt * 15))
-          done
-          exit 1
       # The public files of the corpus, fetched once per manifest and checked by SHA-256.
       - name: Cache the corpus's public files
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -611,21 +594,6 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
-      - if: steps.replay.outputs.run == 'true'
-        name: Cache the table-structure model
-        id: table-model-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/readablestem/models
-          key: table-model-slanet-plus-d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b
-      - if: steps.replay.outputs.run == 'true' && steps.table-model-cache.outputs.cache-hit != 'true'
-        name: Fetch the table-structure model (checksum-verified)
-        run: |
-          for attempt in 1 2 3 4; do
-            make table-model && exit 0
-            echo "fetch attempt $attempt failed; retrying"; sleep $((attempt * 15))
-          done
-          exit 1
       - if: steps.replay.outputs.run == 'true'
         name: Cache the corpus's public files
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

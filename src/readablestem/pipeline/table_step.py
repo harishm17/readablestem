@@ -100,10 +100,6 @@ from readablestem.pipeline.equation_step import (
     text_layer_symbols_differ,
 )
 from readablestem.pipeline.signs import compare_signs
-from readablestem.pipeline.tables import (
-    REASON_DRAWN_CELLS,
-    REASON_EDGE_TEXT,
-)
 from readablestem.pipeline.validate import (
     LatexConversionError,
     check_latex,
@@ -112,6 +108,11 @@ from readablestem.pipeline.validate import (
     has_errors,
     safe_latex_to_mathml,
 )
+
+# Element.reasons of a table found in the PDF's own lines and words, in results stored before pages
+# were read from their pictures: its grid came from drawn cells; text stood at its edge.
+REASON_DRAWN_CELLS = "drawn cell grid"
+REASON_EDGE_TEXT = "text at the table's edge outside its box"
 
 # Passed check: the table's maths cells were held against nothing (`_math_not_compared`).
 # Which failed checks are only notes (the fix is still ACCEPTED, review "optional") is the closed

@@ -105,10 +105,9 @@ def bordered_table_page(rows: int, cols: int = 14) -> bytes:
 
 
 def slide_with_ink(paths: int = 400, items: int = 80) -> bytes:
-    """A landscape slide with a small grid of words (the table detector's prefilter lets
-    it through) and `paths` long pen strokes of `items` segments each over it: about
-    `paths * items` path items, what made a lecture PDF with annotations take 40 s a
-    page in the table detector."""
+    """A landscape slide with a small grid of words and `paths` long pen strokes of `items`
+    segments each over it: about `paths * items` path items, as in a lecture PDF with
+    annotations."""
     doc = pymupdf.open()
     page = doc.new_page(width=1224, height=792)
     for row in range(5):

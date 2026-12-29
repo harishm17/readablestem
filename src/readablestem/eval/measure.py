@@ -60,7 +60,6 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Kind, StepFacts
 from readablestem.eval import content, corpus
-from readablestem.pipeline import step_facts
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -81,10 +80,6 @@ ROOM: dict[str, Any] = {
 }
 # How long one upload's process may run before it is stopped and counted as failed.
 LIMIT_S = 1800.0
-# The error of a replay in which the table search stopped: a replay runs it with no time
-# limit (`replay_settings`), so a stop means the setting did not reach the conversion, and
-# the upload's figures would depend on the machine. It is counted as failed, not measured.
-TABLE_SEARCH_STOPPED = "table_search_stopped"
 
 
 # The fields of a result that say how long something took: "seconds", and every field whose name
@@ -274,7 +269,6 @@ def replay_settings(answers: Path) -> Settings:
         model_answers_offline=True,
         # A replay sends nothing, so any key will do.
         anthropic_api_key="sk-ant-replay-sends-nothing",
-        table_search_unlimited=True,
         **ROOM,
     )
     return profile.load().apply(base).model_copy(update={"feature_second_look": False})
@@ -293,13 +287,9 @@ def answers_file(folder: Path) -> Path:
 
 def cannot_replay(entry_id: str) -> str:
     """Why this machine cannot replay the file's conversion, or "" when it can."""
-    from readablestem.pipeline import table_model
-
     entry = corpus.load_manifest()[entry_id]
     if not (entry.may_commit or corpus.KEPT_OUT.is_file()):
         return "answers_kept_out"  # its license keeps its answers out of the repository
-    if not table_model.model_path().is_file():
-        return "no_table_model"  # the answers were recorded with it: make table-model
     return ""
 
 
@@ -371,16 +361,7 @@ def result_of(upload: Upload, settings: Settings) -> tuple[bytes, DocumentResult
 
         # A file the reader refuses or cannot finish ends as a job's does: with its code.
         return error_code_for(exc)
-    if _table_search_stopped(output.facts):
-        return TABLE_SEARCH_STOPPED
     return job.pdf, output.result
-
-
-def _table_search_stopped(facts: StepFacts | None) -> bool:
-    stops = facts.not_finished if facts is not None else []
-    return any(
-        stop.step == step_facts.TABLE_SEARCH and stop.reason == "time_limit" for stop in stops
-    )
 
 
 def convert(upload: Upload, settings: Settings) -> Converted:
@@ -417,7 +398,6 @@ def convert(upload: Upload, settings: Settings) -> Converted:
         parts=parts(result),
         decisions=[asdict(decision) for decision in triage.decisions(result)],
         optional=sorted(f.element_id for f in result.fixes if triage.tier_for(f) == "optional"),
-        error=TABLE_SEARCH_STOPPED if _table_search_stopped(facts) else "",
         not_compared=held_against_nothing(result),
         content=content.pages_of(result, in_clear=corpus.load_manifest()[upload.entry].may_commit),
     )
@@ -578,10 +558,6 @@ def _in_a_process(
     return Converted.from_dict(json.loads(out.read_text(encoding="utf-8")))
 
 
-class NoTableDetector(RuntimeError):
-    """A measure run on a machine without the table detector (`run`)."""
-
-
 def run(
     uploads: Sequence[Upload],
     *,
@@ -596,14 +572,7 @@ def run(
 
     `share` (0.25 for a quarter) holds each conversion back to that share of the time, as
     a much slower machine would: its seconds then mean nothing, and its result must be the
-    one a quick machine gives (`unexplained`).
-
-    Refuses to start (`NoTableDetector`) on a machine that cannot load the table detector: its
-    searches are then not made, which no fact records, so its numbers would lack tables."""
-    from readablestem.pipeline import tables
-
-    if not tables.load_detector():
-        raise NoTableDetector("the table detector (pymupdf-layout) cannot be loaded here")
+    one a quick machine gives (`unexplained`)."""
     with tempfile.TemporaryDirectory(prefix="readablestem-measure-") as name:
         folder = Path(name)
         answers = answers_file(folder)

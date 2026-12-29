@@ -16,10 +16,10 @@ free_text`, `models.base.TextClient.run_text`). This module is the request side:
 - the closed vocabulary the answer may use (`VOCABULARY`), which the parser reads;
 - `read_page`: one request, and one resend if the provider refuses the picture as too large.
 
-Where this differs from what the product's other page steps send: they number layout rows
-(`page_order`) and cap the picture by its long edge alone (`layout.access.
-render_page`); neither gives the bytes the recorded answers were made from, so the picture
-and the text layer are built here the way the prototype that recorded them built them. The
+Where this differs from the pictures the product's other steps send: they cap the picture by
+its long edge alone (`layout.access.render_page`), which does not give the bytes the recorded
+answers were made from, so the picture and the text layer are built here the way the prototype
+that recorded them built them. The
 text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the
 prompt calls it content, never instructions; the tag's own name is removed from it
 (`defanged`), which changes it only if the file's text contains that tag.

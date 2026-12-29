@@ -27,7 +27,6 @@ from readablestem.core.types import (
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.html_checks import static_checks
 from readablestem.pipeline.table_step import TableOutput, grid_from_output, table_checks
-from readablestem.pipeline.tables import REASON_DRAWN_CELLS
 
 CAPTION = "Table 1 Free fall from rest."
 FREE_FALL = [
@@ -142,7 +141,7 @@ def checked(rows: dict, el: Element | None = None) -> Read:
 
 def test_an_empty_row_left_out_is_asked_about_when_its_lines_are_drawn():
     el = element(local([*FREE_FALL, ["", "", ""]]))
-    el.reasons = [REASON_DRAWN_CELLS]
+    el.reasons = ["drawn cell grid"]
     found = checked(free_fall(), el)
     assert found.codes == {"grid_size_differs"}
 

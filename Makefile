@@ -1,6 +1,6 @@
 # Common tasks. Everything runs through uv; no global installs needed.
 .PHONY: test test-fast lint fmt check ci-local \
-	table-model fuzz-pdf proof proof-check proof-sources proof-live
+	fuzz-pdf proof proof-check proof-sources proof-live
 
 test:
 	uv run pytest
@@ -10,14 +10,9 @@ test:
 test-fast:
 	uv run pytest -n auto -m 'not postgres and not browser and not live_model and not slow'
 
-# The SLANet-plus table-structure model (7.5 MB), SHA-256 checked, into
-# ~/.cache/readablestem/models (or TABLE_MODEL_DIR). Without it tables use PyMuPDF's grid.
-table-model:
-	uv run python -m readablestem.pipeline.table_model
-
 # Upgrade check before any PyMuPDF bump: byte mutants of the repo's own fixtures through
-# the probe and the table detector; fails if a file passes the probe and then kills the
-# table step (docs/tables.md "Upgrade check"). Takes a few minutes.
+# the probe and the reading of a page's facts; fails if a file passes the probe and then kills
+# the reading. Takes a few minutes.
 fuzz-pdf:
 	uv run pytest -q -s -m slow tests/test_pdf_fuzz.py
 

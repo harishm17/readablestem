@@ -31,7 +31,8 @@ PAGE_READER_MODEL = "claude-sonnet-5-6"
 SignupMode = Literal["allowlist", "open"]
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # The steps whose model can be set on its own (`Settings.anthropic_step_models`). No step asks
-# for a "table" now: it stays a known name so that a setting that has it does not stop a start.
+# for a "table" or a "page_order" now: they stay known names so that a setting that has one does
+# not stop a start.
 ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
 
 
@@ -79,10 +80,6 @@ class Settings(BaseSettings):
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/history.md).
     anthropic_notice_in_system: bool = True
-    # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
-    # replays only (eval.measure.replay_settings): a score must not depend on how busy the
-    # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
-    table_search_unlimited: bool = False
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
@@ -230,11 +227,6 @@ class Settings(BaseSettings):
     # Documents converted at the same time. 1: one after the other, for a machine or a model that
     # two are too much for; it needs a restart, not a new version.
     conversions_at_once: int = Field(default=2, ge=1, le=2)
-    # Load the table detector and the structure model when the worker starts (production
-    # only), while it waits for its first job, instead of inside that job: 4-5 s off the
-    # first conversion after every start. Only for a conversion run in the web process: the
-    # conversion child (`conversion_memory_mb`) loads its own.
-    preload_table_models: bool = True
     # Address-space cap, in MiB, of the child process a conversion runs in (twice the PDF's
     # size is added); past it the job fails "conversion_oom" and the web process is not
     # touched. The web process and its child share the host's RAM (web/isolated_convert.py).
@@ -533,7 +525,6 @@ class Settings(BaseSettings):
     def model_for(self, step: ModelStep) -> str:
         """The model `step` asks first: the one set for it, else its role's."""
         role = {
-            "page_order": self.cheap_model,
             "page_reader": PAGE_READER_MODEL,
             "second_look": PAGE_READER_MODEL,
         }

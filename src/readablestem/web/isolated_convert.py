@@ -20,7 +20,7 @@ model request:
   child and the exception propagates, as it aborted `convert_pdf` before.
 
 Why the whole conversion and not only the MuPDF calls: MuPDF is used on every page by
-layout analysis, page typing, the table detector, the text pass, tagged structure, source
+the reading of its facts, page typing, the text pass, tagged structure, source
 facts and every crop, and those calls are interleaved with the model steps (a crop is cut,
 its step is submitted, the next crop is cut). A boundary at the PDF calls would mean
 sending page objects, which cannot cross a process. The boundary at the model client
@@ -75,7 +75,6 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import ExitStack, suppress
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
 from pydantic import BaseModel, SecretStr
@@ -109,9 +108,9 @@ logger = logging.getLogger(__name__)
 
 # How often the parent looks at the cancel flag and the clock while the child works.
 POLL_S = 0.2
-# CPU seconds the child may use per second of the job's wall-clock limit. A conversion is
-# about half idle (it waits on the API) but the table model uses several threads.
-CPU_FACTOR = float(protocol.MAX_THREADS)
+# CPU seconds the child may use per second of the job's wall-clock limit: a backstop, since a
+# conversion waits on the API most of the time.
+CPU_FACTOR = 4.0
 # The converter's own wall-clock limit is this much past `limit_s`, so the worker's limit,
 # which records the failure as "timeout", always fires first.
 DEADLINE_SLACK_S = 5.0
@@ -119,8 +118,8 @@ REAP_WAIT_S = 5.0
 # How long the child may take to read one answer. Its reader does nothing else, so a child that
 # does not is broken or hostile, and the loop that answers it is the one that ends it.
 REPLY_LIMIT_S = 60.0
-# Environment the child needs besides `core.childenv`: where the table model file is.
-_EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
+# Environment the child needs besides `core.childenv`.
+_EXTRA_ENV = (sandbox.BACKEND_ENV,)
 # Settings the child does not get: where the database is, and who the people are.
 _NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 # Bounds on what a model request from the child may ask the parent to send.
@@ -154,7 +153,6 @@ _SCHEMA_MODULES = frozenset(
     for name in (
         "equation_step",
         "figure_step",
-        "page_order",
     )
 )
 # How long a child that closed its socket may take to exit before it is called stuck.
@@ -286,14 +284,6 @@ def child_command(fd: int, memory_bytes: int, cpu_seconds: int) -> list[str]:
     ]
 
 
-def child_reads() -> tuple[Path, ...]:
-    """What the confined child reads beyond the interpreter (`sandbox.confined`): the folder
-    of the table model file."""
-    from readablestem.pipeline import table_model
-
-    return (table_model.model_dir(),)
-
-
 def child_environment() -> dict[str, str]:
     env = child_env()
     env.update({name: os.environ[name] for name in _EXTRA_ENV if name in os.environ})
@@ -380,9 +370,7 @@ def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     command = [sys.executable, "-m", "readablestem.web.conversion_child", "--check"]
     try:
         # confined as a conversion is: this also checks that the confinement lets it start
-        done = sandbox.run_confined(
-            command, child_environment(), b"", timeout_s, read=child_reads()
-        )
+        done = sandbox.run_confined(command, child_environment(), b"", timeout_s)
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_event(
             logger, "conversion_child_check_failed", logging.ERROR, error_type=type(exc).__name__
@@ -540,7 +528,6 @@ class _Conversion:
                 sandbox.confined(
                     child_command(theirs.fileno(), memory, cpu),
                     child_environment(),
-                    read=child_reads(),
                     keep_fds=(theirs.fileno(),),
                     source=source_envelope.is_envelope(self.pdf),
                 )

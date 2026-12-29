@@ -48,7 +48,6 @@ from readablestem.core.types import DocumentResult
 from readablestem.eval import corpus
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.ops import profile
-from readablestem.pipeline import table_model
 from readablestem.proof.bundle import dump_line
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
@@ -189,12 +188,6 @@ def replayable(entry_id: str) -> None:
             f"{entry_id} is {entry.license}: the answers recorded from it are kept out "
             f"of the repository, and {corpus.KEPT_OUT} is not on this machine"
         )
-    if not table_model.model_path().is_file():
-        # Without it tables are read another way and the questions differ.
-        lacking = "the answers were recorded with the table-structure model: make table-model"
-        if os.environ.get("CI"):
-            raise RuntimeError(lacking)
-        pytest.skip(lacking)
 
 
 @dataclass(frozen=True)

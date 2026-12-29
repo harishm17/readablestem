@@ -85,7 +85,7 @@ def test_the_client_reserves_for_the_image_it_sends():
             raise RuntimeError("stop before sending")
 
     request = VisionRequest(
-        step="page_order",
+        step="equation",
         model=OPUS,
         prompt_version="p",
         instructions="read it",

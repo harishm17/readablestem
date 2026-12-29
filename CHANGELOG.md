@@ -80,8 +80,11 @@
 - **For people who run the project:** every page of a PDF with something on it is read by the page reader, and
   this is no longer a choice. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` or `PAGE_READER_TYPED_PAGES` set to
   false refuses to start and says to remove it. PDFs need a Claude model.
-- **For people who run the project:** a conversion no longer runs the layout analysis, its table search or the
-  page order step. The new `pipeline/layout/page_facts.py` states what the converter needs to know of a file.
+- **For people who run the project:** the layout analysis, its table search, the table model and the page order
+  step are deleted; the page reader does their work. `pymupdf-layout` and `onnxruntime` are not installed, no model
+  file is downloaded, and an installation is about 145 MB smaller. `make table-model` is gone, and `make fuzz-tables`
+  is `make fuzz-pdf`. `TABLE_SEARCH_UNLIMITED`, `PRELOAD_TABLE_MODELS`, `TABLE_MODEL_DIR` and a `page_order` entry in
+  `ANTHROPIC_STEP_MODELS` do nothing and can be removed.
 - **For people who run the project:** the older pass that read a scanned page into blocks is deleted; the page
   reader reads those pages. `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`,
   `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CHECKS` and

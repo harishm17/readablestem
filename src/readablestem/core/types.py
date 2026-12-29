@@ -405,7 +405,8 @@ class TableGrid(BaseModel):
     is_data: bool = True
     source: Literal["model", "local"] = "local"
     # Degrees clockwise to turn the picture of the table to read it: 90 or 270 for a table set
-    # sideways on an upright page (`pipeline.tables._page_turn`), 0 otherwise. Boxes stay in
+    # sideways on an upright page (results stored before
+    # pages were read from their pictures), 0 otherwise. Boxes stay in
     # the page frame.
     turned: Literal[0, 90, 270] = 0
     header_source: HeaderSource | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -1456,8 +1457,9 @@ LangSource = Literal["pdf", "detected", "default", "user"]
 
 
 class PageOrderSummary(BaseModel):
-    """What the page order step did for one document (`pipeline.page_order`). Content-free:
-    counts and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
+    """What the page order step did for one document (results stored before pages were read
+    from their pictures; no conversion makes one now). Content-free: counts and cost only.
+    `cost_usd` is also in `DocumentStats.cost_usd`."""
 
     pages: int = 0  # pages the model was asked about
     failed: int = 0  # pages with no usable answer: refused, invalid, or not verified
@@ -1730,7 +1732,7 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page order step (`pipeline.page_order`); None when the switch was off.
+    # The page order step of an older result; None in every newer one.
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)

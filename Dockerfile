@@ -28,11 +28,6 @@ RUN uv sync --locked --no-dev --no-editable --no-install-project
 COPY . /app
 RUN uv sync --locked --no-dev --no-editable
 
-# The SLANet-plus table-structure model (7.5 MB, Apache-2.0; see THIRD_PARTY_NOTICES.md),
-# downloaded once here and refused unless its SHA-256 matches the pin in
-# src/readablestem/pipeline/table_model.py. Without it, tables use PyMuPDF's own grid.
-RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
-
 # The pictures of /demo/compare (2.4 MB), drawn by the code and the MuPDF this image carries, so
 # the first visitors after a start do not wait for them (src/readablestem/web/routes/
 # demo_compare.py). A picture that cannot be drawn fails the build: a visitor would not get it
@@ -137,8 +132,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     MALLOC_ARENA_MAX=2 \
-    PORT=8080 \
-    TABLE_MODEL_DIR=/app/models
+    PORT=8080
 
 # The production profile's image facts (src/readablestem/ops/production.profile.toml,
 # "[image_facts]"): what this image carries (TeX Live packages, LaTeXML, pandoc, LibreOffice;

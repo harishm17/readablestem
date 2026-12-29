@@ -71,13 +71,9 @@ FAULTS = ("abort", "segv", "hang", "oom", "exit", "kill9")
 FAULT_AT = ("start", "progress", "model")
 EXIT_PARENT_GONE = 70
 EXIT_OOM = 71
-# The child itself is broken (an import failed, a library is missing, the table model file is
-# not readable): not a bad PDF. The interpreter's own failure to start the module is 1.
+# The child itself is broken (an import failed, a library is missing): not a bad PDF. The
+# interpreter's own failure to start the module is 1.
 EXIT_BROKEN = 72
-# The most threads the child's numeric libraries may use, whatever the host's core count: with
-# the address-space cap, every thread's stack and arena counts. `isolated_convert.CPU_FACTOR`
-# is this number, so the CPU limit allows all of them to be busy for the whole wall clock.
-MAX_THREADS = 4
 
 
 # --------------------------------------------------------------------------- frames
@@ -487,12 +483,8 @@ def _prepare(init: dict[str, Any]):
 
     config.get_settings = lambda: settings  # ty: ignore[invalid-assignment]
 
-    from readablestem.pipeline import tables
     from readablestem.pipeline.run import convert_pdf
 
-    # The ONNX runtime sizes its thread pools from this: not from the host's core count.
-    host_allowance = tables.cpu_allowance
-    tables.cpu_allowance = lambda: min(host_allowance(), MAX_THREADS)  # ty: ignore[invalid-assignment]
     gc.freeze()
     return convert_pdf, settings
 

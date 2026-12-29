@@ -38,12 +38,3 @@ _SUPERSCRIPTS = {
 
 # A run of superscript characters: what a table cell or a caption has for a raised run.
 RAISED_RUN = re.compile("[" + "".join(sorted(set(_SUPERSCRIPTS.values()))) + "]+")
-
-
-def raised_characters(run: str) -> str:
-    """A raised run as text that has no place for a script (a table cell, a caption): in
-    superscript characters (10 and the raised 8), or "^(...)" when one has no superscript
-    form."""
-    if all(ch in _SUPERSCRIPTS for ch in run):
-        return "".join(_SUPERSCRIPTS[ch] for ch in run)
-    return f"^({run})" if len(run) > 1 else f"^{run}"

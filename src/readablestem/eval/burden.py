@@ -92,11 +92,8 @@ def _spread(values: Sequence[float]) -> dict[str, float]:
     }
 
 
-# What stops a replay on a machine and says nothing of the code: files that are not there, and a
-# search for tables that a busy machine did not finish.
-NOT_ITS_FAULT = frozenset(
-    {"not_fetched", "answers_kept_out", "no_table_model", measure.TABLE_SEARCH_STOPPED}
-)
+# What stops a replay on a machine and says nothing of the code: files that are not there.
+NOT_ITS_FAULT = frozenset({"not_fetched", "answers_kept_out"})
 
 
 def report(measured: Sequence[Converted]) -> dict[str, Any]:

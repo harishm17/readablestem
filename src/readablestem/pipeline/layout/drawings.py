@@ -18,7 +18,6 @@ from readablestem.pipeline.layout.shared import (
 )
 
 MIN_IMAGE_PT = 12.0  # ... and so are images drawn smaller than this on the page
-MIN_DRAWING_PT = 24.0  # a vector figure is at least this big on both sides
 FRAME_LINE_BAND = 0.05  # every point of a frame lies this share of its smaller side (at
 #                         least MIN_IMAGE_PT) from its box's edge: double lines, rounded
 #                         corners, corner ticks and curls

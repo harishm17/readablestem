@@ -1,6 +1,6 @@
 """Where the user cache lives: `$XDG_CACHE_HOME/readablestem` or `~/.cache/readablestem`.
 
-The caches (the held-out archive, the table model, the sealed development part) hold files that
+The caches (the held-out archive, the sealed development part) hold files that
 are slow or impossible to fetch again.
 """
 

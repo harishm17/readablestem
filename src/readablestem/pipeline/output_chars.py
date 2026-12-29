@@ -50,10 +50,6 @@ GAP = "⯑"
 # glyph's name first (`glyph_names.recover`), so the private-use form reaches a reader only
 # when the name is missing; every reader that asks "is this a piece" asks here.
 ADOBE_PIECES = frozenset(map(chr, range(0xF8E5, 0xF8FF)))
-BRACKET_PIECES = frozenset(map(chr, range(0x239B, 0x23B4))) | {
-    char for char in ADOBE_PIECES if char >= "\uf8eb"
-}
-
 _RANGES = [
     "\x00-\x08",  # C0 controls (tab, line feed and carriage return are text)
     "\x0b\x0c",

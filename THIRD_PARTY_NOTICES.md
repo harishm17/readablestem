@@ -47,21 +47,17 @@ footer, and the Terms page says so (`/terms#open-source`). The code in this repo
 ## Third-party packages
 
 This project depends on third-party packages under their own licenses (see `uv.lock` for
-exact versions). The ones with obligations beyond attribution are PyMuPDF and its layout
-add-on (AGPL-3.0), and psycopg (LGPL-3.0, used unmodified as a dependency):
+exact versions). The ones with obligations beyond attribution are PyMuPDF (AGPL-3.0)
+and psycopg (LGPL-3.0, used unmodified as a dependency):
 
 | Package | License | Notes |
 |---|---|---|
 | PyMuPDF (`pymupdf`) | AGPL-3.0 (or commercial from Artifex) | Used for PDF parsing and rendering. The hosted app links to this repository's complete source in every page footer. See `docs/decisions/0003-pdf-library-agpl.md`. |
-| PyMuPDF Layout (`pymupdf-layout` 1.28.2, Artifex) | AGPL-3.0 (or commercial from Artifex), the same terms as PyMuPDF | Finds table regions (`page.find_tables(union=True, refine=True)` with its ONNX layout models, which ship in the wheel). License of 1.28.2 read from its PyPI metadata, wheel `COPYING` and GitHub `LICENSE` (the PyPI classifier still says "Other/Proprietary"; earlier releases were under other terms). See the 2026-10-09 amendment in `docs/decisions/0003-pdf-library-agpl.md`. |
 | psycopg and psycopg-binary 3.3 (the psycopg team) | LGPL-3.0-only | The PostgreSQL driver of the hosted app. Used unmodified and installed from PyPI, not vendored. LGPL-3.0 lets you replace it with another build of the library. Source: https://github.com/psycopg/psycopg. |
 | anthropic 2.25 (the Python SDK for the Claude API, Anthropic) | Apache-2.0 | The client for the Claude models (`models/anthropic_client.py`); installed from PyPI, not vendored. License of 2.25.0 read from its package metadata (releases before 2.0 were MIT). Its dependencies include docstring-parser (MIT) and httpx2 (BSD-3-Clause). |
 | certifi | MPL-2.0 | Root certificates for HTTPS, pulled in by httpx. Used unmodified. |
 | pgserver | no license metadata | A development dependency only (an embedded PostgreSQL for local tests, `dev` group). It is not installed in the Docker image and not distributed with this project. |
-| onnxruntime (Microsoft) | MIT | Runs the layout models and SLANet-plus on the CPU. Pinned to 1.31.x. |
-| SLANet-plus model (PaddlePaddle, from PaddleOCR) | Apache-2.0 | Recognizes a table's rows, columns and spans. The ONNX file RapidTable 3.0.2 distributes is downloaded at build time and checked against its SHA-256 (`src/readablestem/pipeline/table_model.py`); it is not in this repository. |
-| RapidTable 3.0.2 (RapidAI; code from PaddleOCR's PP-Structure) | Apache-2.0 | The pre- and post-processing around SLANet-plus, vendored with changes as `src/readablestem/pipeline/vendor/rapid_table.py`, with its license (`rapid_table-LICENSE.txt`) and notice (`rapid_table-NOTICE.txt`). Source: https://github.com/RapidAI/RapidTable. |
-| NumPy, Pillow, networkx, flatbuffers | BSD-3-Clause (NumPy, networkx), MIT-CMU (Pillow), Apache-2.0 (flatbuffers) | NumPy and Pillow prepare the image for SLANet-plus; networkx (used by the layout add-on) and flatbuffers (by onnxruntime) come in with them. |
+| NumPy, Pillow | BSD-3-Clause (NumPy), MIT-CMU (Pillow) | Page pictures and ink as arrays; page and figure pictures decoded, cropped and encoded. |
 | pandoc (John MacFarlane and contributors) | GPL-2.0-or-later | Writes the Word download (`src/readablestem/pipeline/export_docx.py`): it reads the finished HTML and its MathML and writes a `.docx` with Office Math equations. Installed in the Docker image from the Debian package, and only ever run as a separate program (not linked, not modified, not shipped with this repository), so the project's own licenses are not affected. Source: https://github.com/jgm/pandoc. Without it the app offers no Word download. |
 | LaTeXML 0.8.8 (NIST, Bruce Miller), TeX Live's base (`texlive-latex-base`) and ImageMagick | Public domain (LaTeXML, as a work of NIST; its Debian copyright file says so), LPPL 1.3c and other free licenses (TeX Live base, per its Debian copyright file), the ImageMagick License (Apache-2.0 style) | Converts an uploaded LaTeX source into HTML with MathML (`src/readablestem/source/`). Installed in the Docker image from the Debian packages only when built with `INSTALL_LATEXML=true`, and only ever run as separate programs inside a sandbox (`src/readablestem/core/sandbox.py`); not linked, not modified, not shipped with this repository. ImageMagick's policy is replaced by `src/readablestem/source/imagemagick-policy.xml`. Sources: https://github.com/brucemiller/LaTeXML, https://tug.org/texlive/, https://imagemagick.org. Without them the app takes no LaTeX source. |
 | python-docx 1.2 (Steve Canny) and lxml | MIT (python-docx), BSD-3-Clause (lxml) | A development dependency only (`dev` group): the tests open the Word file with it. Not installed in the Docker image. |
