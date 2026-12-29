@@ -478,7 +478,7 @@ What the two layers cover:
   processes, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
   (about four tasks) made a LaTeX file stand still for 5 to 25 s. pandoc needs its threads
   (`source/pandoc.py`), so a Word file read from the file itself must still convert with no other
-  document beside it. A LaTeX file may convert beside a PDF, but not beside another source (docs/web.md, "Worker"). One LaTeX conversion at a time (the
+  document beside it. A LaTeX file of at most 10 pages may convert beside a PDF, but not beside another source (docs/web.md, "Worker"). One LaTeX conversion at a time (the
   `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
   entry cap.
 - **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`

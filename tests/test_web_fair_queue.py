@@ -194,42 +194,36 @@ def test_the_free_memory_is_the_containers_and_the_machines_without_cached_files
     assert free_bytes(group, machine) is None
 
 
-def test_a_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_file(tmp_path):
-    """The second LaTeX file waits for the first and is passed only by what it leaves room for: a
-    long one is not kept out by long PDFs that start while it waits."""
+def test_a_short_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_file(env):
     tex, project = "application/x-readablestem-tex", "application/x-readablestem-zip"
-    env = WebEnv(tmp_path, max_pages_per_job=30, daily_spend_cap_usd=50.0)
-    with env.running():
-        for email in (ALICE, BOB, CAROL):
-            env.allow(email)
-        first = queue(env, ALICE, first_age_s=90)[0]
-        latex = queue(env, BOB, first_age_s=60, pages=5, media_type=tex)[0]
-        long_latex = queue(env, CAROL, first_age_s=30, pages=25, media_type=project)[0]
-        long_pdf = queue(env, ALICE, first_age_s=20, pages=25)[0]
-        short = queue(env, ALICE, first_age_s=10)[0]
-        order = [first, latex, short, long_latex, long_pdf]
-        with session_scope(env.ctx.factory) as session:  # what the job pages say
-            places = [queue_ahead(session, session.get(Job, job)) for job in order]
-        assert places == [0, 1, 2, 3, 4]
-        worker = env.worker()
-        started = [worker.claim().job_id, worker.claim().job_id]
-        env.finish(first)
-        started.append(worker.claim().job_id)
-        env.finish(short)
-        assert worker.claim() is None  # the long LaTeX file still waits for the other one
-        for ended in (latex, long_latex):
-            env.finish(ended)
-            started.append(worker.claim().job_id)
-        assert started == order
-
-
-def test_a_word_file_read_from_the_file_converts_alone_and_nobody_passes_it(env):
-    """Its sandbox counts the service's threads: a second document's leave pandoc none."""
     first = queue(env, ALICE, first_age_s=90)[0]
-    word = queue(env, BOB, first_age_s=60, media_type="application/x-readablestem-docx")[0]
+    latex = queue(env, BOB, first_age_s=60, pages=5, media_type=tex)[0]
+    second_latex = queue(env, CAROL, first_age_s=30, pages=5, media_type=project)[0]
+    last = queue(env, ALICE, first_age_s=10)[0]
+    order = [first, latex, last, second_latex]
+    with session_scope(env.ctx.factory) as session:  # what the job pages say
+        places = [queue_ahead(session, session.get(Job, job)) for job in order]
+    assert places == [0, 1, 2, 3]
+    worker = env.worker()
+    started = [worker.claim().job_id, worker.claim().job_id]
+    env.finish(first)
+    started.append(worker.claim().job_id)
+    env.finish(last)
+    assert worker.claim() is None  # the second LaTeX file still waits for the first
+    env.finish(latex)
+    started.append(worker.claim().job_id)
+    assert started == order
+
+
+@pytest.mark.parametrize("kind, pages", [("docx", 1), ("tex", 11)])
+def test_a_word_file_or_a_longer_latex_file_converts_alone_and_nobody_passes_it(env, kind, pages):
+    """A second document's threads leave pandoc none, and its work takes LaTeXML's time."""
+    media_type = f"application/x-readablestem-{kind}"
+    first = queue(env, ALICE, first_age_s=90)[0]
+    source = queue(env, BOB, first_age_s=60, pages=pages, media_type=media_type)[0]
     last = queue(env, CAROL, first_age_s=30)[0]
     worker = env.worker()
-    for job_id in (first, word, last):
+    for job_id in (first, source, last):
         with session_scope(env.ctx.factory) as session:
             waiting = session.get(Job, job_id)
             assert waiting is not None and queue_ahead(session, waiting) == 0
@@ -238,8 +232,8 @@ def test_a_word_file_read_from_the_file_converts_alone_and_nobody_passes_it(env)
         assert env.worker().claim() is None
         env.finish(job_id)
     # On a service that converts one at a time, the pages behind it add up (nothing shows it: the
-    # next one is not held back, it could not start beside the Word file anyway).
-    queue(env, ALICE, first_age_s=90, media_type="application/x-readablestem-docx")
+    # next one is not held back, it could not start beside the first anyway).
+    queue(env, ALICE, first_age_s=90, pages=pages, media_type=media_type)
     queue(env, BOB, first_age_s=60, pages=5)
     last = queue(env, CAROL, first_age_s=30, pages=5)[0]
     assert worker.claim() is not None

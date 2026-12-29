@@ -9,8 +9,8 @@ workers or instances:
   still true when it takes one. A row somebody else has locked is skipped (Postgres), and the
   conditional UPDATE (`... WHERE status = 'queued'`) says who won.
 - While another job is running, one starts beside it only if the money both may still need is
-  free under every limit they share, only one of them is long and only one is read from its
-  source (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
+  free under every limit they share, only one of them is long and only one is a LaTeX source,
+  a short one (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
   spends or holds. And only while there is memory for both (`web.free_memory`).
 - Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
@@ -170,7 +170,7 @@ from readablestem.web.db import (
     upload_of,
     utcnow,
 )
-from readablestem.web.fair_queue import alone, beside, claim_order_by, from_source
+from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
 from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
 from readablestem.web.isolated_convert import (
     ConversionFailed,
@@ -255,7 +255,7 @@ _CLAIM_COLUMNS: tuple[Any, ...] = (
     Job.cap_base_usd,
     User.access_tier,
     from_source(),
-    alone(),
+    word_source(),
 )
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
