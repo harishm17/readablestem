@@ -9,11 +9,13 @@ those back, so "Try again" asks the model only for what is missing and spends on
 An answer is kept as it came, in a record whose slot is `ANSWER_SLOT` plus the start of the
 question's key (`models.question.question_key`), and given back to the same question. The key is
 the question and nothing else, so the answer is read again by whatever code the next try runs. A
-document that changed, a different course notation or another model asks another question. Only
-what was stored before this try began is given back, and a failure never is: it is not an answer
-(`pipeline.run._CachedClient`). The answers stay when the job finishes (`forget`), from the day
-the privacy page gives for it (`ANSWERS_KEPT_FROM`): "Convert it again" on a finished document
-asks only the questions that changed.
+document that changed, a different course notation or another model asks another question. A
+failure is never kept: it is not an answer (`pipeline.run._CachedClient`). What a try kept itself
+is not given back to it, only what was stored before it began or by the try before it since: a
+server that is being replaced goes on taking the answers to what it had sent, and keeps them for
+the job (`keep_late`) while the next one converts it. The answers stay when the job finishes
+(`forget`), from the day the privacy page gives for it (`ANSWERS_KEPT_FROM`): "Convert it again"
+on a finished document asks only the questions that changed.
 
 From that day a conversion (`DbStepCache(other_documents=True)`, the worker's) also looks for a
 question in the person's other finished documents (`_in_other_documents`), so a corrected file
@@ -93,6 +95,7 @@ class DbStepCache:
         self._same_file: bool | None = None  # not looked at yet
         self._lock = threading.Lock()
         self._loaded: dict[str, tuple[str, dict]] | None = None
+        self._kept: set[str] = set()  # the slots this run kept an answer in
         self.reused = 0
         self.from_others = 0  # of them, answers of the person's other documents
         self.reused_usd = 0.0
@@ -119,9 +122,27 @@ class DbStepCache:
         with self._lock:
             self._loaded = None
 
+    def _stored_since(self, slot: str) -> tuple[str, dict] | None:
+        """The record in `slot` now, if the attempt before this one has stored it since the
+        records were read (`keep_late`)."""
+        try:
+            with session_scope(self._factory) as session:
+                row = session.execute(
+                    select(StepRecord.input_key, StepRecord.fix_json).where(
+                        StepRecord.job_id == self._job_id, StepRecord.element_id == slot
+                    )
+                ).one_or_none()
+        except Exception as exc:  # the question is asked
+            log_exception(logger, "step_cache_read_failed", exc, job_id=self._job_id)
+            return None
+        return None if row is None else (row.input_key, row.fix_json)
+
     def answer(self, key: str) -> dict | None:
+        slot = _slot(key)
         with self._lock:
-            found = self._records().get(_slot(key))
+            found, asked_before = self._records().get(slot), slot in self._kept
+        if found is None and not asked_before:
+            found = self._stored_since(slot)
         own = found is not None and found[0] == key
         # (An own record that is no answer, `{}`, ends the search: the question is asked.)
         row = found[1] if found is not None and own else self._in_other_documents(key)
@@ -206,8 +227,9 @@ class DbStepCache:
         # (Not added to what `answer` reads: a request this run repeats is asked again. Except
         # that an answer nothing could be made of is not given twice in one run.)
         slot = _slot(key)
-        if not row:
-            with self._lock:
+        with self._lock:
+            self._kept.add(slot)
+            if not row:
                 self._records()[slot] = (key, row)
         try:
             with session_scope(self._factory) as session:
@@ -225,6 +247,31 @@ class DbStepCache:
                     )
                 )
         except Exception as exc:  # the job may have been deleted meanwhile; never fatal
+            log_exception(logger, "step_cache_write_failed", exc, job_id=self._job_id)
+
+    def keep_late(self, key: str, row: dict) -> None:
+        """Keep an answer that arrived after its conversion was stopped, for the attempt that
+        takes the job over. Only while the job is waiting or being converted (one that was
+        deleted or has ended meanwhile gets nothing), and never over a record that is there
+        already."""
+        slot = _slot(key)
+        try:
+            with session_scope(self._factory) as session:
+                # (locked, so that the job cannot end or be deleted around the record; not against
+                # the next server's own record for this job, `keep`, which would wait for this one)
+                lock = select(Job.status).where(Job.id == self._job_id)
+                status = session.scalar(lock.with_for_update(key_share=True))
+                there = select(StepRecord.id).where(
+                    StepRecord.job_id == self._job_id, StepRecord.element_id == slot
+                )
+                if status not in (JobStatus.QUEUED, JobStatus.RUNNING) or session.scalar(there):
+                    return
+                session.add(
+                    StepRecord(
+                        job_id=self._job_id, element_id=slot, input_key=key, fix_json=db_safe(row)
+                    )
+                )
+        except Exception as exc:  # the question is asked again
             log_exception(logger, "step_cache_write_failed", exc, job_id=self._job_id)
 
     def log_reuse(self) -> None:

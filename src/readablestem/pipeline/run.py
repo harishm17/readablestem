@@ -418,8 +418,8 @@ class StepCache(Protocol):
     `answer` returns what an earlier run kept for a question (`{"payload": the model's answer,
     "call": its `ModelCall`}`), else None; `keep` keeps one, or `{}` for an answer nothing could
     be made of, which is no answer. Both may be called from several threads at once. `answer`
-    gives back only what was kept before this run began: a request this run sends twice is asked
-    twice, as without a cache.
+    never gives back what this run kept: a request it sends twice is asked twice, as without a
+    cache.
 
     A cache must not raise: a failure to read or write is a miss, never a failed run."""
 

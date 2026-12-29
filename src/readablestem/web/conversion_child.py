@@ -379,7 +379,8 @@ class ProxyStepCache:
 
     def keep(self, key: str, row: dict[str, Any]) -> None:
         with contextlib.suppress(Exception):
-            self._link.call({"op": "cache_keep", "key": key, "row": row})
+            # (the parent keeps its own copy of the answer, not one of this process's)
+            self._link.call({"op": "cache_keep", "key": key, "forget": not row})
 
 
 # --------------------------------------------------------------------------- the child

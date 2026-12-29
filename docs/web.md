@@ -1953,8 +1953,9 @@ the attempt that took the job over; a hold with no attempt, made before the colu
 goes by age) and by age (at
 start-up and in the hourly backstop: older than the longest job may run plus two leases). A released
 hold counts no spend: if the dead call was billed, the provider's own monthly limit is the cover. The
-job row's own `cost_usd` keeps counting what the dead attempt held, as before, so job caps stay
-conservative. A model call now costs one more INSERT to hold and a SELECT and a DELETE to settle;
+job row's own `cost_usd` keeps counting what the attempt before held, so job caps stay conservative,
+until that attempt settles the call: then the price replaces the hold on the row, whichever attempt has the
+job by now (*Shutdown* below). For a killed process that never comes. A model call now costs one more INSERT to hold and a SELECT and a DELETE to settle;
 `tests/test_web_spend_holds.py` pins the crash, the lease, the start-up and the race.
 
 ## Worker (`web/worker.py`)
@@ -2057,7 +2058,9 @@ out, whichever worker notices first.
 
   which also checks ownership; settling replaces the hold with the actual cost. So
   `Job.cost_usd` is always current, and an attempt that dies mid-call leaves its holds
-  counted rather than handing its spend to the retry. A request of the second automated
+  counted rather than handing its spend to the retry. The end of a conversion adds nothing to the row that
+  went through the budget, and never sets it to a total of its own: an attempt before it may settle a
+  call meanwhile. A request of the second automated
   check (ADR 0005) holds dollars only: its UPDATE adds 0 to `model_calls` and does not
   test the call cap, so the checks never use the calls the steps need (the call caps
   were sized for those); they still count against `MAX_USD_PER_JOB`, the per-page
@@ -2278,6 +2281,12 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   at its next poll (at most 0.2 s) and the lease ends now, so another instance requeues the
   job as before. The child holds no files and no connections, so killing it needs no clean-up.
   This begins at the signal and does not wait for the requests under way (`GRACEFUL_SHUTDOWN_S`).
+  The model requests already sent are paid for, so the process then waits for them, at most until 25 s after
+  the signal (`ANSWERS_WAIT_S`): each hold on the job's row is replaced by what the request cost, and an answer about a whole
+  page is kept for the job (`DbStepCache.keep_late`) unless the job was deleted or has ended
+  meanwhile. The next attempt looks in the database once more before it asks a question, so it finds what
+  came after it began; a page it reaches before the answer has come is asked for again, and both requests are counted. A request not answered by then keeps its whole hold on the row and is asked again.
+  Ctrl+C does not wait for them; `serve --reload` ends the server with a SIGTERM, so a file saved during a conversion does.
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the
