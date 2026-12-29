@@ -145,13 +145,25 @@ SKIP_LINK = """\
 NARROW = """\
 /* A kept picture holds what could not be read as text. When the column is narrow, as it is in
    a zoomed window, it keeps its size and scrolls sideways instead of shrinking with the
-   column, so its writing stays as large as the text around it. So does a figure's picture (not
-   a photo's: `figure` with a tab stop), and its caption stays in view. */
+   column, so its writing stays as large as the text around it. A figure's picture (not a
+   photo's: `figure` with a tab stop) is seen whole first; while the figure has focus, from a
+   tap or the Tab key, it is full size and scrolls sideways, with its caption in view. It
+   shrinks again a moment after the focus goes, so what was tapped next has not moved. */
 @media screen and (max-width: 40em) {
   .flagged { overflow-x: auto; }
-  .flagged > img, figure[tabindex] > img { max-width: none; }
+  .flagged > img { max-width: none; }
   figure[tabindex] { overflow-x: auto; }
+  figure[tabindex] > img { cursor: zoom-in; transition: max-width 0s 0.3s; }
+  figure[tabindex]:focus > img { max-width: 500%; cursor: auto; transition-delay: 0s; }
   figure[tabindex] > figcaption { position: sticky; left: 0; }
+}
+@media screen and (max-width: 27em) {
+  figure[tabindex]:has(> img:is([width^="4"], [width^="5"], [width^="6"], [width^="7"],
+    [width^="8"], [width^="9"], [width^="1"])) {
+    --hint: "Select the picture to enlarge it."; --open-hint: "Scroll sideways to see all of it."; }
+  figure[tabindex]::after { content: var(--hint) / ""; display: block; position: sticky; left: 0;
+    margin-top: 0.25em; font-size: 0.9em; }
+  figure[tabindex]:focus::after { content: var(--open-hint) / ""; }
 }
 """
 PRINT = """\

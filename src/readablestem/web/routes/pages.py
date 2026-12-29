@@ -149,6 +149,11 @@ DEMO_DESCRIPTION = (
 )
 
 
+# Where the demo note's last disclosure opens (`eval.render.demo_note_html`; not imported, so the
+# service does not load the evaluation code).
+DEMO_SOURCE_NOTES = "<details>\n<summary>Source, license and notes</summary>"
+
+
 def _with_preview_tags(page: str, site: str) -> str:
     """The demo file with link-preview tags, its address and structured data added after
     <head>, and the demo's title in <title>. The file is a converted student document and
@@ -190,9 +195,9 @@ def _with_preview_tags(page: str, site: str) -> str:
     # links to the page that can (`/demo/listen`), and to the demo beside its PDF. Only the copy
     # sent for /demo has the links.
     return page.replace(
-        '<a href="/">Back to ReadableSTEM</a>.',
-        '<a href="/">Back to ReadableSTEM</a>. <a href="/demo/compare">See it beside the PDF</a>. '
-        '<a href="/demo/listen">Listen as a student</a>.',
+        DEMO_SOURCE_NOTES,
+        '<p><a href="/demo/compare">See it beside the PDF</a>. '
+        f'<a href="/demo/listen">Listen as a student</a>.</p>\n{DEMO_SOURCE_NOTES}',
         1,
     )
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="ReadableSTEM, pipeline 0.5.39">
-<meta name="readablestem-render" content="19">
+<meta name="readablestem-render" content="22">
 <meta name="readablestem-summary" content="Made by ReadableSTEM, a tool that assists with accessibility. 40 of 40 equations are MathML. This version has not been reviewed by a person.">
 <meta name="readablestem-access-sufficient" content="textual">
 <title>2.3 Position vs. Time Graphs</title>
@@ -72,13 +72,25 @@ figcaption { margin-top: 0.75em; font-size: 0.9em; }
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A kept picture holds what could not be read as text. When the column is narrow, as it is in
    a zoomed window, it keeps its size and scrolls sideways instead of shrinking with the
-   column, so its writing stays as large as the text around it. So does a figure's picture (not
-   a photo's: `figure` with a tab stop), and its caption stays in view. */
+   column, so its writing stays as large as the text around it. A figure's picture (not a
+   photo's: `figure` with a tab stop) is seen whole first; while the figure has focus, from a
+   tap or the Tab key, it is full size and scrolls sideways, with its caption in view. It
+   shrinks again a moment after the focus goes, so what was tapped next has not moved. */
 @media screen and (max-width: 40em) {
   .flagged { overflow-x: auto; }
-  .flagged > img, figure[tabindex] > img { max-width: none; }
+  .flagged > img { max-width: none; }
   figure[tabindex] { overflow-x: auto; }
+  figure[tabindex] > img { cursor: zoom-in; transition: max-width 0s 0.3s; }
+  figure[tabindex]:focus > img { max-width: 500%; cursor: auto; transition-delay: 0s; }
   figure[tabindex] > figcaption { position: sticky; left: 0; }
+}
+@media screen and (max-width: 27em) {
+  figure[tabindex]:has(> img:is([width^="4"], [width^="5"], [width^="6"], [width^="7"],
+    [width^="8"], [width^="9"], [width^="1"])) {
+    --hint: "Select the picture to enlarge it."; --open-hint: "Scroll sideways to see all of it."; }
+  figure[tabindex]::after { content: var(--hint) / ""; display: block; position: sticky; left: 0;
+    margin-top: 0.25em; font-size: 0.9em; }
+  figure[tabindex]:focus::after { content: var(--open-hint) / ""; }
 }
 @media print {
   .flagged { break-inside: avoid; } .skip-link { display: none; }
@@ -151,7 +163,23 @@ p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px sol
 .demo-note a:hover { color: #072b66; }
 .demo-note :focus-visible { outline: 3px solid #0b3d91; outline-offset: 2px; }
 .demo-note summary { cursor: pointer; font-weight: 700; }
-.demo-note details p { margin: 0.5em 0 0; }
+.demo-note p, .demo-note details details { margin: 0.5em 0 0; }
+.demo-note details details { padding-bottom: 0.5em; }
+.demo-note .demo-back { margin: 0; }
+.demo-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1em; }
+.demo-note .demo-back, .demo-about > summary { font-size: 0.9em; }
+.demo-note .demo-back a { display: inline-block; }
+.demo-note .demo-back a, .demo-about > summary { padding: 0.6em 0; }
+.demo-about[open] { flex-basis: 100%; }
+@media (min-width: 40em), print {
+  @supports selector(::details-content) {
+    .demo-note { display: block; }
+    .demo-note .demo-back { font-size: 1em; }
+    .demo-note .demo-back a { padding: 0.25em 0 0; }
+    .demo-about::details-content { content-visibility: visible; display: block; }
+    .demo-about > summary { display: none; }
+  }
+}
 @media (forced-colors: active) {
   .demo-note a:link { color: LinkText; }
   .demo-note a:visited { color: VisitedText; }
@@ -161,14 +189,18 @@ p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px sol
 </head>
 <body>
 <header><a class="skip-link readablestem" href="#checked-notice">Skip to main content</a></header>
-<aside aria-label="About this demo" class="demo-note" style="border:2px solid #1a4f8b;padding:0.75em 1em;margin:0 0 1.5em;background:#fff;color:#000;overflow-wrap:anywhere;">
+<aside aria-label="About this demo" class="demo-note" style="border:2px solid #1a4f8b;padding:0.25em 1em;margin:0 0 1.5em;background:#fff;color:#000;overflow-wrap:anywhere;">
+<p class="demo-back"><a href="/">Back to ReadableSTEM</a></p>
+<details class="demo-about">
+<summary>About this demo</summary>
 <p><strong>Demo.</strong> ReadableSTEM's output for a PDF print of “2.3 Position vs. Time Graphs” from <cite>Physics</cite> by Paul Peter Urone, Roger Hinrichs (OpenStax, CC BY 4.0), converted on December 25, 2026.</p>
-<p><a href="/">Back to ReadableSTEM</a>. The code is open source: <a href="https://github.com/harishm17/readablestem">source code on GitHub</a>.</p>
+<p>The code is open source: <a href="https://github.com/harishm17/readablestem">source code on GitHub</a>.</p>
 <details>
 <summary>Source, license and notes</summary>
 <p>Read <a href="https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs">the original page on openstax.org</a>. Licensed under <a href="http://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution License</a> (CC BY 4.0). Access for free at openstax.org. ReadableSTEM is not affiliated with or endorsed by OpenStax.</p>
 <p>Boxes headed “Teacher Support” are the book's own notes for teachers, and are kept as printed.</p>
 <p>ReadableSTEM assists with accessibility work; it does not replace review.</p>
+</details>
 </details>
 </aside>
 
@@ -236,6 +268,7 @@ p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px sol
 <p id="p5-e13">[AL] Some students might recognize that a curve in the line represents a sort of slope of the slope, a preview of acceleration which they will learn about in the next chapter.</p>
 <div class="pagebreak readablestem"><hr role="doc-pagebreak" aria-label="Page 6" id="pagebreak-6"><span aria-hidden="true">Page 6</span></div>
 <h2 id="p6-e1">Snap Lab</h2>
+<p class="transcriber-note readablestem">Transcriber's note: A box encloses all of the Snap Lab, from its title through the True or False question. end note</p>
 <h3 id="p6-e2">Graphing Motion</h3>
 <p id="p6-e3">In this activity, you will release a ball down a ramp and graph the ball’s displacement vs. time.</p>
 <ul><li id="p6-e4">Choose an open location with lots of space to spread out so there is less chance for tripping or falling due to rolling balls.</li></ul>
