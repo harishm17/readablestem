@@ -74,7 +74,7 @@ _TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 # The session key that ties the account deletion's row (no user) to the browser it was made in.
 SESSION_GONE = "rt_gone"
 # How long a repeat waits for the first request to finish. An upload may take minutes
-# (its probes and Word or PowerPoint conversions have their own budgets in `routes.jobs`).
+# (its probes and Word or PowerPoint conversions have their own budgets in `routes.uploads`).
 WAIT_S = 300.0
 _POLL_S = 0.05
 

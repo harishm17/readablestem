@@ -1,4 +1,4 @@
-"""Large files waiting for the instructor to choose which pages to convert (T3-3).
+"""Large files waiting for the instructor to choose which pages to convert.
 
 A PDF over the page or size limit (`MAX_PAGES_PER_JOB`, `MAX_UPLOAD_MB`) is not turned away.
 It is kept for a while as a `PendingUpload`, and the instructor chooses which pages to
@@ -49,8 +49,8 @@ def forget(upload_ids: Iterable[str]) -> None:
 
 
 def size_text(size_bytes: int) -> str:
-    """A file's size for the pages: "84 KB" below 0.1 MB (it used to read "0.0 MB"), else
-    "2.4 MB". The one formatter for every place a size is shown."""
+    """A file's size for the pages: "84 KB" below 0.1 MB, else "2.4 MB". The one
+    formatter for every place a size is shown."""
     if size_bytes < 0.1 * 1024 * 1024:
         return f"{max(1, round(size_bytes / 1024))} KB"
     return f"{size_bytes / (1024 * 1024):.1f} MB"

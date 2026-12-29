@@ -91,7 +91,7 @@ The routes themselves are the decorators in `web/routes/*.py`; that is the list.
 call the main ones and what isn't obvious from the code. It leaves out routes described in the section of
 their feature (sharing, courses, sign-in) and the SEO and file routes, so a route missing here is not a
 route that does not exist. `tests/_routes.py` names the routes the tests answer. In the Who column,
-`owner`, `review` and `view` are what a document's routes need (`routes.jobs.job_access`; "Sharing a
+`owner`, `review` and `view` are what a document's routes need (`routes.job_access.job_access`; "Sharing a
 document" below): the owner always has it, and a person the owner shared the document with has it if their
 right is that one or a higher one (`view` < `review` < `owner`). `signed in` routes are about the person's
 own account and lists.
@@ -507,7 +507,7 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    (`Wait.words`, `Wait.header`). The daily ones (the page quota, the daily spend cap, sign-ups full) are the seconds to the
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
-1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
+1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.uploads._check_room`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
 2. uploads in progress: one per user, and the bytes they declare (the largest body for one that
    declares none) at most three of the largest together, 300 MB, counted until each is answered
    (`uploads.UploadGate`). Uploads of up to a quarter of the largest have that much room more, 25 MB together,
@@ -585,7 +585,7 @@ Validation errors re-show the upload page with an error summary linked to the fi
 For a refused handwritten or scanned PDF the summary's link is the message's first
 sentence ("notes.pdf is handwritten, so this tool cannot convert it."), and the field
 says the rest once: why, that no pages were taken, and what to upload instead
-(`routes/jobs.py upload_error_summary`).
+(`web/refusals.py summary`).
 Every message names the file and the numbers it is about ("chapter2.pdf has 59 pages;
 the limit is 100 per upload"); the file name is shown to its owner only, never logged.
 With JavaScript, `app.js` checks each chosen file's size and type as soon as it is chosen
@@ -753,7 +753,7 @@ chosen (`Job.language`, `PendingUpload.language`, handed to the converter as `Co
 which is not part of a step's key). While uploads are closed for the day (the spend cap, the open pool, the
 account's own share or its pages) a notice with the time they open stands in place of the form. When an
 upload is refused, the form comes back before the documents list with every choice kept
-(`routes/jobs.form_values`; only the file has to be chosen again), the error summary takes focus, as on
+(`routes/uploads.form_values`; only the file has to be chosen again), the error summary takes focus, as on
 every form, and its link goes to the file chooser (to the scan box for a scan refusal, which is the step to
 take), and the message says what is unavailable and offers the PDF route.
 
@@ -794,7 +794,7 @@ the job, batch or chooser page says so before it runs out (`quota.part_read_toda
 
 Off by default. With the switch on, a `.docx` upload is not turned into a PDF: its own structure
 is read (`source/docx_reader.py`) and goes through the source path that LaTeX uses (the envelope
-kind `docx`, `source.convert`, origin `docx`). The route (`routes/jobs._place_word`) runs the
+kind `docx`, `source.convert`, origin `docx`). The route (`routes/uploads._Placing`) runs the
 Word gate in a child process (`uploads.check_word_isolated`, `office_convert --check`), and falls
 back to the PDF route above for anything it does not take: a revision, a file the gate refuses
 (the PDF route has its own gate and says why), a file over the pages one job takes (only the PDF
@@ -1101,7 +1101,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
 The upload field takes up to `access.files_per_upload(tier)` files (30 for invited people and pilots, 10 for an
 account made by open sign-up); more are refused whole. `app.js` checks the number, each file and the total as
 soon as they are chosen. Each file becomes **a job of its own**, with the course, exam and keeping choices of
-the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
+the form (`routes.uploads._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
 - the probe, in a child process with its own 30 s (all the probes of one request share 180 s, so ten files
   that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, two
@@ -1115,7 +1115,7 @@ the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to e
 - the rate limits: the request counts once against the address (`upload`) and once for each file against the
   person (`upload_user`: 15 in ten minutes for an account made by open sign-up, 60 for an invited or office
   account, `access.uploads_per_window`). The same bytes twice in one upload are converted and counted once
-  (`routes.jobs._without_repeats`);
+  (`routes.uploads._Placing`);
 - the token, once, and the upload gate (one request in progress for each person).
 
 One file is answered with 303 to its job page, or the upload form again with the reason. Several are answered by
@@ -1205,7 +1205,7 @@ one zip of the ready ones (`web/bundle.py`, `web/routes/bundle.py`):
 
 - Only a finished document with no decision open goes in. One with decisions open is a draft, and the single
   download asks first; the zip leaves such documents out and says so in its `contents.txt`.
-- Names are the single download's (`routes.jobs.download_filename`: the uploaded file's name and the start of the
+- Names are the single download's (`routes.files.download_filename`: the uploaded file's name and the start of the
   id, or the title's slug when that name has no letter or digit), so two uploads called "notes.pdf" never
   overwrite each other. `contents.txt` maps each file to the upload it came from, and each document's review
   record is beside it as `records/<name>.csv` (the owner's CSV).
@@ -1249,7 +1249,7 @@ who should read it or review it with them. Students get the file from the course
   (`{# Audiences: owner, reviewer #}`); `tests/test_audit_authz.py` parses the includes and fails when a partial
   is reached by an audience it does not name.
 - **Drafts are made in the checker's words, once for each version.** The stored page is the student file. A file
-  that leaves as a draft is made from the stored result with `audience="checker"` (`routes.jobs.served_html`) and
+  that leaves as a draft is made from the stored result with `audience="checker"` (`routes.files.served_html`) and
   marked as a draft; that page is not stored. The web process keeps the last one of each document in memory
   (`web/drafts.py`: at most 64 MB in all, 32 MB for one page, 5 minutes after it was last asked for), because the review screen's frame asks for
   it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
@@ -1274,7 +1274,7 @@ who should read it or review it with them. Students get the file from the course
   `xms_edov`), see docs/security.md.
 - **Limits and cost stay the owner's.** A model re-read a reviewer asks for counts against the owner's day
   allowance, spend pool and the document's caps; the reviewer's own rate limits still apply. A viewer's download
-  and a reviewer's decisions do not restart the deletion clock (`routes.jobs.restart_owner_clock`), and only the
+  and a reviewer's decisions do not restart the deletion clock (`routes.job_access.restart_owner_clock`), and only the
   owner sees what a conversion cost.
 - **Deletion.** Deleting the document or its time passing deletes its shares (`ops.retention.delete_jobs`);
   erasing a person's account deletes the shares of other people's documents that name their address, and their
@@ -1414,7 +1414,7 @@ holds what was converted by kind (equations count only when the page's sanitizer
   note, the owner's lines and the record say so.
 - The job page's lines, the equation row of its comparison, the review's done panel, the record and its CSV, the
   student note (docs/output.md), the EPUB's accessibility metadata and the Canvas README all print `checked_words`.
-- A page made before the summary existed is made again when it is next opened (`routes.jobs.current_file`); until
+- A page made before the summary existed is made again when it is next opened (`routes.files.current_file`); until
   then a download of an older stored page has the old footer. Its EPUB says "This file does not record what was
   converted or reviewed" and an `accessibilityHazard` of `unknown`.
 
@@ -1472,7 +1472,7 @@ the row (`db.LARGE_COLUMNS`). A waiting large file's bytes (`pending_uploads.con
 same way: only the page that reads its outline and the cutting of parts load them
 (`routes.parts.owned_pending`, `content=True`). `jobs.html_version` (the render version written in the page's head, set
 whenever `html` is assigned; NULL for no page, or for an older row, which `Job.has_html` fills in)
-answers "is there a page" and "was it made by an older renderer" (`routes.jobs.current_file`,
+answers "is there a page" and "was it made by an older renderer" (`routes.files.current_file`,
 `require_done`, `output.export_state`), and `jobs.open_decisions` answers the draft gate. Only a finished
 job's state and summary read its result (`states.Facts.of`, `views.job_view`): a waiting, converting or
 stopped job has none to read, even a retried one that still holds its earlier result.
@@ -2311,7 +2311,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
   `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
   the finished file it stays that small; only if the first view cannot make the page either is it
-  shown, with the crops themselves put in (`figure_images.filled`, in `routes/jobs.py` `_remade`).
+  shown, with the crops themselves put in (`figure_images.filled`, in `routes/files.py` `_remade`).
 - *What the web process takes from the other children that read an upload.* At most 256 MB of a part cut out of
   a PDF or a drawn page (`sandbox.MAX_CONFINED_OUTPUT`; a server whose `MAX_LARGE_UPLOAD_MB` is set above that needs it raised
   too), 4 MB of an answer in JSON (`sandbox.MAX_JSON_OUTPUT`), and of the upload check the size of the file it
@@ -2853,7 +2853,7 @@ comes about 5% later.
 - A page printed before its pictures have arrived has their descriptions or gaps in their places. A picture whose
   request fails, or is made more than 10 minutes after the page, shows its description until the page is loaded again.
 
-**Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.view`) is the bare
+**Known limits.** The student page at `GET /jobs/{id}/view` (`routes.files.view`) is the bare
 file with nothing of the app around it: the browser's Back button is the way back. A region's
 picture carries a width and height worked out before it is cut (`compare.region_pixels`,
 `routes.edits.region_crop_pixels`), but a heading's and a table's edges move to whole lines when it
@@ -2999,7 +2999,7 @@ undo), `page_edit` (a page edit), `language`, `title`,
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
 call it. The file made at the end of a conversion (`web.finished_page`) and the lazy render of a stale
-page (`routes.jobs.current_file`, also the one a new release causes) write the stamp from the job
+page (`routes.files.current_file`, also the one a new release causes) write the stamp from the job
 and do not count. The counter is separate from
 `result_version`, which stays what the review forms read; the draft confirm reads this one.
 
@@ -3015,7 +3015,7 @@ reviewer's input as typed and an error summary linked to the field; nothing is s
 
 **The file is made again when somebody asks for it**: download, view, the job page's preview, the
 Canvas version. Every route that hands out a file or a word about it goes through one door,
-`routes.jobs.current_file`: it asks whether this person may take the file (its state, its open
+`routes.files.current_file`: it asks whether this person may take the file (its state, its open
 decisions, their role), makes the file again (`pipeline.assemble.render_html`, and its static checks,
 `result_json.html_checks`) if it is out of date, asks again, and reads the
 bytes, the name, the banner and the draft question from that same row. The render runs with no
@@ -3393,7 +3393,7 @@ test fails when a table with a user id is added without it.
   request waits 60 seconds in all, also for another request that draws the same draft; then it gets
   the same page as one that finds no connection. At most 16 requests wait at once, and 8 more for a
   short document's turn. Of several that find a file out of date one makes it and the others take
-  the stored one after it (`jobs._remade`). One that finds no place to wait is refused, except for a
+  the stored one after it (`files._remade`). One that finds no place to wait is refused, except for a
   file that only an older renderer made, which is served as it is stored (one page of it, for the
   review screen, is refused), and for a page whose pictures another request is cutting out, which is
   served whole. After the drawing the document, the right to it and its state are asked for again

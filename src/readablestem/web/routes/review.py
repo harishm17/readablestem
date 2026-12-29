@@ -123,7 +123,7 @@ from readablestem.web.review import (
     typed_list,
     undo_last,
 )
-from readablestem.web.routes.jobs import (
+from readablestem.web.routes.job_access import (
     NOT_FOUND,
     element_ref,
     job_access,

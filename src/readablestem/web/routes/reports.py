@@ -29,7 +29,7 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
-from readablestem.web.routes.jobs import job_access
+from readablestem.web.routes.job_access import job_access
 from readablestem.web.shares import REVIEW
 
 logger = logging.getLogger(__name__)

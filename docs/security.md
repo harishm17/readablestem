@@ -101,7 +101,7 @@ write: the owner or a reviewer, CSRF-checked, refused while a decision is open. 
 download restarts the deletion clock of the person's own document (`retention.restart_clock`),
 which is the one thing a GET changes. A HEAD request to a download or export route answers with
 the GET's status and content headers and no body, and changes nothing: the file is not built,
-the clock stays and no download is recorded (`routes.jobs.head_reply`).
+the clock stays and no download is recorded (`routes.files.head_reply`).
 `test_get_requests_change_nothing` allows the clock and no other change.
 
 The review edits (T3-5, T3-11, T3-16) are owner-only and CSRF-checked like the decisions, and
@@ -131,7 +131,7 @@ the stored result as data and written through `html.escape` by the assembler;
 control characters and the tool's own equation marks through every one of these fields.
 
 Every route that takes a job, course or entry id loads it through one access check
-(`routes.jobs.job_access` for a job, `notation.owned_course` for a course). A stranger gets the **same** 404 as for an id that does
+(`routes.job_access.job_access` for a job, `notation.owned_course` for a course). A stranger gets the **same** 404 as for an id that does
 not exist, so ids cannot be probed. Admins have no access to other people's documents.
 `test_audit_authz.py` calls every such route as a second user, as an admin and anonymously,
 with real ids, and compares the answer with the one for a made-up id.
@@ -189,7 +189,7 @@ the `job_shares` table). It adds a way in, so it is described in full here.
   and sharing never raises what a document can spend or how fast. The review screen says so
   beside each button that starts a read (`reread.SHARED_NOTE`), without the owner's name. One
   read at a time per person still applies to each asker. Only the owner's own actions restart the deletion clock
-  (`routes.jobs.restart_owner_clock`): not a viewer's download, nor a reviewer's decision.
+  (`routes.job_access.restart_owner_clock`): not a viewer's download, nor a reviewer's decision.
 - **Logs.** `share_set`, `share_revoked` and `share_refused` carry the job id, the right and a
   category; never an address. The flash notices on the sharing page are text without addresses,
   because they live in the session cookie.
@@ -291,13 +291,13 @@ browser sends no session cookie with their requests, and the address says who as
 | Page size | 5000 pt a side | probe |
 | Uploads in progress | 1 per person; together at most 3 of the largest (`MAX_LARGE_UPLOAD_MB`) by the bytes they declare, with 25 MB more only for uploads of up to 25 MB, and 3 per instance checked and stored at once; each is held once while it is read and twice more by the database driver when it is stored, so at most about 925 MB. A body that brings nothing for 30 s is ended, and one too slow to be whole in 5 minutes when another upload needs its room. Three people who send the largest files at that pace or faster (about 0.35 MB/s for 100 MB) can still keep out uploads of more than 25 MB; to keep out smaller ones, somebody must fill the 25 MB too | `UploadGate` |
 | Stored bytes per person | `STORAGE_PER_USER_MB` (300, invited) or `STORAGE_OPEN_TIER_MB` (250, open tier): everything they have stored (the uploaded file, whether a PDF, a LaTeX source or a Word file, or the PDF made from a PowerPoint or Word file; crops, results, kept large files) that is not past its deletion time, counted in the same transaction as the job with the person's row locked, so two uploads cannot both pass; a new upload that would go over is refused (413) with how much is used and to delete documents. The old worst case was 2.2 GB a person | `web/storage.py`, `web/intake.py`, `web/pending.py` |
-| Database size, whole service | `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the volume; `storage.database_bytes`, every table): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/jobs.py`, `web/health.py` |
-| Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 180 s, and at most one file in the whole process is checked before its turn, in a place no upload uses, and one more place stays free (`UploadGate.lend`) | `web/uploads.py`, `web/access.py`, `routes/jobs.py` |
+| Database size, whole service | `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the volume; `storage.database_bytes`, every table): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/uploads.py`, `web/health.py` |
+| Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 180 s, and at most one file in the whole process is checked before its turn, in a place no upload uses, and one more place stays free (`UploadGate.lend`) | `web/uploads.py`, `web/access.py`, `routes/uploads.py` |
 | Large files kept for choosing their pages | 2 per person, up to 100 MB and 500 pages, deleted after `RETENTION_HOURS`; their parts are held to the page quota and the caps below | `web/pending.py`, `web/intake.py` |
 | LaTeX source (`FEATURE_LATEX_SOURCE`) | A `.tex` file or a zip of at most 20 MB, 100 MB unpacked, 500 entries, 50 MB a file, expansion at most 200 times, depth 8; no symlinks, absolute or `..` paths, encrypted members, nested zips, EPS or SVG; an extension allowlist; the lint; checked again in the conversion child; LaTeXML in the sandbox below | `web/archive_intake.py`, `source/intake.py`, `source/lint.py`, `source/convert.py` |
 | Zip of ready documents | 25 documents and 80 MB, in memory | `web/bundle.py` |
 | Answers to an upload of several files | one row per upload, names and numbers only, kept 1 hour, deleted with the person; readable by its owner only (404 for anyone else) | `web/upload_result.py`, `ops.retention.purge_upload_results` |
-| Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/jobs.py` (`_place_files`) |
+| Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/uploads.py` (`_place_files`) |
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
 | Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded; what that freed is given back before the pages, and address space it took over the 768 MiB stays but cannot grow), minimal environment; at most `MAX_CONCURRENT_UPLOADS` (3) at once, files checked before their turn included (`UploadGate.checking`) | `inspect_upload` (an upload), `inspect_pdf_detail` (a cut part), `pdf_probe` |
 | Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; at most 400 MB of its answer is taken (`result_too_large`); a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
@@ -327,7 +327,7 @@ open sign-up's upload rule's size). The count is taken when the build starts and
 build fails or answers 409 ("nothing ready"): the work was already done, so refunding would
 let a script repeat a failing build without limit. A HEAD request builds nothing and does not
 count. The refusal is a 429 page that says how long to wait (`Retry-After`). The single-document
-project and source zips (`routes/jobs.py`) build one document's files and are not on this rule.
+Canvas and Common Cartridge files (`routes/files.py`) hold one document and are not on this rule.
 
 Compression and BREACH (`web/security.py`, `CompressionMiddleware`): text responses over 1 KB
 are gzip-compressed when the browser asks, and the hosting edge compresses what the app sends

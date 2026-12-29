@@ -51,15 +51,13 @@ from readablestem.web.review import (
     rerender_job_html,
 )
 from readablestem.web.routes.edits import STALE_FLASH
+from readablestem.web.routes.files import _crops
+from readablestem.web.routes.job_access import job_access, require_done, restart_owner_clock
 from readablestem.web.routes.jobs import (
     AUTO_RELOAD_S,
-    _crops,
     _job_course,
     after_download_state,
-    job_access,
     load_job_status,
-    require_done,
-    restart_owner_clock,
     status_context,
 )
 from readablestem.web.routes.review import refuse_stale

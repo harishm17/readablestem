@@ -1,5 +1,5 @@
 """The Canvas download of a finished job: `/jobs/{id}/download/canvas`, and its form on the
-job page (web/routes/jobs.py, templates/_job_ready.html). The zip itself is tested in
+job page (web/routes/files.py, templates/_job_ready.html). The zip itself is tested in
 test_export_canvas.py; here: who may get it, what the route does with the course number,
 what the response says, and that the job page offers it without JavaScript."""
 

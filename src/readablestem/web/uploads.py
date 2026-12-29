@@ -12,7 +12,7 @@ Uploads are untrusted bytes from the internet, so:
   the web server.
 
 - A body that says (Content-Length) it is more than the person may still store is refused
-  before any of it is read (`routes.jobs._storage_refusal`, with the words of a file refused
+  before any of it is read (`routes.uploads._check_room`, with the words of a file refused
   after being read).
 - At most `MAX_CONCURRENT_UPLOADS` uploads are checked and stored at once, and one per user
   is taken in (`UploadGate`). While they arrive, uploads are bounded by the bytes they declare,
@@ -80,8 +80,8 @@ BODY_WHOLE_S = 300.0
 PACE_KNOWN_S = 10.0  # how long a body arrives before its pace is judged
 ROOM_WAIT_S = 12.0  # what an upload waits for the room of such a body: longer than that
 # A whole body waits this long for a place to be checked in. With the time of the checks
-# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
-# except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
+# (`routes.uploads.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs
+# up, except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
 PLACE_WAIT_S = 60.0
 # Status code per rejection code. A checking child may say only these (`_answer`).
 REJECTION_STATUS = {

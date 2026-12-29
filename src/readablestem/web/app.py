@@ -101,6 +101,7 @@ from readablestem.web.routes import (
     edits,
     exports,
     feedback,
+    files,
     job_settings,
     jobs,
     listen,
@@ -112,6 +113,7 @@ from readablestem.web.routes import (
     sample,
     sharing,
     split,
+    uploads,
 )
 from readablestem.web.sandbox_status import run_probe
 from readablestem.web.security import (
@@ -703,7 +705,9 @@ def create_app(
     for module in (
         pages,
         account,
+        uploads,
         jobs,
+        files,
         exports,
         parts,
         batch,

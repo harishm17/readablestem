@@ -150,7 +150,7 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
             raise reason
         return data.count(b"/Type/Page/"), ImagePageCount(0, 0), data
 
-    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    monkeypatch.setattr("readablestem.web.routes.uploads.inspect_upload", check)
     names = [f"{n}.pdf" for n in range(1, 6)]
     files = [(name, make_pdf(n + 1)) for n, name in enumerate(names)]
     trouble, reason, while_bob_sends = files[1][1], UploadRejected("too_slow"), files[0][1]
@@ -198,7 +198,7 @@ def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
             raise UploadRejected("too_slow")
         return 1, ImagePageCount(0, 0), data
 
-    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    monkeypatch.setattr("readablestem.web.routes.uploads.inspect_upload", check)
     alice = threading.Thread(target=lambda: send(web.alice, hanging))
     alice.start()
     try:

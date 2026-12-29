@@ -2076,7 +2076,7 @@ def rerender_job_html(
 
     The pictures that did not change since the stored file was made are taken from that file
     (`figure_images.take_back`), not encoded again, unless another renderer made it. `page`
-    reads that file, for a caller with something to do after the read (`routes.jobs._drawn`)."""
+    reads that file, for a caller with something to do after the read (`routes.files._drawn`)."""
     from readablestem.pipeline import assemble, figure_images
     from readablestem.web import output
 

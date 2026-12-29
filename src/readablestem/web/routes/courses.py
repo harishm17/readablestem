@@ -44,7 +44,7 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
-from readablestem.web.routes.jobs import NOT_FOUND, job_access
+from readablestem.web.routes.job_access import NOT_FOUND, job_access
 from readablestem.web.shares import OWNER, REVIEW, ShareError
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ COURSE_EXISTS = "You already have a course with this name, so nothing new was ad
 # about a course say what was done, never the symbol or the course's name (the page has them).
 ENTRY_EXISTS = "This course already has that symbol with that meaning, so nothing new was added."
 # The same words for a course that never existed, one that was deleted and another person's
-# (like `routes.jobs.NOT_FOUND` for a document): the page must not say which.
+# (like `routes.job_access.NOT_FOUND` for a document): the page must not say which.
 COURSE_NOT_FOUND = (
     "Page not found",
     "There is no course at this address that this account can open. Check the address and "

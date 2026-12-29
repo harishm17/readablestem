@@ -33,7 +33,7 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
-from readablestem.web.routes.jobs import NOT_FOUND, job_access, require_done
+from readablestem.web.routes.job_access import NOT_FOUND, job_access, require_done
 from readablestem.web.shares import OWNER
 
 logger = logging.getLogger(__name__)

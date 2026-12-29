@@ -1,4 +1,4 @@
-"""Large files: choose which pages to convert, and convert them in parts (T3-3).
+"""Large files: choose which pages to convert, and convert them in parts.
 
 A PDF over the page or size limit is kept as a `PendingUpload` (`web.pending`) instead of
 being turned away. This page shows it, suggests parts that each fit, and starts the ones the
@@ -56,6 +56,7 @@ from readablestem.web.intake import store_job
 from readablestem.web.logsafe import log_event
 from readablestem.web.quota import next_day_start, pages_left, part_read_today
 from readablestem.web.refusals import Placed, message, refused, wait_for
+from readablestem.web.routes.uploads import CLOSED_CODES, conversions_paused, upload_busy
 from readablestem.web.uploads import (
     ExtractFailed,
     UploadRejected,
@@ -417,11 +418,8 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
     text = str(form.get("parts") or "")
     shrink = form.get("shrink") == "on"
     if (closed := await run_in_threadpool(conversions_closed, ctx, user)) is not None:
-        from readablestem.web.routes.jobs import CLOSED_CODES, conversions_paused
-
         log_event(logger, "upload_rejected", code=CLOSED_CODES[closed])
         raise conversions_paused(closed, kept=True)
-    from readablestem.web.routes.jobs import upload_busy
 
     def stored_size() -> int:
         with session_scope(ctx.factory) as session:

@@ -1,9 +1,9 @@
 """The batch page: what became of the files of one upload, live (`GET /app/batch/{id}`).
 
 An upload of several files is answered by a redirect to this page
-(`routes.jobs._results_redirect`). The outcome of each file is stored for an hour under the person
-(`web.upload_result`); this page shows each document with its status as it is now, one row per
-file in the order they were sent:
+(`routes.uploads._results_redirect`). The outcome of each file is stored for an hour under the
+person (`web.upload_result`); this page shows each document with its status as it is now, one row
+per file in the order they were sent:
 
 - each document with its state (`web.states`): its label, badge and next step, as on My
   documents;
@@ -50,9 +50,13 @@ from readablestem.web.job_page import elapsed_words
 from readablestem.web.quota import next_day_start, part_read_today
 from readablestem.web.refusals import Placed, message
 from readablestem.web.routes.bundle import _zip_response
-from readablestem.web.routes.jobs import UPLOAD_RESULT_GONE
 
 router = APIRouter()
+
+UPLOAD_RESULT_GONE = (
+    "This answer is no longer kept",
+    "The answer to an upload is kept for an hour. Your documents are on My documents.",
+)
 
 
 def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[str]]:

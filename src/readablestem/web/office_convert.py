@@ -79,7 +79,7 @@ MAX_UNPACKED_BYTES = 500 * 1024 * 1024
 MAX_ENTRY_BYTES = 250 * 1024 * 1024
 MAX_RELS_BYTES = 2 * 1024 * 1024
 # The PDF it makes is at most what one upload request may carry (MAX_LARGE_UPLOAD_MB, 100 by
-# default); a bigger one is refused after this anyway (`routes.jobs._place_files`).
+# default); a bigger one is refused after this anyway (`routes.uploads._place_files`).
 MAX_PDF_BYTES = 100 * 1024 * 1024
 # Address space for the wrapper's own checks (an upload of up to 100 MB read three times
 # over, and the zip's bookkeeping), and for LibreOffice. LibreOffice maps a lot of address
@@ -668,7 +668,7 @@ def accepted_types(kinds: tuple[str, ...], latex_source: bool = False) -> Accept
 
 IMAGE_EXTENSIONS = ("jpg", "jpeg", "png", "gif", "heic", "heif", "tif", "tiff", "webp", "bmp")
 # The next step for a file this installation does not take, by its extension (ux-instructor
-# row 20): one table for the server's refusal (`routes.jobs.upload_error_message`) and the upload
+# row 20): one table for the server's refusal (`refusals.message`) and the upload
 # field's own check (`static/app.js`, from `data-next-steps`), through `AcceptedTypes.steps`. A
 # row: the extensions, the Office kind a copy can be saved as when this installation takes it
 # (None: a PDF only), and the step. `{saved}` becomes "a PDF" or "a Word (.docx) file or a PDF".

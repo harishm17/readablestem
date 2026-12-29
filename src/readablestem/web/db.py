@@ -222,7 +222,7 @@ class Job(Base):
     html_version: Mapped[int | None] = mapped_column(Integer)
     # A review write changes `result_json` at once and the HTML file only when somebody
     # asks for it (download, view, the job page), so a run of review clicks costs one
-    # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
+    # render, not one each (`web.routes.files.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Which crop each picture inside `html` was made from, by hashes only
@@ -294,7 +294,7 @@ class Job(Base):
         the conversion. A first conversion's file is marked out of date when no page was made
         before it was stored (it is then the conversion's own, without its version line and with
         its pictures only named: `figure_images.filled`), or when something it says, such as the
-        title, changed while the page was made (`web.finished_page`). `routes.jobs.current_file`
+        title, changed while the page was made (`web.finished_page`). `routes.files.current_file`
         makes it again either way."""
         return not self.html_stale or (self.output_version or 1) == 1
 
@@ -506,7 +506,7 @@ class JobShare(Base):
     in with, lower-cased, and what they may do ("view" or "review"). The owner is the only one
     who can add, change or remove a row. There is no expiry of its own: the row goes with the
     document (`ops.retention.delete_jobs`), and a document past its retention time is
-    refused to everyone before any share is read (`routes.jobs.job_access`)."""
+    refused to everyone before any share is read (`routes.job_access.job_access`)."""
 
     __tablename__ = "job_shares"
     __table_args__ = (UniqueConstraint("job_id", "email", name="uq_job_share_person"),)

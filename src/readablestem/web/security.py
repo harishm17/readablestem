@@ -88,7 +88,7 @@ BASE_HEADERS = {
     "X-Frame-Options": "DENY",
     "Cross-Origin-Opener-Policy": "same-origin",
     # No other site may embed our pages, images or the converted document. The one exception is
-    # `routes.jobs.view_picture`, whose page has no origin that could be the same.
+    # `routes.files.view_picture`, whose page has no origin that could be the same.
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }

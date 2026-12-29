@@ -153,7 +153,7 @@ from readablestem.web.review import (
     item_numbers,
 )
 from readablestem.web.routes.edits import region_crop_pixels
-from readablestem.web.routes.jobs import NOT_FOUND, element_ref, job_access, require_done
+from readablestem.web.routes.job_access import NOT_FOUND, element_ref, job_access, require_done
 from readablestem.web.routes.review import (
     CARD_FLASH,
     STYLE_SAVED,

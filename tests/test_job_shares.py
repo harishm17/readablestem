@@ -1,5 +1,5 @@
 """G1: sharing a document with named, signed-in people (web/shares.py, routes/sharing.py,
-`routes.jobs.job_access`), and WS27.1: the same two rights given for a whole course.
+`routes.job_access.job_access`), and WS27.1: the same two rights given for a whole course.
 
 The matrix test runs every route that names a job against eight people: the owner, someone it was
 shared with to view, someone it was shared with to review, someone whose share was removed, a
@@ -46,7 +46,7 @@ from readablestem.web.db import (
     session_scope,
     utcnow,
 )
-from readablestem.web.routes import jobs
+from readablestem.web.routes import files
 from test_audit_authz import ROUTES, SIGNED
 
 CAROL = "carol@example.org"  # a viewer
@@ -461,7 +461,7 @@ def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site
     drawn = f'<p>Draft</p><img src="data:image/png;base64,{big}" alt="Drawn">'
     with monkeypatch.context() as patched:  # it is a draft again
         patched.setattr(output, "open_required", lambda job: 1)
-        patched.setattr(jobs, "served_html", lambda *of_job: drawn)
+        patched.setattr(files, "served_html", lambda *of_job: drawn)
         of_draft = addresses(send(site, OWNER, "GET", f"/jobs/{site.job_id}/view"))[0]
         assert opens(of_draft) and opens(of[REVIEWER])
         assert not opens(of[VIEWER]) and not opens(of[COURSE_VIEW])
