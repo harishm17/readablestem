@@ -2280,8 +2280,8 @@ has no credit. Nothing is billed for those sends, and no money is held during a 
 
 The waits end before the job's time does (`worker.AFTER_OUTAGE_S`: 3 minutes and 10 s a page before
 the limit), and a call is cut off early enough to finish the file and store it (`worker.STORE_S`), so
-a one-page document waits up to 13 minutes in all, and what was read is kept. A cancel, "Delete now"
-or a stop of the server ends a wait within half a second. The convert command waits the same way,
+a one-page document waits up to 13 minutes in all, and what was read is kept. A stop of the
+server ends a wait at once, a cancel or "Delete now" within seconds (`worker.OUTAGE_BEAT_S`). The convert command waits the same way,
 says so on the terminal, and Ctrl+C ends it. "Ask the model to read it again" waits a minute only.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout

@@ -213,6 +213,7 @@ JOB_PER_PAGE_S = 30.0
 # `AFTER_OUTAGE_S` before the end, which leaves time to read what still waits when it is back.
 STORE_S, STORE_PER_PAGE_S = 60.0, 2.0
 AFTER_OUTAGE_S, AFTER_OUTAGE_PER_PAGE_S = 180.0, 10.0
+OUTAGE_BEAT_S = 5.0  # while requests wait like that, how often a "Cancel" is looked for
 # After a timeout, how long to wait for the cancelled conversion to wind down before this
 # worker's next job starts.
 TIMEOUT_GRACE_S = 30.0
@@ -1270,7 +1271,9 @@ class Worker:
         or progress call, so it gets only `timeout_grace_s` more."""
         deadline = time.monotonic() + limit_s
         while (remaining := deadline - time.monotonic()) > 0:
-            thread.join(timeout=min(self.lease_s / 3, remaining))
+            # (nothing is read while the service does not answer, so a person may well cancel then)
+            every = min(self.lease_s / 3, OUTAGE_BEAT_S) if failing_for() else self.lease_s / 3
+            thread.join(timeout=min(every, remaining))
             if not thread.is_alive():
                 return True
             if attempt.cancelled.is_set():
