@@ -96,7 +96,7 @@ class _SourceRun(pipeline._Run):
 
         work = partial(
             pipeline._run_step,
-            pipeline._Task(element, png, self.contexts.get(element.id), None),
+            pipeline._Task(element, png, self.contexts.get(element.id)),
             client=self.client,
             settings=self.settings,
             stop=self.stop,

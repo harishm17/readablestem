@@ -218,8 +218,8 @@ def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> lis
 
 def stored_wrongly(pdf_bytes: bytes, built: Mapping[int, Built]) -> frozenset[Stored]:
     """The characters the document's fonts store for another glyph, learned from every element
-    beside the lines it cites: `text_layer_compare.stored_wrongly`, which the equation step uses
-    too. A table or a figure is no witness: its words are not all from the lines it cites."""
+    beside the lines it cites: `text_layer_compare.stored_wrongly`. A table or a
+    figure is no witness: its words are not all from the lines it cites."""
     pieces: list[tuple[list[Stored], str]] = []
     for page, b in built.items():
         lines = {x.number: x for x in page_reader.layer_lines(access.page_blocks(pdf_bytes, page))}

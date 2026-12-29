@@ -112,11 +112,10 @@ class Material:
 # print them. Adding a kind is one row here: the privacy page, the offices page, its
 # summary and the launch check all read this list.
 # Senders (grep the callers of `VisionClient.run`): equation_step and figure_step send the
-# cut-outs; table_step the tables;
-# notation_memory adds to the equation request; image_page the scanned
-# pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
-# 400 dpi figure close-ups; second_look the same pages once more, with the page as built;
-# web.reread the regions and cells read from the review screen.
+# cut-outs; notation_memory adds to the equation request; page_reader and
+# page_reader_figures (`page_reader_pass`) the reader's pages and the 400 dpi figure close-ups;
+# second_look the same pages once more, with the page as built; web.reread the regions and cells
+# read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
         key="cutouts",

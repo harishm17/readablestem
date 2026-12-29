@@ -1,33 +1,10 @@
-"""Table step: a detected data table -> a rebuilt grid, checked against the PDF's words.
+"""Tables: a reader's rows -> a grid (`TableGrid`), and the checks of a grid.
 
-`pipeline.run` calls it like the other steps, on a pool thread with the table's crop:
-`rebuild(element, png, *, client, settings, context_text) -> Fix` with `kind=Kind.TABLE`,
-the proposal on `Fix.table` and every model call on `Fix.calls`. Layout only makes a table
-element of a grid its local check calls data (`tables.find`: a grid of terms becomes a list,
-prose grids stay paragraphs), so this is a data table.
-
-Routing (the equation step's shape): the main model reads the crop, first and once,
-through `models.router.call_with_fallback`, so an outage on the main model falls back to the
-cheap one. A reading by the cheap model alone is never accepted, and two readings by the same
-cheap model are no independent check, so a table is not started on the cheap model; the cheap
-answer that stands after an outage carries the check `fallback_not_reread` and asks, "not a
-data table" verdicts included.
-Every attempt's `ModelCall` is on the fix. `BudgetExceeded` propagates: the orchestrator
-decides what happens to the rest of the document.
-
-The model sees the crop, the "Table N" caption and the neighbouring text
-(`context_text`), which the client fences as untrusted data. It is not sent the PDF's own
-words for the table (`Element.table`, the local grid): they are what its answer is
-checked against, as the equation step keeps an equation's text layer from the model. A
-model that copied them could pass the checks with a flattened exponent (10⁵ is "105" in
-most text layers).
-
-A row a page break split (`tables.join_split_row`) is read the way layout joined it:
-each crop shows one page, so on the table whose last row goes on (`REASON_ROW_SPLIT`) a
-last-row cell the model read as the start of the PDF's cell gets the PDF's whole text,
-and on the table that holds the row's end (`REASON_ROW_CONTINUED`) the model's row of
-it, right after the header rows, is left out (`with_split_rows`). The checks then run as
-usual, so a model answer that differs anywhere else is still caught.
+No model is asked here. The page reader's tables (`page_reader_build`, `image_page`), the
+table in a picture (`figure_step`) and its cells (`cell_intake`) become grids through
+`grid_from_output` and `cell_from_output`, held to `structure_checks` and `flattened_check`.
+The review screen holds a person's edit to `table_checks`, which also compares a grid with
+the PDF's words (`Element.table`, the grid layout read) on a stored result that has them.
 
 The answer becomes a grid (`grid_from_output`): each row's cells placed from the left,
 skipping slots a cell above spans into (as HTML places them), slots no cell covers filled
@@ -42,13 +19,12 @@ with empty cells, whitespace collapsed, and LaTeX kept only for real maths (a ce
   row headers (two levels when a row-spanning group label comes first); one after data
   cells is the second of two tables side by side, written with headers/id. When a
   column marked so after data cells is not labels, the row headers to its left would
-  label its half of each row, so they are dropped too, with a note
-  (`row_headers_dropped`);
+  label its half of each row, so they are dropped too;
 - a header cell across the full width of the body is a section heading;
 - the caption is the "Table N" caption layout found beside the table (`Element.caption`),
   never the model's: a caption is never invented.
 
-Checks (content-free codes; docs/tables.md):
+Checks (content-free codes; docs/tables.md), those after the second only with the PDF's words:
 
 - `table.grid`: the grid itself (`core.types.grid_problems`): cells that overlap, leave a
   gap or reach outside it (`grid_invalid`);
@@ -82,27 +58,6 @@ Checks (content-free codes; docs/tables.md):
   the PDF's glyphs in that cell, with the equation step's own rules (letters, digits and
   Greek letters; signs and relations; a meaning-level letter style, or a cosmetic one
   as a note). Only when the grids agree, so the PDF cell is known.
-
-Status rules, in order:
-1. the answer says it is not a data table (a verdict only the fallback model gave asks,
-   `fallback_not_reread`, above) -> its cells' text in
-   reading order (`text_grid`: the grid read from the PDF, `is_data` False), ACCEPTED
-   with the note `written_as_text` (review "optional": the local check called it data,
-   so a person may look, but no decision is asked: no words are lost); without a grid
-   read from the PDF that can be written (none, no text, or maths its text gives flat)
-   ABSTAINED "not_data_table" (required; the image is kept). A grid of numbers
-   (`numeric_grid`) is not written as text: its values would lose their columns. The
-   grid read from the PDF with the header rows it found itself is proposed instead, NEEDS_REVIEW
-   (check `table.kind`, code `numbers_not_a_table`);
-2. no usable answer from any attempt (the API unavailable, or answers that cannot be a
-   grid) -> the local grid with the header rows it found itself, NEEDS_REVIEW (check `table.source`,
-   code `local_grid`); without a local grid FAILED "model_<outcome>" or "invalid_table";
-3. every check passed -> ACCEPTED, review "none";
-4. only notes failed (`core.triage.REASONS`: spacing, a cosmetic maths style, row headers
-   dropped) -> ACCEPTED, review "optional";
-5. otherwise (a failed bijection, grid agreement, maths or header check)
-   -> NEEDS_REVIEW with the proposal (review "required").
-The model gives no confidence: the checks decide, so `Fix.confidence` is None.
 """
 
 from __future__ import annotations
@@ -118,8 +73,6 @@ from typing import Any, Literal
 import defusedxml.ElementTree as DET
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from readablestem.config import Settings
-from readablestem.core import triage
 from readablestem.core.types import (
     IMAGE_PAGE_REASON,
     MAX_TABLE_CELLS,
@@ -127,18 +80,10 @@ from readablestem.core.types import (
     MAX_TABLE_ROWS,
     Check,
     Element,
-    Fix,
-    Kind,
-    ModelCall,
-    Status,
     TableCell,
-    TableFix,
     TableGrid,
     grid_problems,
 )
-from readablestem.models import router
-from readablestem.models.base import T, VisionClient, VisionRequest
-from readablestem.models.prompts import load_prompt
 from readablestem.pipeline.assemble_tables import flattened_cells
 
 # The equation step's comparison rules, imported rather than copied so a maths cell and
@@ -150,18 +95,14 @@ from readablestem.pipeline.equation_step import (
     _symbol_bag,
     not_compared,
     read_latex,
-    restyle_bold_italic,
     text_layer_similarity,
     text_layer_style,
     text_layer_symbols_differ,
 )
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.tables import (
-    ITEM_NUMBER,
     REASON_DRAWN_CELLS,
     REASON_EDGE_TEXT,
-    REASON_ROW_CONTINUED,
-    REASON_ROW_SPLIT,
 )
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -172,24 +113,10 @@ from readablestem.pipeline.validate import (
     safe_latex_to_mathml,
 )
 
-PROMPT_NAME = "table"
-# "<name>-<sha8 of the prompt text>": changes whenever the prompt file changes.
-PROMPT_VERSION = load_prompt(PROMPT_NAME).version
-
-# Output tokens: about 30 per cell plus reasoning (measured on 59 table crops: at most
-# 4,294 for 126 cells). Sized from the local grid, so a small table does
-# not reserve a large table's worst case.
-BASE_OUTPUT_TOKENS = 2048
-OUTPUT_TOKENS_PER_SLOT = 40
-MIN_OUTPUT_TOKENS = 4096
-MAX_OUTPUT_TOKENS = 16384
 # Passed check: the table's maths cells were held against nothing (`_math_not_compared`).
 # Which failed checks are only notes (the fix is still ACCEPTED, review "optional") is the closed
 # list `core.triage.REASONS`: spacing, a cosmetic maths style, row headers dropped.
 MATH_NOT_COMPARED = "table.math_not_compared"
-# The cheap model's answer stands for a table the main model could not read.
-FALLBACK_CHECK = "table.fallback_reading"
-FALLBACK_CODE = "fallback_not_reread"
 # `grid_problems` codes about the grid itself; the others are about its headers.
 STRUCTURE_PROBLEMS = frozenset({"no_cells", "cell_out_of_bounds", "cells_overlap", "grid_hole"})
 # Header cells that name values that are not theirs: a table with no values left, or a column
@@ -235,43 +162,12 @@ class TableOutput(BaseModel):
     rows: list[RowOutput] = Field(description="Every row, top to bottom, header rows included.")
 
 
-# ----------------------------------------------------------------- model calls
-
-
-def _call(
-    client: VisionClient, request: VisionRequest, schema: type[T], settings: Settings
-) -> tuple[T | None, list[ModelCall]]:
-    """One routed call (model, then its fallback). Looked up on the module at call time
-    so tests can substitute the router."""
-    return router.call_with_fallback(client, request, schema, settings=settings)
-
-
-def output_tokens(element: Element) -> int:
-    """The output budget of one request, from the size of the local grid (if any)."""
-    slots = element.table.rows * element.table.cols if element.table is not None else 0
-    wanted = BASE_OUTPUT_TOKENS + OUTPUT_TOKENS_PER_SLOT * slots
-    return max(MIN_OUTPUT_TOKENS, min(MAX_OUTPUT_TOKENS, wanted))
-
-
 def caption_of(element: Element) -> str | None:
     """The "Table N" caption layout found beside the table, if any."""
     for caption in (element.caption, element.table.caption if element.table else None):
         if caption and caption.strip():
             return " ".join(caption.split())
     return None
-
-
-def table_context(element: Element, context_text: str | None) -> str | None:
-    """Caption plus nearby text, for `VisionRequest.context_text` (fenced by the client).
-    Never the grid layout read from the PDF's words (see the module docstring)."""
-    caption = caption_of(element)
-    nearby = (context_text or "").strip()
-    parts = []
-    if caption:
-        parts.append(f"Caption: {caption}")
-    if nearby:
-        parts.append(f"Nearby text: {nearby}")
-    return "\n\n".join(parts) or None
 
 
 # ------------------------------------------------------------------ words
@@ -457,14 +353,6 @@ def grid_from_output(
     """The model's rows as a `TableGrid` (source "model", header policy applied), or
     None when they cannot be one: no rows, or past the size limits. `page_read`: the model saw
     the whole page, and the row headers it marked stand (`_header_policy`)."""
-    placed = _grid_with_policy(output, caption=caption, page_read=page_read)
-    return placed[0] if placed is not None else None
-
-
-def _grid_with_policy(
-    output: TableOutput, *, caption: str | None, page_read: bool = False
-) -> tuple[TableGrid, bool] | None:
-    """`grid_from_output`, and whether the header policy dropped row headers."""
     rows = len(output.rows)
     if not 0 < rows <= MAX_TABLE_ROWS:
         return None
@@ -534,24 +422,21 @@ def is_label_column(texts: list[str]) -> bool:
     )
 
 
-def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int], bool]:
+def _row_header_columns(cells: list[TableCell], is_body: Any) -> set[int]:
     """The columns whose body cells the model marked as row headers and that are labels
-    (non-empty, not numbers, all different), and whether a marked label column had to
-    be dropped.
+    (non-empty, not numbers, all different).
 
     Every column is looked at, not only the first: the leading ones are the row headers
     proper (two levels when a row-spanning group label comes first), and a column of
     labels after data cells is the second table of two side by side, which `table_html`
     writes with headers/id (its last row may be empty). A column marked so after data
     cells whose cells are not labels would leave the row headers to its left labelling
-    its half of each row (`scope="row"` covers the whole row), so those are dropped too:
-    `dropped` says so."""
+    its half of each row (`scope="row"` covers the whole row), so those are dropped too."""
     columns: defaultdict[int, list[TableCell]] = defaultdict(list)
     for cell in cells:
         if is_body(cell):
             columns[cell.col].append(cell)
     kept: set[int] = set()
-    dropped = False
     after_data = False
     for col in sorted(columns):
         filled = [c for c in columns[col] if not c.is_empty]
@@ -562,15 +447,13 @@ def _row_header_columns(cells: list[TableCell], is_body: Any) -> tuple[set[int],
             kept.add(col)
             continue
         if marked and after_data and kept:
-            dropped = True
             kept.clear()
         after_data = True
-    return kept, dropped
+    return kept
 
 
-def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGrid, bool]:
-    """The header policy, and whether a column the model marked as row-header labels
-    was made data (`row_headers_dropped`, a note). In a table of a page the model read whole
+def _header_policy(grid: TableGrid, *, page_read: bool = False) -> TableGrid:
+    """The header policy (see the module docstring). In a table of a page the model read whole
     (`page_read`) every cell it marked heads its row: a label that comes twice, a number, one of
     two in a row (`table_html` says which cells each is for). Of a row below the header rows that
     is all headers only the first is one."""
@@ -595,12 +478,9 @@ def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGr
         labelled = labelled or not section
         header_rows += 1
 
-    row_columns, dropped = _row_header_columns(
-        cells, lambda c: c.row >= header_rows and not full_width(c)
-    )
+    row_columns = _row_header_columns(cells, lambda c: c.row >= header_rows and not full_width(c))
     heads: set[tuple[int, int]] = set()
     if page_read:
-        dropped = False
         for row in range(header_rows, grid.rows):
             marked = [(c.row, c.col) for c in anchored[row] if c.header]
             whole = len(marked) == sum(not c.is_empty for c in anchored[row])
@@ -623,7 +503,7 @@ def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGr
             header = None
         out.append(cell if header == cell.header else cell.model_copy(update={"header": header}))
     marked = any(c.header for c in out)
-    policy = grid.model_copy(
+    return grid.model_copy(
         update={
             "cells": out,
             "header_rows": header_rows,
@@ -631,7 +511,6 @@ def _header_policy(grid: TableGrid, *, page_read: bool = False) -> tuple[TableGr
             "header_source": "model" if marked else "none",
         }
     )
-    return policy, dropped
 
 
 def text_grid(element: Element) -> TableGrid | None:
@@ -647,45 +526,6 @@ def text_grid(element: Element) -> TableGrid | None:
         update={"is_data": False, "caption": caption_of(element), "source": "local"}
     )
     return None if flattened_cells(grid) else grid
-
-
-NUMERIC_SHARE = 0.5  # cells below the first row holding a digit, for a grid of numbers
-
-
-def numeric_grid(local: TableGrid) -> bool:
-    """A grid of numbers: at least two filled cells below the first row, and at least
-    NUMERIC_SHARE of them with a digit. Written as loose items, its values would lose
-    their column (which time goes with which speed). The number a cell opens with as a list
-    item ("3. ____ mitosis") is its label, not a value."""
-    body = [ITEM_NUMBER.sub("", c.text) for c in local.cells if c.row > 0 and c.text.strip()]
-    if len(body) < 2:
-        return False
-    return sum(any(ch.isdigit() for ch in text) for text in body) >= NUMERIC_SHARE * len(body)
-
-
-def layout_headers(local: TableGrid, *, caption: str | None) -> TableGrid:
-    """The local grid as a proposal when no model answer is usable: the header rows the
-    reader of the PDF found itself (`header_source` "layout": a ruled line under the row, a
-    gap, a header the table reader marked), no row headers. Where it found none the grid has
-    no header cell (`header_source` "none") and a person chooses: a first row is never made
-    a header only because it is first."""
-    header_rows = local.header_rows if local.rows > local.header_rows else 0
-    cells = [
-        c.model_copy(update={"header": "col" if c.row < header_rows and not c.is_empty else None})
-        for c in local.cells
-    ]
-    found = any(c.header for c in cells)
-    return local.model_copy(
-        update={
-            "cells": cells,
-            "header_rows": header_rows if found else 0,
-            "header_cols": 0,
-            "caption": caption,
-            "is_data": True,
-            "source": "local",
-            "header_source": "layout" if found else "none",
-        }
-    )
 
 
 # ------------------------------------------------------------------ checks
@@ -1168,226 +1008,3 @@ def table_checks(grid: TableGrid, element: Element) -> list[Check]:
             Check(name="table.math_style", passed=False, severity="warning", code=style_code)
         )
     return checks
-
-
-# ----------------------------------------------------------------- candidates
-
-
-@dataclass
-class _Candidate:
-    """One model attempt (with its fallback) and what the checks made of it."""
-
-    output: TableOutput | None
-    calls: list[ModelCall]
-    grid: TableGrid | None = None
-    checks: list[Check] = field(default_factory=list)
-
-    @property
-    def usable(self) -> bool:
-        """The answer is a grid with cells (whatever the checks say)."""
-        return self.grid is not None and bool(self.grid.cells)
-
-    @property
-    def data(self) -> bool:
-        return self.output is not None and self.output.is_data_table
-
-    @property
-    def problems(self) -> bool:
-        """Anything that keeps it from being accepted: no usable data table, or a failed
-        check other than a note."""
-        if not (self.usable and self.data):
-            return True
-        return any(triage.asks_check(Kind.TABLE, c) for c in self.checks)
-
-
-def _without_row(grid: TableGrid, row: int) -> TableGrid | None:
-    """`grid` without `row` (1 x 1 cells only there, no span through it), else None."""
-    if any(c.row == row and (c.row_span, c.col_span) != (1, 1) for c in grid.cells):
-        return None
-    if any(c.row < row < c.row + c.row_span for c in grid.cells):
-        return None
-    cells = [
-        c.model_copy(update={"row": c.row - 1}) if c.row > row else c
-        for c in grid.cells
-        if c.row != row
-    ]
-    out = grid.model_copy(update={"rows": grid.rows - 1, "cells": cells})
-    return out if out.rows and not grid_problems(out) else None
-
-
-def with_split_rows(grid: TableGrid, element: Element) -> TableGrid:
-    """The model's grid read the way layout joined a row a page break split (module
-    docstring). Only where the element says so, and only where the answer fits the
-    pattern; otherwise the grid is returned as it is, and the checks judge it."""
-    local = _local(element)
-    if local is None:
-        return grid
-    if REASON_ROW_CONTINUED in element.reasons and grid.rows == local.rows + 1:
-        row = grid.header_rows
-        first = next((c for c in grid.cells if c.row == row and c.col == 0), None)
-        if first is not None and first.is_empty:
-            grid = _without_row(grid, row) or grid
-    facing = _facing(grid, local)
-    if REASON_ROW_SPLIT in element.reasons and facing is not None:
-        last = grid.rows - 1
-        cells = []
-        for index, cell in enumerate(grid.cells):
-            whole = [local.cells[i] for i in facing.under.get(index, ())]
-            if cell.row == last and not cell.latex and cell.text and len(whole) == 1:
-                started, pdf = squeezed(cell.text), squeezed(whole[0].text)
-                if len(pdf) > len(started) and pdf.startswith(started):
-                    cell = cell.model_copy(update={"text": whole[0].text})
-            cells.append(cell)
-        grid = grid.model_copy(update={"cells": cells})
-    return grid
-
-
-def restyle_cells(grid: TableGrid, element: Element) -> TableGrid:
-    r"""`grid` with each maths cell's `\mathbf{x}` written `\boldsymbol{x}` where the PDF cell it
-    stands on draws that letter in a bold italic face: the equation step's `restyle_bold_italic`,
-    which the crop path has always applied and a table's maths cells never did (`\bm g` in a cell
-    came out `\mathbf{g}`). Only for a grid that stands on the PDF's own; a cell is
-    changed only when its new LaTeX converts."""
-    local = _local(element)
-    facing = _facing(grid, local)
-    if local is None or facing is None:
-        return grid
-    cells = []
-    for index, cell in enumerate(grid.cells):
-        if cell.latex and "\\mathbf" in cell.latex:
-            latex = restyle_bold_italic(cell.latex, _layer(local, facing, index))
-            mathml = to_mathml(latex) if latex != cell.latex else None
-            if mathml is not None:
-                cell = cell.model_copy(update={"latex": latex, "mathml": mathml})
-        cells.append(cell)
-    return grid.model_copy(update={"cells": cells})
-
-
-def _evaluate(output: TableOutput | None, calls: list[ModelCall], element: Element) -> _Candidate:
-    if output is None:
-        return _Candidate(output, calls)
-    placed = _grid_with_policy(output, caption=caption_of(element))
-    if placed is not None and output.is_data_table:
-        placed = (with_split_rows(placed[0], element), placed[1])
-        placed = (restyle_cells(placed[0], element), placed[1])
-    candidate = _Candidate(output, calls, placed[0] if placed is not None else None)
-    if candidate.grid is not None and output.is_data_table:
-        candidate.checks = table_checks(candidate.grid, element)
-        if placed is not None and placed[1]:
-            candidate.checks.append(
-                Check(
-                    name="table.row_headers",
-                    passed=False,
-                    severity="warning",
-                    code="row_headers_dropped",
-                )
-            )
-    return candidate
-
-
-# ----------------------------------------------------------------------- status
-
-
-def _fix(element: Element, candidate: _Candidate, calls: list[ModelCall]) -> Fix:
-    def make(
-        status: Status,
-        reason: str | None = None,
-        grid: TableGrid | None = None,
-        checks: list[Check] | None = None,
-        review: Any = None,
-    ) -> Fix:
-        return Fix(
-            element_id=element.id,
-            kind=Kind.TABLE,
-            status=status,
-            table=TableFix(grid=grid) if grid is not None else None,
-            checks=candidate.checks if checks is None else checks,
-            calls=calls,
-            reason=reason,
-            review=review,  # None: from the status (waiting -> required)
-        )
-
-    if candidate.output is not None and not candidate.output.is_data_table:
-        local = _local(element)
-        if local is not None and numeric_grid(local):
-            # Numbers written as loose items lose which value is in which column, and the
-            # local check called the grid data: the verdict is doubted. The PDF's own grid
-            # is proposed as a table, for a person to check against the image.
-            grid = layout_headers(local, caption=caption_of(element))
-            doubt = Check(
-                name="table.kind", passed=False, severity="warning", code="numbers_not_a_table"
-            )
-            checks = [doubt, *candidate.checks, *structure_checks(grid), *flattened_check(grid)]
-            return make(Status.NEEDS_REVIEW, grid=grid, checks=checks)
-        text = text_grid(element)
-        if text is None:
-            return make(Status.ABSTAINED, "not_data_table", checks=[])
-        note = Check(name="table.kind", passed=False, severity="warning", code="written_as_text")
-        if any(c.code == FALLBACK_CODE for c in candidate.checks):
-            # Only the cheap model said it is no data table, and nobody read it again: a person
-            # decides whether the table is written as text.
-            return make(Status.NEEDS_REVIEW, grid=text, checks=[*candidate.checks, note])
-        return make(Status.ACCEPTED, grid=text, checks=[note], review="optional")
-    if candidate.grid is None or not candidate.usable:
-        local = _local(element)
-        if local is not None:
-            # No model could read it: the PDF's own grid, for a person to check. Its words
-            # are the PDF's, so only its structure is checked.
-            grid = layout_headers(local, caption=caption_of(element))
-            source = Check(name="table.source", passed=False, severity="warning", code="local_grid")
-            checks = [source, *structure_checks(grid), *flattened_check(grid)]
-            return make(Status.NEEDS_REVIEW, grid=grid, checks=checks)
-        if candidate.output is None:
-            outcome = calls[-1].outcome if calls else "skipped"
-            return make(Status.FAILED, f"model_{outcome}", checks=[])
-        return make(Status.FAILED, "invalid_table", checks=[])
-    failed = [c for c in candidate.checks if not c.passed]
-    if not any(triage.asks_check(Kind.TABLE, c, element_id=element.id) for c in failed):
-        review = "optional" if failed else "none"
-        return make(Status.ACCEPTED, grid=candidate.grid, review=review)
-    return make(Status.NEEDS_REVIEW, grid=candidate.grid)
-
-
-def rebuild(
-    element: Element,
-    png: bytes,
-    *,
-    client: VisionClient,
-    settings: Settings,
-    context_text: str | None = None,
-) -> Fix:
-    """Rebuild one table from its crop. Never raises for model or validation problems
-    (they become NEEDS_REVIEW, ABSTAINED or FAILED fixes); raises BudgetExceeded when
-    spend is refused."""
-    prompt = load_prompt(PROMPT_NAME)
-    context = table_context(element, context_text)
-
-    def attempt(model: str) -> _Candidate:
-        request = VisionRequest(
-            step="table",
-            model=model,
-            prompt_version=prompt.version,
-            instructions=prompt.text,
-            images=[png],
-            context_text=context,
-            max_output_tokens=output_tokens(element),
-            image_detail="high",
-        )
-        output, calls = _call(client, request, TableOutput, settings)
-        return _evaluate(output, calls, element)
-
-    model = settings.model_for("table")
-    candidate = attempt(model)
-    calls = list(candidate.calls)
-    if candidate.output is not None and calls[-1].served_model != model:
-        # The cheap model's reading is the only one (the main model failed), and nothing on the
-        # list can hold structure against the file: it asks.
-        candidate.checks.append(
-            Check(
-                name=FALLBACK_CHECK,
-                passed=False,
-                severity="warning",
-                code=FALLBACK_CODE,
-            )
-        )
-    return _fix(element, candidate, calls)

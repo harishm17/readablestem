@@ -84,7 +84,6 @@ hallucinations.
 | Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (the accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
 | Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
 | Table | `main_model`, every table ([tables.md](tables.md)) | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
-| Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
 
 Why the main model reads first (2026-12-05, review 98): a cheap start added a call and a delay
 to every equation the main model then read again for want of any other reader, and the checks
@@ -92,11 +91,11 @@ that pass on a cheap answer (letters and digits against the text layer) say noth
 structure. Only the main model's reading, or a reading a second reader agrees with, is
 accepted. The cheap model reads as the router's fallback.
 
-**A main-model request that the fallback answered (equations, figures, tables, image pages).**
+**A main-model request that the fallback answered (equations, figures, tables).**
 The router tries the other model when a call fails, so a request that went to `main_model`
 can come back from `cheap_model`. Such an answer is held to every check (an equation's also to
 the accept bar, `auto_accept_confidence`) and says so: the check `equation.fallback_reading` /
-`figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
+`figure.fallback_reading` / `table.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
 (`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
 reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
@@ -104,9 +103,9 @@ the text layer was compared (that comparison checks symbols, not structure). It 
 too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
 page reader's reading (`_needs_escalation`, kept for the answers the fallback gave): the second reading
 cannot be made, since the main model has just failed and no new call is made. Otherwise the
-answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
-and an image page's answer from the fallback model is a decision, whatever its checks say:
-no listed check holds a description, a structure or a page's reading against the file. A
+answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's
+and a table's answer from the fallback model is a decision, whatever its checks say:
+no listed check holds a description or a structure against the file. A
 resumed job asks the main model again, which may be back (its failure is not an answer, so none
 was kept: `web/step_cache.py`).
 
@@ -136,7 +135,7 @@ answer is read again (2026-12-05, ADR 0012).
 | # | Condition | Status | `reason` |
 |---|---|---|---|
 | 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
-| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
+| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, see "Not an equation" below) |
 | 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
 | 4 | LaTeX fails an error-level check or does not convert, or prints nothing or only words (`latex.not_empty`, code `empty`) | FAILED | `invalid_latex` |
 | 5 | A failed check that asks (`triage.asks_check`), or an equation no check can hold under `abstain_confidence` (`triage.unchecked_under_line`) | NEEDS_REVIEW | |
@@ -158,18 +157,13 @@ text layer, `no_characters` and the like, and no agreeing page reading) is all t
 confidence the model states under `abstain_confidence` asks (`below_accept`), as a figure's does.
 An equation with a text layer to compare, or a page reading that agrees, is unaffected.
 
-**Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
-is the trigger; the PDF's characters under the box then decide the route by one rule
-(`not_equation.is_prose`: no drawing ink within one text height of the box, the font size of
-its characters and 30 pt at most, `Element.ink_near`, which layout records; not two or more single
-characters; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
-inside a line the words of its line, in the place of its mark). No characters, or characters that are
-not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
-main model with the characters in reach as the labels printed in it. Nobody decides either. The words are made by
-`not_equation.to_text`, the one function the review's "Not an equation" action
-(`web.page_edits.not_an_equation`) calls too (a person chose it: no prose rule). A box that
-cannot be either (a table's cell, an inline box that has no prose, a mark gone from its line), a
-block of an image page and a verdict only a cheap model gave stay decisions.
+**Not an equation.** Where the page reader has a LaTeX for the box, that reading stands and the
+disagreement is a required decision (`image_page.rescued`). Otherwise the box is kept as its picture
+and asks. A person who agrees that it is no equation uses "Not an equation" on the card
+(`web.page_edits.not_an_equation`): `pipeline/not_equation.to_text` puts the characters the PDF has
+under the box back as words, a display equation as a paragraph where it stands, one inside a line in
+the place of its mark. It refuses, and says why, a box with no characters, a table's cell and a mark
+that is gone from its line.
 
 Rule 3 exists because the prompt asks the model to abstain with low confidence when it
 cannot read the image; an empty answer in that case is an abstention, not invalid LaTeX.
@@ -578,41 +572,37 @@ says nothing about style, a passed check on a match, and otherwise the kind of d
 ## Glyph checks (equations)
 
 The checks above read `Element.text`, the text layer of the equation's box. Two things that text
-cannot say are read from the glyphs themselves (`layout.line_glyphs`, kept on the element as
-`Element.glyphs`, `core.types.GlyphContext`: each glyph as its character and a one-letter style
-code). `run.py` reads them for every equation that has text (the neighbors
-of an inline equation, which is read with its line), and every check of one reading goes
-through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
-(`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
-"supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
+cannot say were read from the glyphs themselves and kept on the element (`Element.glyphs`,
+`core.types.GlyphContext`: each glyph as its character and a one-letter style code) until
+2026-12-29. A conversion no longer reads them: an equation in text is read with its page, and the
+page reader's own check compares it with the lines it cites. The checks stay for the jobs that hold
+the glyphs, and every check of one reading goes through `equation_step.reading_layer`: "read again"
+(`web.reread`), a reviewer's edit (`web.edit_check.evaluate`) and the review screen's table
+(`web.compare`), so they agree about what the PDF says.
 
 **A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
 draws. A font says which character a glyph is once, for the whole file, so a wrong name is
 contradicted wherever the glyph is drawn: a stored character in whose place, between the same two
-neighbours, the readings have a sign the text layer lacks, in three formulas or more, and which more
+neighbours, the readings have a sign the text layer lacks, in three texts or more, and which more
 than half of those that have it lack, is not believed. A character that is merely missing from the
 readings is a reading's fault and asks
-(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
-`equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
-glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
-comparison: the step, this second look and a reviewer's edit share it). The file gets one note,
-`signs_misnamed`, with the number of formulas. A font whose names are exact (`GlyphContext.tex`) is
-always believed. The page reader's text-layer check asks the same question of the lines each block
-cites (`page_reader_layer_check.stored_wrongly`).
+(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). The page reader's text-layer
+check asks this of the lines each block cites (`page_reader_layer_check.stored_wrongly`). Older
+results hold a note about it, `signs_misnamed`, with the number of formulas.
 
-**The extent.** A reading of the line goes on past the box when the math
+**The extent.** A reading may go on past the box when the math
 does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
 the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared
 the reading with the wrong glyphs. `text_layer_compare.extend_text_layer` finds the glyphs the
-reading covers: the glyphs next to the box on its row (the region of `crop_line`, `_line_clip`,
-24 either side, nearest first) that make up exactly the letters and digits the reading has
+reading covers: the glyphs next to the box on its row
+(`GlyphContext.before` and `after`, nearest first) that make up exactly the letters and digits the reading has
 beyond the box's. The least such extent is the one, and the checks compare the reading with the
 box's text plus those glyphs. When the reading has a letter that no extent makes (or less than the
 box has) the box's text stands and the difference is a difference, so a wrong letter in the
 extended part is still the `symbol_mismatch` decision. Not for a reading that agrees with the box,
 and not for a display equation (its box is its own).
 
-**A box that took in too much.** The line prompt also tells the model to leave out what the box took
+**A box that took in too much.** A reading may leave out what the box took
 in by mistake (the box `τ1 + τ2 (∼17` holds the formula `\tau_1 + \tau_2` and the start of the next
 words). The checks compare a reading with the box as it is, so such a reading fails the symbol
 check and loses confidence to the sign check: a decision, with both readings of the extent shown.
@@ -659,8 +649,7 @@ before the correction. A corrected reading goes through every check again, so a 
 not the PDF's is still flagged.
 
 - **Symbol** (`glyph_reconciled`). A TeX-made PDF whose span has no unnamed glyph (no U+FFFD,
-  private use or `(cid:N)`) and every non-ASCII glyph in a TeX font (`GlyphContext.tex`, set by
-  `layout.line_glyphs` from the producer and the font names): when the letters and digits differ by
+  private use or `(cid:N)`) and every non-ASCII glyph in a TeX font (`GlyphContext.tex`): when the letters and digits differ by
   one pair from a closed table of lookalikes (Greek for Latin: υ/v, ν/v, ι/i, κ/k, ρ/p, χ/x, ω/w),
   or the relations differ at one place within a group (≍ ≿ ≈ ∼ ≃ ≅, ≲ ≾, ≼ ⪯), or every
   `\text{^}` of the reading is a `∧` of the glyphs, the glyphs' symbol is written. The symbol must
@@ -679,9 +668,7 @@ not the PDF's is still flagged.
   `Element.equation_label` when that is empty. `f(1)` at the end of a formula has neither the
   separator nor the gap.
 - **Styles** (no note, like `restyle_bold_italic`). A capital the glyphs draw in an RSFS or EUSM face
-  (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`; and a table's math cell
-  gets `restyle_bold_italic` against the PDF cell it stands on (`table_step.restyle_cells`), as the
-  crop path always had: `\bm g` in a cell was `\mathbf{g}`.
+  (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`.
 
 ### Edges and faces the reading gets from the text layer
 
@@ -1096,9 +1083,7 @@ gets the failed warning check `equation.no_text_layer` (code `no_text_layer`) ad
 the model's answers, not before: it is no reason to ask for another reading (a picture is read by the main
 model first, like any equation), and rule 6 cannot accept
 it, so the status is NEEDS_REVIEW (review `required`) whatever the confidence. A picture the
-model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop, and when the
-main model says it the box goes to the figure step ("Not an equation", above) and is a picture with
-alt text.
+model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop.
 
 ## Speech (`mathml_to_speech`)
 
@@ -1185,117 +1170,11 @@ is a warning (`speech.generated`, code `speech_failed`), not an error, but it as
 (`NOTHING_MADE`, like `speech_empty`): an equation with no reading may be one a screen reader
 cannot say either, so a person looks at it.
 
-## Table step
+## Tables
 
-`pipeline/table_step.py` (`rebuild`, prompt `table.md`); the
-full description is in [tables.md](tables.md). In short:
-
-- Same shape as equations: the main model reads the crop first (the cheap model is the
-  router's fallback on API errors, and its answer asks: `fallback_not_reread`). Spend goes
-  through the same `JobBudget` reservations; `BudgetExceeded` propagates.
-- The answer is rows of cells (text, LaTeX for math cells, header flags, spans), placed
-  as HTML places them. The PDF's own words for the table are not sent to the model: they
-  are the input of the checks, as an equation's text layer is.
-- Checks: the grid and its headers (`grid_problems`, no header at all); agreement with
-  the local grid from detection (rows x columns, merged cells); the cell-text bijection
-  (the words, numbers and meaningful symbols of the text cells equal the PDF's words,
-  row by row when the grids agree); math cells through the LaTeX and MathML validators
-  and this page's symbol, sign and style rules against the PDF glyphs in their place.
-- Tiers: every check passed -> ACCEPTED, none; only spacing or a cosmetic math style ->
-  ACCEPTED, optional; any other failure -> NEEDS_REVIEW, required;
-  not a data table -> the grid read from the PDF written as its text in reading order,
-  ACCEPTED with the note `written_as_text` (optional; ABSTAINED `not_data_table`,
-  required, when there is no such grid to write); not a data table but a grid of numbers
-  (half the cells below the first row hold a digit) -> the local grid with the header
-  rows layout found, NEEDS_REVIEW (`numbers_not_a_table`: written as text, the values would lose
-  their columns); no usable answer -> the local grid with
-  the header rows layout found (none: no header cell, a choice), NEEDS_REVIEW (or FAILED, image kept, without one). No model confidence: `Fix.confidence` is None.
-- Header policy: header rows from the top; row headers only for columns of non-empty,
-  non-numeric, distinct labels the model marked (leading ones, or a second label column
-  after data cells, written with headers/id); the caption only from layout's "Table N"
-  caption.
-
-## One formula in two boxes (`pipeline/equation_twice.py`)
-
-Layout sometimes cuts one formula into two to four equation boxes (a blank in a text font between
-math glyphs, a radical that is no glyph of the line). Each box
-is read with its line and the reading goes on past the box, so more than one box comes back as the
-whole formula and the page wrote it twice. `equation_twice.settle` runs once, in `run.py` right
-after `table_math.settle`, where the readings are put into the document, and writes the formula
-once. The evidence is the file's own characters in the order they stand (the letters, digits and
-Greek letters of a text, `text_layer_compare.symbol_seq`; a reading's MathML in document order,
-`mathml_seq`), never a bag of letters: a bag cannot tell a repeat from a second formula that has
-the same letters.
-
-The rule is a run of boxes on one line. Take the inline equations of one paragraph whose markers
-follow each other on one line (the boxes share a line, and a marker that is no reading ends the
-run), and a window of two or more of them. A member's reading K says the whole window when the
-letters of K's reading, in order, are the window's characters one for one and in order (each
-member's box, and the paragraph's text between two members in its place), every sign, bracket or
-comma of the text between two members stands in K's reading at that place (what K does not say
-would be lost with the text: "x ≤ y" read as `xy` stays as it is), and every other member's
-reading is a run inside K's, symbols and operators both (`|v|` is not said by `v`). The window is
-written once: K's marker stands where the window began, and the other markers and the text between
-the first and the last go. A closing bracket right after the window (a space may stand before
-it) goes too when the window's own
-characters opened it and K's reading closes it after its last letter (the first box holds "log(C"
-and the paragraph holds the bracket that closes it); a bracket the sentence opened stays. K is an
-accepted one before an asked one, then the one with fewer failed checks, then one whose box has
-characters, then the first. A window has at most four members (`MAX_BOXES`; real repeats are two
-to four boxes, and a line of hundreds of boxes costs no more than a short one); longer windows
-are taken first and no member is in two. Another member whose box holds no letter or digit is held
-to the same as the text between two members: its signs must stand in K's reading at its place (an
-"=" that layout boxed alone and that K does not say there is a sign the paper prints, and the
-window stays as it is). K's own box is not placed, since K's reading was made of it (a public
-course file prints `|v|` with both bars in one box and the letter in the next: the file stores
-the bars first, and the bars' reading says the whole). The signs placed are the ones the text
-between two members gives: a box that holds only a modifier-letter accent (`ˆ` U+02C6, `ˇ` U+02C7,
-`ˉ` U+02C9, which is how a text layer usually stores a TeX hat) gives none and is not held to
-this, so when the letter's reading and the accent's reading both miss the accent, the window is
-written once without it and the accent's question goes with its copy (made by hand only; the one
-accent boxed apart on the development papers is not merged, see below). A sign the file and the
-reading write with two characters that `_SAME_SIGN` does not hold as one (`∣` and `|`, `⩽` and
-`≤`) keeps a real repeat on the page twice, which is the safe side. A member with no characters
-at all in its
-box is fine; a window with no box that has characters has nothing to compare with and is left alone
-(a handwritten page). When two members say the whole in two ways (`x_{t+1}` and `x^{t+1}`: the
-same letters, built differently) and the one that would stay was accepted, the window is left as
-it is, since nobody would see the other reading; when the one that stays is asked, a person
-decides it with the whole formula in front of them.
-
-K then stands for the whole formula, so its element takes the whole window: the box that holds
-every member's box (with room for a closing bracket that went with it), and their text with the
-text between them. `run._convert` cuts its picture again from the page (`cut_again`, no request).
-A reviewer who compares the reading with the picture, or keeps the original, has the whole formula:
-the picture and the PDF's words for it are the whole, not K's part. A decision made on an earlier
-upload about the part's picture is not carried onto it (`web/carry.py` matches pictures). The
-glyphs kept with K were read under its own box and are dropped from the element. K's fix is not
-checked again: its checks, its confidence and the reason a reviewer is given were made against
-K's own box. A kept copy that was asked because its reading has letters its part lacks is
-still asked for that reason, while the review table, which compares the reading with the whole
-text, may show no difference (the three kept copies on the development papers are so). The
-question stands; its reason is the part's.
-
-A symbol printed twice (each box says the whole reading), two formulas with the same letters, a
-window whose letters are K's in another order (a fraction, a matrix or a determinant that the file
-stores in another order) and a reading that goes past the window (it also covers words of the
-sentence before or after the last box) are all left as they are: the repeat stays, which is the safe
-side. An accent that layout boxed apart from its letter is not built: the one on the development
-papers (arXiv 2305.06353 page 3) has two boxes that lie on each other by 48% and 51% of their areas, and no
-corpus upload has one. An inline box inside a display's box is not built: where layout puts a block box over an
-inline one, the inline formula belongs to its sentence, and taking it out left the sentence without
-it; those repeats (on the development papers 4, each a fragment paragraph of a display: "for i = j",
-"dR_α" twice, "with σ_t = σ"; on one corpus upload 26 pairs, most of them a block box over an inline
-formula in a sentence) are a fault of layout that this step does not mend.
-
-The kept marker stands in the window's place, so the spacing around it is what the paragraph had
-(a word never touches a formula it did not touch). The paragraph's
-links, colors and scripts move with the text (`core.inline.moved`). The dropped box leaves with
-its marker, its fix and its crop, and with its question: a person is asked once at most, about the
-copy that stays, whenever that copy was not accepted (an accepted copy that said only its part goes
-with the window when the only reading of the whole was asked). The dropped fix's spend is added back to the
-document's cost and calls, and its step facts are still measured. A block box is never dropped, and
-a change that would leave a paragraph empty is not made. No model call, request or setting is new.
+A table is read with its page. `pipeline/table_step.py` turns the page reader's rows, and those of a
+table in a picture, into a grid and holds the checks: [tables.md](tables.md), "Grids and checks".
+No step asks a model about a table of its own.
 
 ## Comparing two readings
 

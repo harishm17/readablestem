@@ -33,9 +33,9 @@ reading's species and arrows are compared as well (`chem_check`, check
 a changed state or arrow, a neighbour word in a formula, a reaction cut short; meaning-level
 too.
 
-The glyphs under the box and beside it are kept with the element
-(`Element.glyphs`) and two things are added. A reading that goes on past the box (the line
-context's) is compared with the glyphs it covers, not the box's text (`reading_layer`,
+A job converted before 2026-12-29 may hold the glyphs under the box and beside it
+(`Element.glyphs`), and two things are added for it. A reading that goes on past the box is
+compared with the glyphs it covers, not the box's text (`reading_layer`,
 `text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
 letter in the reading's LaTeX is compared with its glyph's font (`glyph_style_check`: italic
 against upright, bold against bold italic, script, double-struck): the meaning-level
@@ -59,8 +59,7 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
 (`core.triage.REASONS`) unless the model's confidence is under the line (below). The model may
-still answer that the picture is not an equation (rule 2); the main model's verdict then sends
-the box to the figure step. Because the note asks nobody,
+still answer that the picture is not an equation (rule 2). Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
 made (the main model failed; no page-reader reading made by another model agrees with
 it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
@@ -77,10 +76,9 @@ into the LaTeX) fails as empty (`convert_reading`), and a reading with no speech
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
-2. the model says it is not an equation -> ABSTAINED "not_equation" (a cheap fallback model's
-   verdict asks; the main model's verdict is no decision, `pipeline.not_equation`
-   puts the box back as words or gives it to the figure step; one the main model could not
-   confirm has the check `not_equation_unconfirmed`, which asks);
+2. the model says it is not an equation -> ABSTAINED "not_equation" (one the main model could
+   not confirm has the check `not_equation_unconfirmed`); on a page the reader read, the reader's
+   LaTeX stands in for it (`image_page.rescued`);
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check -> FAILED "invalid_latex";
@@ -97,7 +95,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -145,14 +143,10 @@ from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
     Glyph,
-    Stored,
     compare_case,
     compare_letter_styles,
     extend_text_layer,
-    mathml_text,
     numbers_differ,
-    stored_wrongly,
-    without,
 )
 from readablestem.pipeline.validate import (
     LatexConversionError,
@@ -172,9 +166,6 @@ PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 # The same instructions plus how to read the course notation block; sent only when the
 # conversion has course notation, so runs without it keep PROMPT_VERSION.
 NOTATION_PROMPT_NAME = "equation_notation"
-# Appended to either prompt when an inline equation comes with its line, span boxed
-# (`layout.crop_line`); the version names both parts.
-LINE_PROMPT_NAME = "equation_line"
 
 # The page reader's second reading (`Element.page_latex`). Agreement of the crop's reading with
 # it lifts a usable answer whose checks all pass to this confidence. The main model reads every
@@ -1128,11 +1119,10 @@ def evidence(element: Element) -> TextLayer:
 def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
     """The text layer to compare `mathml` with: the evidence (`evidence`; `base`, when the caller
     has it already, as the step has after taking an equation number off it), except that an
-    inline reading that goes on past the span, as a reading of the line does
-    (`equation_line.md`: `T = 2\\pi` boxed, `\\sqrt{m/k}` after it), is compared with the glyphs
-    it covers (`extend_text_layer`). Every text-layer check of one reading goes through this,
-    the step's, a reviewer's edit (`web.edit_check`) and the review screen's table
-    (`web.compare`), so they never disagree about what the PDF says."""
+    inline reading that goes on past the span (`T = 2\\pi` boxed, `\\sqrt{m/k}` after it) is
+    compared with the glyphs it covers (`extend_text_layer`). Every text-layer check of one
+    reading goes through this, the step's, a reviewer's edit (`web.edit_check`) and the review
+    screen's table (`web.compare`), so they never disagree about what the PDF says."""
     base = evidence(element) if base is None else base
     context = element.glyphs
     if context is None:
@@ -1235,8 +1225,8 @@ def layer_checks(
     species: bool = True,
 ) -> LayerChecks:
     """A reading against the characters the PDF gives for it (`reading_layer`): the one
-    comparison, for the model's reading (`_evaluate`), for a reading whose evidence changed
-    (`believe_fonts`) and for a reviewer's edit (`web.edit_check`). `species`: also the
+    comparison, for the model's reading (`_evaluate`) and for a reviewer's edit
+    (`web.edit_check`). `species`: also the
     chemistry check (a table's cell has none)."""
     checks: list[Check] = []
     factor = 1.0
@@ -1390,7 +1380,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     if _served(candidate) == settings.model_for("equation"):
         return False
     if not candidate.output.is_equation:
-        return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
+        return True  # "not an equation" counts only from the main model
     disagrees = any(
         not c.passed and c.code not in SPEECH_CODES and c.code not in glyph_reconcile.CODES
         for c in candidate.checks
@@ -1602,9 +1592,7 @@ def _fix(
         outcome = calls[-1].outcome if calls else "skipped"
         return make(Status.FAILED, f"model_{outcome}")
     if not output.is_equation:
-        # The verdict counts when the main model gave it: the box goes back to what the PDF has
-        # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
-        # asked again) is a decision.
+        # A cheap model's verdict alone (the main one could not be asked again) says so.
         if _served(candidate) != settings.model_for("equation"):
             candidate.checks.append(
                 Check(
@@ -1639,105 +1627,6 @@ def _standing(
     return Status.ACCEPTED, "optional" if failed else "none"
 
 
-# ------------------------------------------------- the fonts, once every formula is read
-
-
-def _unbelieved(element: Element, wrong: frozenset[Stored]) -> Element:
-    """The element with the glyphs of `wrong` unnamed in its evidence (`Element.text` and
-    `Element.glyphs`), so that every later check, a reviewer's edit included, sees them so."""
-    context = element.glyphs
-    if context is None:
-        return element
-    runs = (context.span, context.before, context.after)
-    stored = [
-        list(zip(fonts, run[::2], strict=False))
-        for run, fonts in zip(runs, context.fonts, strict=True)
-    ]
-    if not any(pair in wrong for pairs in stored for pair in pairs):
-        return element
-    span, before, after = (
-        "".join(
-            char + style
-            for char, style in zip(without(run[::2], pairs, wrong), run[1::2], strict=True)
-        )
-        for run, pairs in zip(runs, stored, strict=True)
-    )
-    glyphs = context.model_copy(update={"span": span, "before": before, "after": after})
-    text = without(element.text or "", stored[0], wrong)
-    return element.model_copy(update={"text": text, "glyphs": glyphs})
-
-
-def believe_fonts(
-    elements: Sequence[Element], fixes: Mapping[str, Fix], settings: Settings
-) -> tuple[list[Element], dict[str, Fix], int]:
-    """The formulas of a document compared again without the characters its fonts store wrongly.
-
-    A journal's maths font may give "¼" for its equals sign: each of its formulas then differs
-    from the PDF's text, and each would ask. All the readings of the document together say which
-    font stores which character wrongly (`text_layer_compare.stored_wrongly`); those glyphs are
-    unnamed in the evidence and the checks are made again. Fonts whose names are exact
-    (`GlyphContext.tex`) are believed as ever. Returns the elements, the fixes and how many
-    formulas have such a character."""
-    read = {
-        e.id: (e.glyphs, fix.equation.mathml)
-        for e in elements
-        if e.glyphs is not None
-        and not e.glyphs.tex
-        and (fix := fixes.get(e.id)) is not None
-        and fix.equation is not None
-    }
-    wrong = stored_wrongly(
-        (zip(glyphs.fonts[0], glyphs.span[::2], strict=False), mathml_text(mathml))
-        for glyphs, mathml in read.values()
-    )
-    out, settled, changed = list(elements), dict(fixes), 0
-    for index, element in enumerate(elements if wrong else ()):
-        if element.id not in read:
-            continue
-        believed = _unbelieved(element, wrong)
-        if believed is not element:
-            out[index] = believed
-            settled[element.id] = _compared_again(element, believed, fixes[element.id], settings)
-            changed += 1
-    return out, settled, changed
-
-
-def _compared_again(old: Element, new: Element, fix: Fix, settings: Settings) -> Fix:
-    """`fix` with the checks against the PDF's characters made with the evidence of `new` in
-    place of `old`'s, and the status that follows."""
-    equation = fix.equation
-    if equation is None:
-        return fix
-    course_bold = notation_memory.course_bold_letters(notation_memory.entries_in_force())
-    numbered = any(c.code == glyph_reconcile.NUMBER_CODE for c in fix.checks)
-
-    def compared(element: Element) -> LayerChecks:
-        base = evidence(element)
-        if numbered and element.equation_label:
-            text = glyph_reconcile.without_label(base.text, element.equation_label)
-            base = replace(base, text=text)
-        return layer_checks(
-            _compared_layer(element, equation.mathml, base),
-            equation.latex,
-            equation.mathml,
-            regular_letters=element.regular_letters,
-            course_bold=course_bold,
-        )
-
-    before, after = compared(old), compared(new)
-    names = {c.name for c in (*before.checks, *after.checks)}
-    first = next((n for n, c in enumerate(fix.checks) if c.name in names), len(fix.checks))
-    checks = [c for c in fix.checks if c.name not in names]
-    checks[first:first] = after.checks
-    confidence = fix.confidence
-    if confidence is not None:
-        confidence = min(1.0, confidence * after.factor / before.factor)
-    status, review = _standing(checks, confidence, settings, fix.element_id)
-    return fix.model_copy(
-        update={"checks": checks, "confidence": confidence, "status": status, "review": review}
-    )
-
-
 def transcribe(
     element: Element,
     png: bytes,
@@ -1745,10 +1634,8 @@ def transcribe(
     client: VisionClient,
     settings: Settings,
     context_text: str | None = None,
-    line_png: bytes | None = None,
 ) -> Fix:
-    """Transcribe one equation crop (with `line_png`, an inline equation's line with the
-    span boxed, read under `LINE_PROMPT_NAME`). Never raises for model or validation problems (they
+    """Transcribe one equation crop. Never raises for model or validation problems (they
     become FAILED/ABSTAINED fixes); raises BudgetExceeded when spend is refused.
 
     A bold letter layout found in running text gets its fix without a model call
@@ -1768,22 +1655,15 @@ def transcribe(
         context_text = notation_memory.notation_context(entries, context_text)
     else:
         prompt = load_prompt(PROMPT_NAME)
-    images = [png]
-    instructions, version = prompt.text, prompt.version
-    if line_png is not None:
-        line = load_prompt(LINE_PROMPT_NAME)
-        images.append(line_png)
-        instructions = instructions.rstrip("\n") + "\n" + line.text
-        version = f"{version}+{line.version}"
     display: Display = element.display or "block"
 
     def attempt(model: str) -> _Candidate:
         request = VisionRequest(
             step="equation",
             model=model,
-            prompt_version=version,
-            instructions=instructions,
-            images=images,
+            prompt_version=prompt.version,
+            instructions=prompt.text,
+            images=[png],
             context_text=context_text,
             max_output_tokens=ANSWER_ONLY_MAX_OUTPUT_TOKENS,
             image_detail="high",

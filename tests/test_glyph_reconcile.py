@@ -14,12 +14,9 @@ from readablestem.core.types import (
     Element,
     GlyphContext,
     Kind,
-    TableCell,
-    TableGrid,
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import glyph_reconcile as gr
-from readablestem.pipeline import table_step
 from readablestem.pipeline.equation_step import transcribe
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from steps_support import make_settings
@@ -113,33 +110,3 @@ def test_a_displays_number_leaves_the_reading_and_becomes_its_number():
     assert ("equation.pdf_correction", "number_dropped") in {
         (c.name, c.code) for c in fix.checks if not c.passed
     }
-
-
-# -------------------------------------------------------------------------- F7: script faces
-
-
-def test_the_table_cell_path_restyles_a_bold_italic_letter():
-    # 2504.03499, the cells of its table: `\bm g` printed, `\mathbf{g}` read.
-    cell = TableCell(row=0, col=0, text="", latex=r"\|\mathbf{g}_{t}\|_{2}^{2}")
-    cell = cell.model_copy(update={"mathml": table_step.to_mathml(cell.latex or "")})
-    grid = TableGrid(rows=1, cols=1, cells=[cell])
-    pdf = TableCell(row=0, col=0, text="∥\U0001d49a𝒈t∥22".replace("\U0001d49a", ""))
-    element = Element(
-        id="p1-e2",
-        kind=Kind.TABLE,
-        page=0,
-        bbox=(0, 0, 10, 10),
-        order=2,
-        table=TableGrid(rows=1, cols=1, cells=[pdf]),
-    )
-    out = table_step.restyle_cells(grid, element)
-    assert out.cells[0].latex == r"\|\boldsymbol{g}_{t}\|_{2}^{2}"
-    assert out.cells[0].mathml and "g" in out.cells[0].mathml
-    # a cell the PDF draws bold upright stays `\mathbf`
-    upright = pdf.model_copy(update={"text": "∥gt∥22"})
-    plain = element.model_copy(update={"table": TableGrid(rows=1, cols=1, cells=[upright])})
-    assert table_step.restyle_cells(grid, plain).cells[0].latex == cell.latex
-    # a grid with a written column the PDF does not have is not touched
-    more = TableCell(row=0, col=1, text="rate")
-    wide = TableGrid(rows=1, cols=2, cells=[cell, more])
-    assert table_step.restyle_cells(wide, element) is wide

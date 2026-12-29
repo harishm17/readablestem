@@ -43,13 +43,12 @@ written by the steps (the figure and table work only set their fix fields):
   only; when the transcription was asked for and lost (`picture_writing_lost`, a required
   decision of the figure's own fix), the notice waits until the decision is answered.
 
-and two follow from layout's reasons on the text: `option_labels` and `rtl_text`
-(required), a paragraph or list item that holds several answer options, or right-to-left
-words in the order the PDF gives them. Each has a decision, the paragraph or list item's own
-fix (`text_decisions`, reason `text.option_labels` or `text.rtl_order`), and its notice is
-derived from that fix while the decision waits (`from_fixes`); a stored result from before
-the decision existed has only the element's reason, and `from_reasons` still lists it, with
-no decision behind it. And one follows from the text itself
+and two are kept for documents converted before 2027, whose elements can carry them as a
+reason: `option_labels` and `rtl_text` (required), a paragraph or list item that holds several
+answer options, or right-to-left words in the order the PDF gives them. The decision is the
+element's own fix (reason `text.option_labels` or `text.rtl_order`) and the notice is derived
+from it while it waits (`from_fixes`); an older result has only the element's reason, and
+`from_reasons` lists it with no decision behind it. And one follows from the text itself
 (`from_runs`): `struck_text` (optional), a paragraph,
 list item or heading with words the page strikes through, kept and marked as deleted
 (`Element.runs`). A reviewer's text edit that changes the struck words takes the mark off,
@@ -104,9 +103,9 @@ _ESTIMATE = re.compile(r"\bestimated?\b", re.IGNORECASE)
 _EXAM_OPTION = re.compile(r"\bexam option\b[^.]*\boff\b", re.IGNORECASE)
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
-# Text decisions layout raises on a paragraph or list item (`Element.reasons`), WS2.4a and
-# SW54a: options run together in one block, and right-to-left words whose order the PDF's
-# text layer does not give reliably. Both are "required": not handled in this file.
+# On a paragraph or list item of a stored document (`Element.reasons`): options run together
+# in one block, and right-to-left words whose order the PDF's text layer does not give
+# reliably. No conversion raises them now.
 OPTION_LABELS = "option_labels"
 RTL_TEXT = "rtl_text"
 # Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: an
@@ -514,39 +513,13 @@ def from_reasons(elements: Iterable[Element], fixes: Iterable[Fix] = ()) -> list
     ]
 
 
-def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> list[Fix]:
-    """The decision on each paragraph or list item layout flagged (`option_labels`,
-    `rtl_text`) that has no fix yet: `Fix(status=NEEDS_REVIEW, review="required")` with the
-    reason `text.rtl_order` or `text.option_labels`. Its proposal is the element's own text
-    (it has no field of its own), so the person says the words are right, or changes them
-    with the page tools. One decision a block: when it has both flags the first of
-    `TEXT_REASONS` is its reason, and the other still has its notice."""
-    out: list[Fix] = []
-    for element in elements:
-        if element.kind not in TEXT_DECISION_KINDS or element.id in fixes:
-            continue
-        code = next((c for c in TEXT_REASONS if c in element.reasons), None)
-        if code is not None:
-            out.append(
-                Fix(
-                    element_id=element.id,
-                    kind=element.kind,
-                    status=Status.NEEDS_REVIEW,
-                    review=triage.required(TEXT_REASONS[code], element.kind, element_id=element.id),
-                    sources=["text"],
-                    reason=TEXT_REASONS[code],
-                )
-            )
-    return out
-
-
 def not_on_page_decisions(
     element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
 ) -> list[Fix]:
     """The decision on each element whose words the finished page lacks
     (`output_audit.text_off_page`), whatever its kind: every element `output_audit.held_words`
     holds is asked the same way, with the reason `text.not_on_page`. A paragraph's or list
-    item's proposal is its own text (the shape of `text_decisions`); a heading, a table or a
+    item's proposal is its own text; a heading, a table or a
     figure keeps its own proposal and card. The person reads the words the page lost and puts
     them back, or says they are not needed.
 

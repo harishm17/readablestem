@@ -21,8 +21,6 @@ from readablestem.models.router import (
 )
 
 SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
-# The page steps are Claude steps: it has a model to fall back to only on the Claude pair.
-CLAUDE = Settings(_env_file=None, model_provider="anthropic")  # type: ignore[call-arg]
 ANSWER = {"latex": "x", "confidence": 0.9}
 
 
@@ -71,48 +69,6 @@ def test_budget_exceeded_on_the_fallback_keeps_the_first_call():
     assert (first.model, first.outcome, first.attempt) == (MAIN_MODEL, "timeout", 1)
     assert first.cost_usd > 0 and budget.spent_usd == pytest.approx(first.cost_usd)
     assert len(client.requests) == 1  # the fallback was never sent
-
-
-class Scripted:
-    """Answers each call with the next outcome of `outcomes` (an empty answer when ok)."""
-
-    def __init__(self, outcomes: list[Outcome]):
-        self.outcomes = list(outcomes)
-        self.requests: list[VisionRequest] = []
-
-    def run(self, request: VisionRequest, schema: type[BaseModel], *, is_fallback: bool = False):
-        self.requests.append(request)
-        outcome = self.outcomes.pop(0) if self.outcomes else "ok"
-        call = ModelCall(
-            step=request.step,
-            model=request.model,
-            prompt_version=request.prompt_version,
-            cost_usd=0.001,
-            outcome=outcome,
-            is_fallback=is_fallback,
-        )
-        empty = {"image_page": "blocks"}
-        return (schema.model_validate({empty[request.step]: []}) if outcome == "ok" else None), call
-
-
-def _image_page(client):
-    from readablestem.pipeline import image_page
-
-    read = image_page.read_page(client, CLAUDE, 0, b"png")
-    failed = None if read.outcome == "ok" else read.outcome
-    return failed, read.calls
-
-
-@pytest.mark.parametrize("first", ["api_error", "refused"])
-def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(first: Outcome):
-    # One retry answers; a second failure ends the step with its reason and sends nothing more.
-    client = Scripted([first])
-    failed, calls = _image_page(client)
-    assert failed is None and [c.outcome for c in calls] == [first, "ok"]
-    assert len(client.requests) == 2 and client.requests[0].model != client.requests[1].model
-    client = Scripted([first, "refused"])
-    failed, calls = _image_page(client)
-    assert failed == "refused" and len(calls) == 2 and len(client.requests) == 2
 
 
 def test_a_cut_off_answer_goes_to_the_other_model_unless_the_caller_asks_again_itself():

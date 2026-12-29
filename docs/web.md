@@ -77,7 +77,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $1.00 and 80), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). With the flag on every such page is read; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job whose upload check found such pages may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50) | Scanned and handwritten pages read by the page reader (ADR 0007, "Scanned and handwritten pages" below). With the flag on every such page is read; a job whose upload check found such pages may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | The key (required in production), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without a key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
@@ -619,7 +619,7 @@ a PDF of nothing else is refused.
   back: `worker.Worker._finish_failed`, docs below, "page quota"). The text pass, about 14 ms a
   page of a dense file, is the rest of the time.
   The kinds are those of `page_type.image_kind`, the one predicate that also picks the pages the
-  image page pass reads (`image_page.kept_reads`), so the count and the reading agree. Typed pages
+  page reader is sent as such (`pipeline/reader_route.py`), so the count and the reading agree. Typed pages
   are told from their text alone, so only a page that is not clearly typed pays for the ink
   analysis (a page whose text covers little of it, under 12 %, pays too, as a watermark or a page
   number can lie over vector handwriting); the text pass over typed pages of a long file costs
@@ -715,8 +715,7 @@ get, so it is not folded away): "Exam or quiz: describe figures without giving a
 course notation; with neither, the run uses the settings' flags as before). The options are in
 force for every step of the run (`pipeline/options.py`), so each step that describes content can
 read the fact. Figure descriptions say what is shown and never the result
-(`pipeline/figure_step.py`); the page-image reader's figure descriptions do not read it yet (the
-prompt `image_page.md` has no exam wording, and a changed prompt is a changed request).
+(`pipeline/figure_step.py`).
 
 The choice is said where the document is handled, in one set of words (`web/exam.py`, the Jinja
 global `exam_words`): the job page (`_job_exam.html`, with a link for the owner of a finished document that opens the
@@ -2353,7 +2352,7 @@ step, not for each element, so a screen reader hears each step once.
 
 - The steps (`_job_progress.html`, `#job-progress`) are polled apart from the status, outside the live
   region. Each count moves on its own events: the layout's pages (`layout.analyze(on_page=...)`), the
-  pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables. The last
+  pages read from their pictures (`run._read_pages`), then equations, figures and tables. The last
   one, `finish`, is the worker's own: the finished file, made once the reading is done.
 - A waiting document says its place in line (`job_page.queue_sentence`). There is no percentage, no
   estimate and no finish time.
@@ -2408,9 +2407,9 @@ fixes as they are now, plus the stored ones of other codes).
   handled lines, and what the file does not contain is not listed.
 - A notice never adds a decision: a table kept as a picture is counted once, as its fix, and pages
   kept as pictures for one reason once, as their group.
-- A paragraph or list item flagged `rtl_text` or `option_labels`, and an element whose words the
-  finished page lacks, has a decision of its own (`notices.text_decisions`,
-  `notices.not_on_page_decisions`). Its notice is derived from that decision while it waits and is gone
+- An element whose words the finished page lacks has a decision of its own
+  (`notices.not_on_page_decisions`), and so has a paragraph or list item of an older result that is
+  flagged `rtl_text` or `option_labels`. Its notice is derived from that decision while it waits and is gone
   once it is made. A result stored before has the bare notice, which holds the job
   (`page_checks`, `holds`). Such a decision carries over to a revised upload (`carry.CARRIED_KINDS`).
 

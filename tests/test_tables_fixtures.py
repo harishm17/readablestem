@@ -116,7 +116,6 @@ def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student
     gives the maths flat. Neither the one-click "Use the grid read from the PDF" nor the
     model-outage fallback writes it into the file; the decision stays open until the
     flattened cells are LaTeX."""
-    from readablestem.pipeline import table_step
     from readablestem.pipeline.assemble_tables import flattened_cells
     from readablestem.web.review import apply_review, can_accept, rerender_html
 
@@ -142,10 +141,6 @@ def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student
     html = rerender_html(result, output.crops)
     assert "mv" + SUP2 not in html and "12mv2" not in html
     assert 'data-reason="flattened_maths"' in html
-
-    # The model-outage fallback is the same grid: an error check, so no Accept.
-    fallback = table_step._fix(element, table_step._Candidate(None, []), [])
-    assert fallback.status is Status.NEEDS_REVIEW and not can_accept(fallback)
 
     # Every flattened cell written as LaTeX: the table can be used.
     assert fix.table is not None
