@@ -11,6 +11,11 @@ is not accepted), which no other request can get past. A refusal or an unusable 
 model's, not an outage, and a single failure among successes is noise. One success of that model
 ends it at once.
 
+A request waits for a service that is out (`models.base.next_send`), so in an outage none may end
+for minutes. The service counts as not answering then too, once nothing was answered for
+`DOWN_AFTER_S` while requests go on asking, and as **slow** (`is_slow`, said on the page of a
+document being converted) after `SLOW_AFTER_S`.
+
 While it is down the worker claims no new document (`Worker.provider_closed`): each would only end
 unread. It asks the model that failed one tiny question a minute instead (`ask`), and the first
 answer ends the pause. So does a restart, and so do `WINDOW_S` seconds in which nothing could be
@@ -32,7 +37,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from readablestem.core.budget import JobBudget, SpendGuard
-from readablestem.models.base import VisionClient, VisionRequest
+from readablestem.models.base import OUTAGE_WAIT_S, VisionClient, VisionRequest, failing_for
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -41,6 +46,10 @@ if TYPE_CHECKING:
 WINDOW_S = 600.0
 MIN_CALLS = 5
 KEEP = 50
+SLOW_AFTER_S = 15.0
+# Longer than one request that alone fails is sent again, so that a page the service cannot read
+# holds no other document back.
+DOWN_AFTER_S = OUTAGE_WAIT_S + 30.0
 FAILURES = frozenset({"api_error", "timeout"})
 # Outcomes that say nothing about the service being up: the request was never sent, or
 # the answer was the model's own (a refusal, unusable output).
@@ -82,7 +91,11 @@ class ProviderHealth:
             return self._down(self._recent())
 
     def is_down(self) -> bool:
-        return self.down_model() is not None
+        return self.down_model() is not None or failing_for() >= DOWN_AFTER_S
+
+    def is_slow(self) -> bool:
+        """Down, or not answering the requests that wait for it now."""
+        return self.is_down() or failing_for() >= SLOW_AFTER_S
 
     def observed(self) -> tuple[int, int, datetime | None]:
         """What the last `WINDOW_S` seconds show: requests answered or failed, how many of them
@@ -97,11 +110,14 @@ class ProviderHealth:
 
     def down_since(self) -> datetime | None:
         """When the run of failures that makes the service "not answering" began (the first
-        of the unbroken run, at most `WINDOW_S` ago), else None."""
+        of the unbroken run, at most `WINDOW_S` ago, or of the wait for an answer), else None."""
         with self._lock:
             recent = self._recent()
             if (model := self._down(recent)) is None:
-                return None
+                waited = failing_for()
+                if waited < DOWN_AFTER_S:
+                    return None
+                return datetime.fromtimestamp(self._clock() - waited, UTC)
             started = recent[-1][0]
             for at, failed, asked in reversed(recent):
                 if asked != model:

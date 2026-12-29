@@ -19,6 +19,7 @@ data ("<document_text>...</document_text>") after a fixed notice that it is untr
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -127,8 +128,9 @@ class RateGate:
 
     An overloaded or failing service (a 5xx, or a connection that was never made) pauses
     everybody the same way. The gate also keeps since when nothing was answered (`failed`), by an
-    outage or a refusal for the rate, so the requests in flight share one wait of `OUTAGE_WAIT_S`
-    (`may_wait_out`) and a job does not spend its time on one such wait for each page.
+    outage or a refusal for the rate, so the requests in flight share one wait, of `OUTAGE_WAIT_S`
+    (`may_wait_out`) or, while the service is seen to be out, of `LONG_OUTAGE_S` (`is_out`), and a
+    job does not spend its time on one such wait for each page.
     """
 
     MAX_WAIT_S = 60.0
@@ -144,9 +146,15 @@ class RateGate:
         self._until = 0.0
         self._failing_since: float | None = None
         self._failed_at = 0.0
+        # The newest failure, and the newest one of another request than that.
+        self._failures: list[tuple[Sends, float]] = []
+        self._answered_sent_at = -math.inf  # when the newest request that was answered was sent
         self._lock = threading.Lock()
 
-    def failed(self) -> None:
+    def now(self) -> float:
+        return self._clock()
+
+    def failed(self, sends: Sends) -> None:
         """The service failed, or refused a request for the rate. A run of these begins with the
         first one after an answer, or after `OUTAGE_WAIT_S` with none (a pause does not count: a
         server that asks for 60 s and refuses again has not begun anew)."""
@@ -156,16 +164,47 @@ class RateGate:
             if self._failing_since is None or now - quiet_since > OUTAGE_WAIT_S:
                 self._failing_since = now
             self._failed_at = now
+            if sends.failed_at is None:
+                sends.failed_at = now
+            others = [failure for failure in self._failures if failure[0] is not sends]
+            self._failures = [(sends, now), *others[:1]]
 
-    def answered(self) -> None:
+    def answered(self, sends: Sends) -> None:
         with self._lock:
             self._failing_since = None
+            self._answered_sent_at = max(self._answered_sent_at, sends.sent_at)
 
     def may_wait_out(self) -> bool:
         """Is it still worth waiting for the service to come back?"""
         with self._lock:
             since = self._failing_since
             return since is None or self._clock() - since < OUTAGE_WAIT_S
+
+    def is_out(self, sends: Sends, delay_s: float, *, sure: bool) -> bool:
+        """Is it the service that fails and not this request, and is there time to wait `delay_s`
+        more for it? No once a request sent after this one's first failure was answered. `sure`:
+        no request causes a failure of this kind. After another kind (a 500) a second request must
+        have failed too, or a page that always gets one would be waited for."""
+        with self._lock:
+            first, since = sends.failed_at, self._failing_since
+            if sends.wait_until is None or first is None or since is None:
+                return False
+            end = min(sends.wait_until, first + LONG_OUTAGE_S, since + LONG_OUTAGE_S)
+            others = any(at >= first for who, at in self._failures if who is not sends)
+            return (
+                self._clock() + delay_s <= end
+                and self._answered_sent_at <= first
+                and (sure or others)
+            )
+
+    def failing_for(self) -> float:
+        """The seconds in which nothing was answered while requests go on asking; 0 when the last
+        one was answered, or none asks any more."""
+        with self._lock:
+            now, since = self._clock(), self._failing_since
+            if since is None or now - max(self._failed_at, self._until) > STILL_ASKED_S:
+                return 0.0
+            return now - since
 
     def pause(self, seconds: float) -> None:
         """No request is sent for `seconds` (the longest pause already set stays)."""
@@ -178,13 +217,37 @@ class RateGate:
         with self._lock:
             return max(0.0, self._until - self._clock())
 
-    def wait(self) -> float:
-        """Block until the pause is over; returns the seconds waited (0 when none)."""
+    def wait(self, stopped: Callable[[], bool] = lambda: False) -> float:
+        """Block until the pause is over, or `stopped`; returns the seconds waited (0 when none)."""
         waited = 0.0
-        while (left := self.remaining()) > 0:
+        while (left := self.remaining()) > 0 and not stopped():
+            left = min(left, LOOK_UP_S)
             self._sleep(left)
             waited += left
         return waited
+
+
+class Sends:
+    """What the gate has to know of one request: how often it was sent and when last, when it first
+    failed, and until when it may wait for a service that is out (`JobBudget.wait_until`)."""
+
+    def __init__(self, gate: RateGate, wait_until: float | None = None) -> None:
+        self.gate = gate
+        self.wait_until = wait_until
+        self.count = 0
+        self.sent_at = -math.inf
+        self.failed_at: float | None = None
+
+    def sent(self) -> None:
+        self.count += 1
+        self.sent_at = self.gate.now()
+
+
+def sleep_unless(stopped: Callable[[], bool], seconds: float) -> None:
+    """Sleep, but not on once `stopped`: a job that was cancelled keeps no thread."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0 and not stopped():
+        time.sleep(min(left, LOOK_UP_S))
 
 
 _GATES: dict[str, RateGate] = {}
@@ -200,6 +263,13 @@ def rate_gate(provider: str) -> RateGate:
         return gate
 
 
+def failing_for() -> float:
+    """`RateGate.failing_for` of the provider this process has waited for longest."""
+    with _GATES_LOCK:
+        gates = list(_GATES.values())
+    return max((gate.failing_for() for gate in gates), default=0.0)
+
+
 # Retries of a model request, shared by the SDK clients and the HTTP readers: kept here so the
 # readers need not load the SDKs.
 # Backoff between sends, as in the OpenAI SDK: 0.5 s doubling up to 8 s, minus 0-25% jitter.
@@ -207,9 +277,14 @@ INITIAL_RETRY_DELAY_S: Final = 0.5
 MAX_RETRY_DELAY_S: Final = 8.0
 # While the service itself is failing (`RateGate.failed`) the waits are longer, about a minute in
 # all: an overload that lasts seconds then costs seconds, not the pages that were being read. Such
-# a send was never billed. A job's own time is 3 minutes and more (`web.worker.job_time_limit_s`).
+# a send was never billed.
 OUTAGE_DELAYS_S: Final = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
 OUTAGE_WAIT_S: Final = sum(OUTAGE_DELAYS_S)
+# While nobody is answered (`RateGate.is_out`) the last wait is repeated for this long, where the
+# job has the time (`JobBudget.wait_until`): what is given up, somebody has to ask for again.
+LONG_OUTAGE_S: Final = 600.0
+# A request that waits looks this often whether its job was stopped.
+LOOK_UP_S: Final = 0.5
 # The provider's codes for "the account cannot be used" (no credit, a key that is not accepted) and
 # for an overload it reports inside an answer already begun.
 ACCOUNT_STATUSES: Final = frozenset({401, 402, 403})
@@ -237,6 +312,9 @@ FLOOR_OUTPUT_TOKENS_PER_S: Final = 60.0
 # Making the connection has a limit of its own. A connection that was never made cost nothing, so
 # it is not a timed-out answer but a service out of reach, and is waited out (`SendReply.failing`).
 CONNECT_LIMIT_S: Final = 10.0
+# The requests that waited out a pause have failed again, or been answered, in this time after it:
+# with neither, none is asking any more (`RateGate.failing_for`).
+STILL_ASKED_S: Final = CONNECT_LIMIT_S + 5.0
 
 
 @dataclass(frozen=True)
@@ -261,48 +339,59 @@ class SendReply:
         return self.status >= 500 or self.code == OVERLOADED
 
     @property
+    def never_the_request(self) -> bool:
+        """Of a failure that is waited out: no request causes it. The service is overloaded, over
+        the key's rate, or out of reach."""
+        return self.status in (None, 429, 529) or self.code == OVERLOADED
+
+    @property
     def account_refused(self) -> bool:
         """The provider refused the key, or the account has no credit: nothing can be read until
         the owner acts."""
         return self.status in ACCOUNT_STATUSES or self.code in ACCOUNT_CODES
 
 
-def next_send(
-    gate: RateGate, reply: SendReply, *, sends: int, delay_s: float, max_retries: int
-) -> float | None:
+def next_send(sends: Sends, reply: SendReply, *, delay_s: float, max_retries: int) -> float | None:
     """The seconds to wait before a request that failed is sent again, or None when it is not.
     A failing service (`SendReply.failing`) and a refusal for the rate are waited out while the
     last answer to any request is less than `OUTAGE_WAIT_S` back, and this one has waited less
-    than that itself. They pause every other request of the process too: the rate is the key's, so
-    a document must not lose its pages for what another one sends.
+    than that itself; and after that for as long as the service is out (`RateGate.is_out`). They
+    pause every other request of the process too: the rate is the key's, so a document must not
+    lose its pages for what another one sends.
     Any other passing failure, and an account with no credit, is sent again at most `max_retries`
     times."""
+    gate = sends.gate
     refused = reply.status == 429
     waits = (reply.failing or refused) and not reply.account_refused
     if waits:
-        gate.failed()
+        gate.failed(sends)
     elif reply.outcome not in ("api_error", "timeout"):
-        gate.answered()
+        gate.answered(sends)
     if not reply.retryable or not max_retries:
         return None
-    waited = sum(max(delay_s, step) for step in OUTAGE_DELAYS_S[: sends - 1])  # by this request
-    more = sends <= len(OUTAGE_DELAYS_S) and waited < OUTAGE_WAIT_S
-    if waits and more and gate.may_wait_out():
-        delay_s = max(delay_s, OUTAGE_DELAYS_S[sends - 1])
-    elif sends > max_retries:
+    before = OUTAGE_DELAYS_S[: sends.count - 1]
+    waited = sum(max(delay_s, step) for step in before)  # by this request
+    more = sends.count <= len(OUTAGE_DELAYS_S) and waited < OUTAGE_WAIT_S and gate.may_wait_out()
+    longer = max(delay_s, OUTAGE_DELAYS_S[min(sends.count, len(OUTAGE_DELAYS_S)) - 1])
+    if waits and (more or gate.is_out(sends, longer, sure=reply.never_the_request)):
+        delay_s = longer
+    elif sends.count > max_retries:
         return None
     if reply.failing or refused:
         gate.pause(delay_s)
     return max(delay_s, gate.remaining())
 
 
-def send_timeout_s(default_s: float, max_tokens: int, *, own_s: float | None = None) -> float:
+def send_timeout_s(
+    default_s: float, max_tokens: int, *, own_s: float | None = None, left_s: float = math.inf
+) -> float:
     """Seconds one send may take: `default_s` (`Settings.model_timeout_s`), the request's own
     limit `own_s` (`VisionRequest.timeout_s`), or what writing `max_tokens` output tokens
     (thinking included, as the provider counts it) needs at the floor rate, whichever is
-    longest."""
+    longest; but at most `left_s`, what the job has left (`JobBudget.call_time_s`), so that a call
+    that hangs late costs its own page and not the document."""
     limit = max(default_s, own_s or 0.0)
-    return max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S)
+    return min(left_s, max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S))
 
 
 def never_connected(exc: BaseException) -> bool:

@@ -98,6 +98,7 @@ from __future__ import annotations
 import inspect
 import itertools
 import logging
+import math
 import os
 import re
 import threading
@@ -134,7 +135,7 @@ from readablestem.core.types import (
     StepFacts,
     TagFacts,
 )
-from readablestem.models.base import send_timeout_s
+from readablestem.models.base import failing_for, send_timeout_s
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import page_reader, page_reader_figures, second_look
@@ -207,6 +208,11 @@ DEFAULT_LEASE_S = 120.0
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
+# The end of that limit is kept for finishing the file and storing it: no model call begins or runs
+# in the last `STORE_S`. A request the service does not answer is waited for (`models.base`) until
+# `AFTER_OUTAGE_S` before the end, which leaves time to read what still waits when it is back.
+STORE_S, STORE_PER_PAGE_S = 60.0, 2.0
+AFTER_OUTAGE_S, AFTER_OUTAGE_PER_PAGE_S = 180.0, 10.0
 # After a timeout, how long to wait for the cancelled conversion to wind down before this
 # worker's next job starts.
 TIMEOUT_GRACE_S = 30.0
@@ -851,10 +857,11 @@ class Worker:
 
     def provider_closed(self) -> bool:
         """True while the model service is not answering, or refuses the key or the account
-        (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back."""
+        (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back, unless requests
+        of a document wait for it: they ask it themselves."""
         if not HEALTH.is_down():
             return False
-        if HEALTH.may_ask():
+        if not failing_for() and HEALTH.may_ask():
             try:
                 provider_health.ask(self.client_factory, self.settings, self.guard)
             except BudgetExceeded:
@@ -1046,6 +1053,7 @@ class Worker:
             hold_on_job=lambda amount: self._hold_on_job(attempt, amount),
             release_on_job=lambda amount: self._adjust_job(attempt, -amount, -1, -amount),
             settle_on_job=lambda actual, held: self._adjust_job(attempt, actual - held, 0, -held),
+            stopped=attempt.cancelled.is_set,
         )
         return attempt
 
@@ -1360,6 +1368,10 @@ class Worker:
     ) -> str:
         claim = attempt.claim
         limit_s = self.time_limit_s(page_count)
+        pages = min(page_count or math.inf, self.settings.max_pages_per_job)
+        ends = time.monotonic() + limit_s
+        attempt.budget.calls_until = ends - STORE_S - STORE_PER_PAGE_S * pages
+        attempt.budget.wait_until = ends - AFTER_OUTAGE_S - AFTER_OUTAGE_PER_PAGE_S * pages
         thread, run = self._start_conversion(attempt, pdf, limit_s)
         finished = self._wait(attempt, thread, limit_s)
         attempt.began, attempt.converted = started, time.monotonic()
