@@ -2153,7 +2153,8 @@ def status_context(request: Request, job: JobView) -> dict[str, Any]:
     # The model provider is not answering right now (T3-1, `web.provider_health`): said on a
     # document that is waiting or converting, and beside "Try again". The status version
     # changes with it, so a page left open hears when it starts and stops.
-    down = get_ctx(request).provider_health().is_down()
+    health = get_ctx(request).provider_health()
+    down = health.is_slow() if job.status == JobStatus.RUNNING else health.is_down()
     if down:
         version += "-down"
     # The worker is stuck or stopped (`health.worker_paused`): said beside a waiting or

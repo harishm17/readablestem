@@ -17,10 +17,12 @@ bound, so settling at the real usage when it is known is preferred).
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 import uuid
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -37,6 +39,9 @@ SETTLE_WAIT_S = 120.0
 # still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily"})
+# A model call is not begun with less than this left of the job's time (`JobBudget.calls_until`):
+# it would be stopped before its answer is whole, and paid for.
+LEAST_CALL_S = 30.0
 
 
 class BudgetExceeded(RuntimeError):
@@ -110,6 +115,13 @@ class JobBudget:
     max_calls: int
     spent_usd: float = 0.0
     calls: int = 0
+    # The job's time, in `time.monotonic` seconds. A request the provider does not answer is sent
+    # again until `wait_until` at the latest (`models.base.next_send`); None: for about a minute
+    # only, for a caller somebody waits for. No call begins or runs past `calls_until`.
+    wait_until: float | None = None
+    calls_until: float = math.inf
+    # True once the job was stopped: a request waiting to be sent again does not wait on.
+    stopped: Callable[[], bool] = field(default=lambda: False, repr=False)
     _held: float = 0.0
     # Reservations made and not yet settled, and how many have been settled: what a refused
     # reservation waits on (`reserve`).
@@ -119,6 +131,14 @@ class JobBudget:
     # is the one that may take room, a refused one waits there for a settlement.
     _line: deque[object] = field(default_factory=deque, repr=False)
     _lock: threading.Condition = field(default_factory=threading.Condition, repr=False)
+
+    def call_time_s(self) -> float:
+        """The seconds left for a call of this job."""
+        return self.calls_until - time.monotonic()
+
+    def over(self) -> bool:
+        """Nothing more is sent for this job: it was stopped, or its time is used up."""
+        return self.stopped() or self.call_time_s() < LEAST_CALL_S
 
     def reserve(self, amount_usd: float, *, wait: bool = True) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
@@ -187,7 +207,11 @@ class JobBudget:
             self._open += 1
             return reservation
 
-    def settle(self, reservation: Reservation, actual_usd: float) -> None:
+    def settle(
+        self, reservation: Reservation, actual_usd: float, *, not_served: bool = False
+    ) -> None:
+        """Replace the hold with the actual cost. `not_served`: the provider did nothing for the
+        send and bills nothing, so it was none of the job's calls (an outage would use them up)."""
         try:
             self.guard.settle(reservation, actual_usd)
         finally:
@@ -196,5 +220,6 @@ class JobBudget:
                 self._held = max(0.0, self._held - reservation.amount_usd)
                 self.spent_usd += max(0.0, actual_usd)
                 self._open = max(0, self._open - 1)
+                self.calls -= not_served
                 self._settled += 1
                 self._lock.notify_all()

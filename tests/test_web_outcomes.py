@@ -32,7 +32,7 @@ from fixtures.web.support import (
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import ModelCall
-from readablestem.models import OFFLINE_DEFAULTS, make_vision_client
+from readablestem.models import OFFLINE_DEFAULTS, base, make_vision_client
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import estimate_max_cost_usd
 from readablestem.pipeline.run import convert_pdf
@@ -264,6 +264,49 @@ def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answer
     monkeypatch.setattr("readablestem.web.worker.time.monotonic", lambda: later)
     assert worker.run_once() == second and env.job(second).status == "done"
     assert "model_service" not in ops_freshness(env.ctx)[1]
+
+
+def test_a_document_waiting_for_the_model_service_says_so_and_no_other_starts(env, monkeypatch):
+    """In an outage the requests wait and none ends, so nothing had failed yet to go by. The small
+    question goes to the model that is out; its answer shows that it is not the service."""
+    now = [0.0]
+    gate = base.RateGate(clock=lambda: now[0])
+    monkeypatch.setitem(base._GATES, "anthropic", gate)
+    request = base.Sends(gate, model="the reader")
+    asked: list[str] = []
+
+    class Question:
+        def run_text(self, question, *, is_fallback=False):
+            asked.append(question.model)
+            sends = base.Sends(gate, model=question.model)
+            sends.sent()
+            up = len(asked) == 2
+            gate.answered(sends) if up else gate.refused(sends)
+            return None, ModelCall(
+                step="check",
+                model=question.model,
+                prompt_version="ready",
+                outcome="ok" if up else "api_error",
+            )
+
+    worker = real_worker(env, lambda settings, budget: Question())
+    first, second = (job_id_from(upload(env.browser, make_pdf(n))) for n in (2, 1))
+    claim = worker.claim()
+    assert claim is not None and claim.job_id == first
+    slow = "responding slowly"
+    for seconds, said in ((0, False), (30, True), (30, True), (30, True)):
+        now[0] += seconds
+        gate.refused(request)
+        gate.pause(30.0)
+        assert (slow in env.browser.get(f"/jobs/{first}").text) == said
+    env.finish(first)  # (a person's documents are converted one at a time)
+    assert worker.run_once() is None and env.job(second).status == "queued"
+    later = time.monotonic() + 61
+    monkeypatch.setattr("readablestem.web.worker.time.monotonic", lambda: later)
+    worker.client_factory = lambda settings, budget: (
+        Question() if budget.max_calls == 1 else offline_client(settings, budget)
+    )
+    assert worker.run_once() == second and asked == ["the reader"] * 2
 
 
 def test_uploads_close_when_less_than_the_largest_single_call_is_left(env):
