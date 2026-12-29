@@ -1,5 +1,4 @@
-"""The page reader's pass: read each routed page with one model call and build it
-(`feature_page_reader`).
+"""The page reader's pass: read each routed page with one model call and build it.
 
 For one page (`read_pages`):
 

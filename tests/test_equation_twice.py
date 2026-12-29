@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import pytest
 
-from fixtures.web.support import make_pdf
 from readablestem.core import triage
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind, ModelCall, Status
 from readablestem.pipeline import equation_twice
 from readablestem.pipeline.assemble import render_html
-
-PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
+from steps_support import blank_pdf, pages_read_as
 
 MATH = '<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline">'
 
@@ -130,7 +128,6 @@ def test_the_run_writes_a_repeated_formula_once_with_its_whole_picture_and_what_
     from readablestem.core.budget import InMemorySpendGuard, JobBudget
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline import equation_step, figure_step, layout, run
-    from readablestem.pipeline.layout import Layout
 
     opened: list[str] = []  # what layout was asked for, in order
 
@@ -149,26 +146,20 @@ def test_the_run_writes_a_repeated_formula_once_with_its_whole_picture_and_what_
         order=0,
         text="so ⟦p1-e1⟧ ⟦p1-e2⟧ holds",
     )
-    document = Layout(
-        elements=[paragraph, box(1, 100, "x = 2p"), box(2, 133, "+ 3q")],
-        page_count=1,
-        pages=[0],
-        title="T",
-        lang="en",
-    )
+    document = [paragraph, box(1, 100, "x = 2p"), box(2, 133, "+ 3q")]
 
     def transcribe(element, png, *, client, settings, context_text=None, **kw) -> Fix:
         call = ModelCall(step="equation", model="m", prompt_version="v", cost_usd=0.01)
         return reading(int(element.id[-1]), WHOLE, ASKED).model_copy(update={"calls": [call]})
 
-    monkeypatch.setattr(layout, "analyze", lambda pdf, **kw: document)
+    pages_read_as(monkeypatch, document)
     monkeypatch.setattr(layout, "crop", crop)
     monkeypatch.setattr(layout, "release", lambda pdf=None: opened.append("release"))
     monkeypatch.setattr(equation_step, "transcribe", transcribe)
     monkeypatch.setattr(figure_step, "describe", lambda *a, **k: None)
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     out = run.convert_pdf(
-        PDF,
+        blank_pdf(),
         settings=Settings(_env_file=None),  # type: ignore[call-arg]
         client=FakeVisionClient(budget=budget),
     )

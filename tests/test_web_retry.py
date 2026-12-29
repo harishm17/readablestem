@@ -116,7 +116,7 @@ class Site:
         self.state["reads"] = 1000
         self.responders: dict = {}  # what the offline client answers for a step, when not its own
         self.pages: dict = {}  # and for a whole page read as text
-        values = {"max_pages_per_job": 30, "model_concurrency": 1, "feature_page_reader": False}
+        values = {"max_pages_per_job": 30, "model_concurrency": 1}
         values |= settings
         self.settings = make_settings(tmp_path, **values)
         self.app = create_app(self.settings, client_factory=self.make_client)
@@ -501,11 +501,7 @@ def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(s
     assert 'id="unfinished-note"' not in site.browser.get(page).text
 
 
-READER = {"feature_page_reader": True, "page_reader_typed_pages": True}
-
-
 @pytest.mark.parametrize("kept", [True, False], ids=["answers kept", "before the stated day"])
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     site, monkeypatch, kept
 ):
@@ -568,7 +564,6 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
         "before the stated day",
     ],
 )
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch, case):
     """The same person uploads their file again with one page corrected: the pages that did not
     change are taken from the finished document, and the new one and the day pay for one page.
@@ -621,7 +616,6 @@ def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch,
     assert sum(taken) == 4 - asked
 
 
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_an_answer_that_builds_nothing_costs_its_page_and_not_the_document(site):
     """One page's answer is well formed and holds nothing: that page is asked again, and the
     document finishes with both pages."""

@@ -40,7 +40,6 @@ def part_scanned_pdf() -> bytes:
 def offered(tmp_path):
     env = WebEnv(
         tmp_path,
-        feature_page_reader=False,
         feature_image_pages=True,
         max_pages_per_job=5,
         max_source_pages=5,
@@ -64,15 +63,15 @@ def job_of(response, env: WebEnv) -> Job:
     "name",
     ["mixed_course.pdf", "scan_ocr.pdf"],
 )
-def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(name):
+def test_the_probe_counts_the_pages_the_conversion_keeps_as_scanned_or_handwritten(name):
     """Handwriting and scans, a hidden OCR or recognition layer or none, typed pages with ink on
     them: the probe's count is the number of pages the conversion would read from an image."""
     from pathlib import Path
 
-    from readablestem.pipeline import layout
+    from readablestem.pipeline.layout import page_facts
 
     data = (Path(__file__).parent / "fixtures" / "handwriting" / name).read_bytes()
-    kept = [r for r in layout.analyze(data).kept_pages.values() if r in IMAGE_REASONS]
+    kept = [r for r in page_facts.read(data).kept_pages.values() if r in IMAGE_REASONS]
     count = inspect(data, max_pages=30, allow_image_pages=True)[1]
     assert (count.found, count.words) == (len(kept), str(len(kept)))
 

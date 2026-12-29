@@ -8,8 +8,6 @@ generated scan); the app runs on its fake converter, which returns that result.
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from fixtures.web.support import (
@@ -20,53 +18,29 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from image_page_support import block, cell, math, scan_pdf, text
+from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
 from readablestem.core.types import DocumentResult, Kind, Status
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
 from readablestem.web.pdf_probe import ProbeRejected, inspect
+from steps_support import reader_client
 
-PAGE = {
-    "blocks": [
-        block("heading", level=1, runs=[text("Motion")], y0=40, y1=80),
-        block("paragraph", runs=[text("Speed is"), math("v"), text("over time.")], y0=100, y1=160),
-        block("equation", latex="v = \\frac{d}{t}", y0=200, y1=260),
-        block(
-            "paragraph", confidence="low", runs=[text("Mass is [illegible] kg.")], y0=300, y1=340
-        ),
-        block(
-            "table",
-            rows=[
-                {"cells": [cell("t", "col"), cell("d", "col")]},
-                {"cells": [cell("1"), cell("5")]},
-            ],
-            y0=400,
-            y1=500,
-        ),
-    ]
-}
+# A page whose fourth line the reader says it could not read.
+LEFT_OUT = (
+    "<page_html><p>Speed is \\(v\\) over time.</p></page_html>"
+    '<page_report>{"unreadable": [{"where": "box:100,300,900,340"}]}</page_report>'
+)
 
 
-def converted(pdf: bytes, page: dict[str, Any] | None = PAGE):
-    client = FakeVisionClient(
-        responders={
-            "image_page": lambda r: page,
-            "equation": lambda r: {
-                "is_equation": True,
-                "latex": "v = \\frac{d}{t}",
-                "confidence": 0.9,
-            },
-        }
-    )
-    settings = Settings(_env_file=None, feature_page_reader=False, feature_image_pages=True)  # type: ignore[call-arg]
-    return run.convert_pdf(pdf, settings=settings, client=client)
+def converted(pdf: bytes, page: str = NOTES_PAGE):
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    return run.convert_pdf(pdf, settings=settings, client=reader_client(page))
 
 
 @pytest.fixture
 def web(tmp_path):
-    env = WebEnv(tmp_path, feature_page_reader=False, feature_image_pages=True)
+    env = WebEnv(tmp_path, feature_image_pages=True)
     pdf = scan_pdf()
     env.converter.output = converted(pdf)
     with env.running() as client:
@@ -114,7 +88,7 @@ def test_the_preview_has_the_notice_and_the_original_and_it_still_downloads(web)
 def test_every_decision_of_the_page_can_be_made_and_the_job_finishes(web):
     res = result(web)
     required = [f for f in res.fixes if f.review == "required" and f.pending]
-    # the paragraph with an [illegible] marker; the equation and the table fail no check
+    # the paragraph with a word the reader is not sure of; the equation and the table fail no check
     assert {f.kind for f in required} == {Kind.PARAGRAPH}
     for fix in required:
         assert post(web, fix.element_id, action="accept").status_code in (200, 303), fix.kind
@@ -127,9 +101,9 @@ def test_every_decision_of_the_page_can_be_made_and_the_job_finishes(web):
 
 @pytest.fixture
 def web_left_out(tmp_path):
-    env = WebEnv(tmp_path, feature_page_reader=False, feature_image_pages=True)
+    env = WebEnv(tmp_path, feature_image_pages=True)
     pdf = scan_pdf()
-    env.converter.output = converted(pdf, {"blocks": [PAGE["blocks"][1]]})
+    env.converter.output = converted(pdf, LEFT_OUT)
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)

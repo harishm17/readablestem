@@ -7,41 +7,23 @@ from typing import Any
 
 import pytest
 
-from image_page_support import block, math, scan_pdf, text
+from image_page_support import scan_pdf
 from readablestem.config import Settings
 from readablestem.core.types import Kind
 from readablestem.eval import image_pages
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
+from steps_support import reader_client
 
-PAGE = {
-    "blocks": [
-        block("paragraph", runs=[text("Speed"), math("v"), text("is small.")], y0=100, y1=160),
-        block("equation", latex="v = \\frac{d}{t}", y0=200, y1=260),
-        block("paragraph", confidence="low", runs=[text("Mass [illegible].")], y0=300, y1=340),
-        block(
-            "paragraph",
-            confidence="low",
-            runs=[text("Also"), math("x"), text("there [illegible].")],
-        ),
-    ]
-}
+PAGE = (
+    "<p>Speed \\(v\\) is small.</p><p>\\[v = \\frac{d}{t}\\]</p>"
+    '<p>Mass <mark class="unsure" data-alt="3|8">5</mark>.</p>'
+    '<p>Also \\(x\\) there <mark class="unsure" data-alt="3|8">5</mark>.</p>'
+)
 
 
-def converted(equation: str = "v = \\frac{d}{t}"):
-    client = FakeVisionClient(
-        responders={
-            "image_page": lambda r: PAGE,
-            "equation": lambda r: {"is_equation": True, "latex": equation, "confidence": 0.9},
-        }
-    )
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None,
-        feature_page_reader=False,
-        feature_image_pages=True,
-        image_pages_recover_omissions=False,
-    )
-    return run.convert_pdf(scan_pdf(), settings=settings, client=client).result
+def converted():
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    return run.convert_pdf(scan_pdf(), settings=settings, client=reader_client(PAGE)).result
 
 
 def pair(element_id: str, *, right: bool = True, symbols: bool = True, display: str = "block"):

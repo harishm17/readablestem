@@ -22,6 +22,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import table_model
 from readablestem.pipeline.layout import Layout, analyze, release
 from readablestem.pipeline.run import convert_pdf
+from steps_support import pages_read_as
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex" / "tables.pdf"
 WORD = Path(__file__).parent / "fixtures" / "tables" / "word_tables.pdf"
@@ -110,7 +111,7 @@ def test_word_tables_are_found_with_their_captions(word):
     ]
 
 
-def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student_file():
+def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student_file(monkeypatch):
     """Table 5 "Mechanical quantities" (K = 1/2 mv^2, vectors): its grid read from the PDF
     gives the maths flat. Neither the one-click "Use the grid read from the PDF" nor the
     model-outage fallback writes it into the file; the decision stays open until the
@@ -120,9 +121,11 @@ def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student
     from readablestem.web.review import apply_review, can_accept, rerender_html
 
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
+    laid = analyze(LATEX.read_bytes())
+    pages_read_as(monkeypatch, laid.elements, pages=laid.page_count)
     output = convert_pdf(
         LATEX.read_bytes(),
-        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
+        settings=Settings(_env_file=None),  # type: ignore[call-arg]
         client=FakeVisionClient(budget=budget),
     )
     result = output.result

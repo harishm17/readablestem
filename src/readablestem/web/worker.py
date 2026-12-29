@@ -386,8 +386,8 @@ def job_time_limit_s(page_count: int, settings: Settings) -> float:
     that hangs costs its own page or figure, never the document."""
     pages = page_count if page_count > 0 else settings.max_pages_per_job
     slow = {
-        page_reader: settings.feature_page_reader,
-        page_reader_figures: settings.feature_page_reader,
+        page_reader: True,
+        page_reader_figures: True,
         second_look: settings.feature_second_look,
     }
     calls = sum(

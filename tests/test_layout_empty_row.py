@@ -9,22 +9,19 @@ works on one page at a time, not only the one that builds the page's blocks.
 
 from __future__ import annotations
 
-import copy
 import logging
 import re
-from collections import Counter, OrderedDict
+from collections import OrderedDict
 
 import pymupdf
 import pytest
 
 from readablestem.config import Settings
 from readablestem.core import uid
-from readablestem.models import OFFLINE_DEFAULTS
-from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import layout, page_type, reader_route
-from readablestem.pipeline.layout import LayoutError, access, document, elements, furniture, lists
-from readablestem.pipeline.layout import page as page_steps
+from readablestem.pipeline import layout
+from readablestem.pipeline.layout import LayoutError, access, document, lists, page_facts
 from readablestem.pipeline.run import convert_pdf
+from steps_support import offline_client
 
 SENTENCE = "Ordinary running text of the paragraph that sits above the equation."
 
@@ -66,52 +63,20 @@ def _on_row(args) -> int | None:
     )
 
 
-def _on_block(args) -> int | None:
-    return _on_row([args[0].rows[0]])
-
-
-def _on_third_look():
-    """The page type of the second page, the third time a step looks at it: the first two
-    are `_kept_whole` (after the page is read, and for the slide-deck check), the third is
-    the step that settles which pages are kept."""
-    seen: list[int] = []
-    looks: Counter[int] = Counter()
-
-    def locate(args) -> int | None:
-        key = id(args[0])
-        if key not in seen:
-            seen.append(key)
-        looks[key] += 1
-        return seen.index(key) if looks[key] == 3 else None
-
-    return locate
-
-
-# The steps of `_analyze_document` that work on one page at a time: the function (in its
-# module) that is made to raise, how it tells which page a call is for, and the page (0-based)
-# it is made to raise on. The label keys step skips a page whose header the first page already
-# ruled out, so it is the first page it fails on.
+# Steps that work on one page at a time: the function (in its module) that is made to raise, and
+# how it tells which page a call is for.
 STAGES = {
-    "read": (document, "_read_page", _on_page, 1),
-    "margins": (furniture, "_band_figures", _on_page, 1),
-    "page_kind": (page_type, "kept_reason", "third_look", 1),
-    "tables": (document, "_claim_tables", _on_page, 1),
-    "rows": (document, "_prepare_rows", _on_page, 1),
-    "list_markers": (lists, "_marker_candidate", _on_row, 1),
-    "label_keys": (page_steps, "_rough_figures", _on_page, 0),
-    "blocks": (document, "_page_blocks", _on_page, 1),
-    "elements": (elements, "_whole_pieces", _on_block, 1),
-    "safety_net": (document, "_page_picture", _on_page, 1),
+    "facts": (page_facts, "_read_page", _on_page),  # what a conversion asks of a page
+    "shown": (page_facts, "_shown", _on_page),
+    "rows": (document, "_prepare_rows", _on_page),  # `layout.analyze`
+    "list_markers": (lists, "_marker_candidate", _on_row),
+    "blocks": (document, "_page_blocks", _on_page),
 }
 
 
-def _make_raise(monkeypatch, stage: str, error: Exception, *, page: int | None = None) -> int:
-    """Make the step `stage` raise `error` for one page only (`page`, else the stage's own);
-    returns that page's number, 0-based."""
-    module, name, locate, own = STAGES[stage]
-    page = own if page is None else page
-    if locate == "third_look":
-        locate = _on_third_look()
+def _make_raise(monkeypatch, stage: str, error: Exception, page: int) -> None:
+    """Make the step `stage` raise `error` for page `page` (0-based) only."""
+    module, name, locate = STAGES[stage]
     real = getattr(module, name)
 
     def step(*args, **kwargs):
@@ -120,14 +85,11 @@ def _make_raise(monkeypatch, stage: str, error: Exception, *, page: int | None =
         return real(*args, **kwargs)
 
     monkeypatch.setattr(module, name, step)
-    return page
 
 
 def _convert(pdf: bytes):
-    client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    return convert_pdf(
-        pdf, settings=Settings(_env_file=None, feature_page_reader=False), client=client
-    ).result  # type: ignore[call-arg]
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    return convert_pdf(pdf, settings=settings, client=offline_client()).result
 
 
 def _ids(result, *, without: int) -> list[tuple[str, str]]:
@@ -142,47 +104,40 @@ def unbroken():
     return _convert(_document())
 
 
-@pytest.mark.parametrize("stage", STAGES)
-def test_a_page_that_raises_in_any_step_is_its_picture_and_a_notice_and_the_others_are_read(
-    stage, monkeypatch, caplog, unbroken
+@pytest.mark.parametrize("stage", ["facts", "shown"])
+@pytest.mark.parametrize("typed", [True, False], ids=["its text is read", "nor its text"])
+def test_a_page_that_raises_is_still_read_or_is_its_picture_and_a_notice(
+    stage, typed, monkeypatch, caplog, unbroken
 ):
-    bad = _make_raise(monkeypatch, stage, KeyError(SENTENCE))  # a bug that quotes the page
+    """The page reader needs nothing of a page but that something is typed on it. When not even
+    that can be said, the page is its picture with a required decision, and one notice."""
+    _make_raise(monkeypatch, stage, KeyError(SENTENCE), 1)  # a bug that quotes the page
+    if not typed:
+
+        def unreadable(*args):
+            raise KeyError(SENTENCE)
+
+        monkeypatch.setattr(page_facts, "_typed_text_on", unreadable)
     with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.layout"):
         result = _convert(_document())
-    # Two pages read, one kept as its picture with a required decision, one notice.
-    (fix,) = [f for f in result.fixes if f.reason == "page_read_failed"]
-    assert fix.review == "required"
-    assert [(n.code, n.page) for n in result.notices if n.code == "page_read_failed"] == [
-        ("page_read_failed", bad)
-    ]
-    assert "This page could not be read" in result.html
-    for page in range(3):
-        read = f"Page {page + 1}." in result.html
-        # (the safety net only adds the picture beside a page: what was read from it stays)
-        assert read == (page != bad or stage == "safety_net")
+    kept = [f.review for f in result.fixes if f.reason == "page_read_failed"]
+    said = [n.page for n in result.notices if n.code == "page_read_failed"]
+    assert (kept, said) == (([], []) if typed else (["required"], [1]))
+    assert ("This page could not be read" in result.html) != typed
+    assert [f"Page {page + 1}." in result.html for page in range(3)] == [True, typed, True]
     # The pages that were read keep the ids, positional and stable, they have when no page
-    # raises: taking the failed page's elements back renames nothing around it.
-    assert _ids(result, without=bad) == _ids(unbroken, without=bad)
+    # raises: the failed page renames nothing around it.
+    assert _ids(result, without=1) == _ids(unbroken, without=1)
     # What is logged says the page and the class of the error, never the page's words.
-    assert (
-        f"page {bad + 1}" in caplog.text
-        and "KeyError" in caplog.text
-        and SENTENCE not in caplog.text
-    )
+    assert "page 2" in caplog.text and "KeyError" in caplog.text and SENTENCE not in caplog.text
 
 
 def test_a_document_in_which_every_page_raises_still_fails_whichever_steps_they_raise_in(
     monkeypatch,
 ):
-    """Counted over the document: no step has lost every page, but no page could be read. The
-    page reader needs nothing of layout: a page it would read is its page all the same, when
-    layout failed on that page alone and when it failed on them all."""
-    takes = reader_route.Takes(typed_pages=True)
-    for stage, page in (("rows", 0), ("list_markers", 1), ("blocks", 2)):
-        _make_raise(monkeypatch, stage, KeyError("x"), page=page)
-        laid = layout.analyze(_document(3), reader_takes=takes)
-        assert [r.page for r in laid.reader_routes or [] if takes.takes(r)] == [0, 1, 2]
-        assert laid.kept_pages[page] == page_type.PAGE_READ_FAILED
+    """Counted over the document: no step has lost every page, but no page could be read."""
+    for page, stage in enumerate(("rows", "list_markers", "blocks")):
+        _make_raise(monkeypatch, stage, KeyError("x"), page)
     with pytest.raises(KeyError):
         layout.analyze(_document(3))
 

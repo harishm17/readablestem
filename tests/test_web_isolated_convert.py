@@ -46,6 +46,7 @@ from readablestem.web.isolated_convert import (
 )
 from readablestem.web.views import job_error_message
 from readablestem.web.worker import Worker, default_converter, error_code_for
+from steps_support import reader_client
 from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
@@ -336,7 +337,7 @@ def worker_with(env, **kwargs) -> Worker:
         env.settings,
         env.ctx.factory,
         converter=kwargs.pop("converter", default_converter()),
-        client_factory=offline_factory,
+        client_factory=kwargs.pop("client_factory", offline_factory),
         **kwargs,
     )
 
@@ -363,10 +364,10 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
     file = pages_with_photographs(tmp_path / "photographs.pdf", 3)
     monkeypatch.setattr(protocol, "MAX_FRAME_BYTES", 14 * 2**20)
     monkeypatch.setattr(isolated_convert, "HELD_BYTES", 14 * 2**20)
-    # (the made-up answers of the page reader hold no figure)
-    env.settings = env.settings.model_copy(update={"feature_page_reader": False})
+    read = '<p>A specimen.</p><figure data-role="photo" data-box="88,151,912,788"></figure>'
+    photographed = lambda settings, budget: reader_client(read, budget=budget)  # noqa: E731
     job_id = queue_job(env, file=file)
-    assert worker_with(env).run_once() == job_id
+    assert worker_with(env, client_factory=photographed).run_once() == job_id
     assert env.job(job_id).status == "done"
     with session_scope(env.ctx.factory) as session:
         crops = session.scalars(
@@ -522,13 +523,12 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"model": "gpt-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
-        {"free_text": True},  # only the page reader asks in free text, and it is off here
         {"padding": "x" * isolated_convert.MAX_REQUEST_JSON_BYTES},
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
     sent: list = []
-    c = conversion(settings=offline_settings(feature_page_reader=False))
+    c = conversion(settings=offline_settings())
     record = lambda *a, **k: sent.append(a)  # noqa: E731
     c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []

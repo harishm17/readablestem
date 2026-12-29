@@ -22,7 +22,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import figure_details, figure_images
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT, render_html
 from readablestem.pipeline.html_checks import static_checks
-from steps_support import NO_FIGURE_DETAILS
+from steps_support import reader_client
 
 LONG = (
     "Line graph of the position of a car against time.\n"
@@ -233,19 +233,21 @@ def decorated_pdf() -> bytes:
     return doc.tobytes()
 
 
-DECORATIVE_ANSWER = {
-    "figure_type": "other",
-    "decorative": True,
-    "alt": "",
-    "confidence": 0.99,
-    **NO_FIGURE_DETAILS,
-}
+def decorated_answers(role: str) -> list[str]:
+    """`decorated_pdf` as a page reader that gives each picture `role` and no words writes it."""
+
+    def picture(box: str) -> str:
+        return f'<figure data-role="{role}" data-box="{box}"></figure>'
+
+    logo, rule = picture("784,328,882,404"), picture("147,505,853,523")
+    photo = picture("245,505,735,789")
+    return [f"<h1>Section {n + 1}</h1>{logo}{more}" for n, more in enumerate((rule, photo, ""))]
 
 
 @pytest.mark.parametrize(
-    "answer", [DECORATIVE_ANSWER, None], ids=["model-says-decorative", "reading-failed"]
+    "role", ["decoration", "photo"], ids=["reader-says-decoration", "reading-failed"]
 )
-def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer):
+def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(role):
     """WS6.4 (F-246): a logo repeated on every page and a thin rule are decoration; a photo
     the model calls decorative, or could not read, is not. Every output writes words for it:
     what kind of picture it is, with nothing to decide, or "Figure not described" and a
@@ -255,14 +257,13 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
 
     from readablestem.config import Settings
     from readablestem.core import triage
-    from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline import export_canvas, export_docx, export_epub
     from readablestem.pipeline.run import convert_pdf
     from readablestem.web import listen, review
 
-    client = FakeVisionClient(defaults={"figure": answer} if answer else {})
-    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
-    output = convert_pdf(decorated_pdf(), settings=settings, client=client)
+    client = reader_client(*decorated_answers(role))
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    output = convert_pdf(decorated_pdf(), settings=settings, client=client, concurrency=1)
     result, html = output.result, output.result.html
     (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
     proposal = result.fix_for(photo.id).figure
@@ -288,8 +289,8 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
         assert described == expected
     # The evidenced decoration passes the output's checks; the unread photo is the one decision.
     assert all(c.passed for c in static_checks(html) if c.name.startswith("html.img_alt"))
-    assert result.fix_for(photo.id).review == ("optional" if answer else "required")
-    assert triage.required_decisions(result.fixes) == (0 if answer else 1)
+    assert result.fix_for(photo.id).review == ("optional" if role == "decoration" else "required")
+    assert triage.required_decisions(result.fixes) == (0 if role == "decoration" else 1)
     # A person's decision is evidence.
     review.apply_review(result, photo.id, "edit", {"alt": "", "decorative": "on"})
     assert alts(review.rerender_html(result, output.crops)) == [""] * 5

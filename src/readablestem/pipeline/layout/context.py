@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 
 from readablestem.config import ConfigError
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import Element, Notice, PageRoute, PageStageFact
+from readablestem.core.types import Element, Notice, PageStageFact
 from readablestem.models.pricing import UnknownModelError
-from readablestem.pipeline import page_type, reader_route, tables
+from readablestem.pipeline import page_type, tables
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.step_facts import PageTrace
 
@@ -45,10 +45,6 @@ class _Document:
     `image_pages`: `analyze(image_pages=...)`, the job's choice of the image page pass: a
     paragraph does not go on over a page break from or onto a page the pass reads
     (`joins._join_page_splits`).
-    `reader_takes`: `analyze(reader_takes=...)`, the job's choice when `FEATURE_PAGE_READER` is on:
-    layout decides which pages the page reader takes (`reader_route`) before it joins paragraphs
-    over page breaks, and leaves the breaks beside a page the reader takes open (the same rule as
-    for an image page, whatever the page's kind: `PageBreak`). None: nothing is decided here.
     `trace`: the page trace (`step_facts.PageTrace`): the time of each step on each page.
     `ink`, `detector`: what the ink analysis (`page_type.InkBudget`) and the table detector
     (`tables.DetectorBudget`) may still spend on this document. Only `_read_page` and
@@ -60,7 +56,6 @@ class _Document:
     whole_words: frozenset[str] = frozenset()
     link_cuts: frozenset[tuple[str, str]] = frozenset()
     image_pages: bool = False
-    reader_takes: reader_route.Takes | None = None
     # Where each page's time goes. `analyze` makes one that times; the default times nothing.
     trace: PageTrace = field(default_factory=lambda: PageTrace(enabled=False))
     ink: page_type.InkBudget = field(default_factory=page_type.InkBudget)
@@ -198,10 +193,6 @@ class Layout:
     # Per analysed page whose text was read, the glyphs of its text layer and what layout let go of
     # (`ownership.PageLedger`): `Element.owned_glyphs` holds the rest.
     glyphs: dict[int, PageLedger] = field(default_factory=dict)
-    # The pages the page reader takes and why (`reader_route`), decided before the paragraph joins
-    # when `analyze` was given `reader_takes`; None when it was not (the caller decides from the
-    # elements, `reader_route.reader_routes`).
-    reader_routes: list[PageRoute] | None = None
     # The breaks left open beside a page something else reads, by the page before the break, and
     # how this document's lines are joined (`blocks._line_break`: a hyphen at the end of the
     # first), for `pipeline.page_joins`.
