@@ -280,7 +280,8 @@ def test_every_listed_document_says_when_it_is_deleted_whatever_the_next_upload_
                     assert undated == listed & {"day"}, case
                     said = re.findall(r'<p class="hint list-note">(.*?)</p>', html)
                     assert len(said) == bool(undated), case
-                    assert all(f"{web.ctx.settings.retention_hours} hours" in s for s in said), case
+                    kept_for = f"{web.ctx.settings.retention_hours} hours"
+                    assert all(kept_for in s.replace("&nbsp;", " ") for s in said), case
 
 
 def test_only_a_document_that_was_a_pdf_is_compared_with_its_pdf(web):

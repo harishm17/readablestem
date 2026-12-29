@@ -25,5 +25,5 @@
 {% macro help_row(current) %}
 <p class="hint">More help:
   {% for path, key, title, line in HELP if key != current %}<a href="{{ path }}">{{ title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
-  <a href="/help">All help pages</a></p>
+  <a href="/help">All&nbsp;help&nbsp;pages</a></p>
 {% endmacro %}

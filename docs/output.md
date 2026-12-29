@@ -859,7 +859,7 @@ the print build waits for WS21.1):
   queries and `cqw` are evaluated against the portrait width there, so the scale and the note are
   wrong, and an equation left to overflow shrinks the whole sheet (to 9 pt). It was not built.
 - A picture is never wider than the sheet (`max-width: 100%`) on paper, and on screen while the
-  window is wider than 40 em.
+  window is wider than 40 em (a figure's: at every width, until it has focus).
 
 ### Kept pictures on screen (WS21.3, reduced)
 
@@ -868,9 +868,14 @@ the print build waits for WS21.1):
   200% or more makes of a desktop window (and a phone), it keeps its printed size and the
   `.flagged` box scrolls sideways, so the writing in it stays as large as the text around it
   instead of shrinking with the column. Wider than that, it fits the column as before.
-- A figure's picture does the same: the `<figure>` scrolls, its caption stays in view
-  (`position: sticky`), and it is a tab stop named by its caption ("Picture" without one). A
-  photo and a decoration shrink with the column.
+- A figure's picture (`figure[tabindex]`) is seen whole first: it fits the column. The
+  `<figure>` is a tab stop named by its caption ("Picture" without one), and while it has focus,
+  from a tap or the Tab key, the picture is at its printed size and the figure scrolls sideways,
+  its caption in view (`position: sticky`). It shrinks again 0.3 s after the focus goes, so a tap
+  on what follows still lands. In a window narrower than 27 em a line under a picture of 400 CSS px
+  or more says so ("Select the picture to enlarge it."): drawn by the sheet with empty
+  alternative text, so it is not read aloud, and only where the browser has `:has()` and
+  `content` with alternative text. A photo and a decoration shrink with the column.
 - An inline kept equation (`.flagged-inline`) is an inline block with its own line height: the
   line grows to hold the crop instead of the crop overlapping the lines next to it.
 - The box that can scroll is a named tab stop, as a wide equation's is (`tabindex="0"`,

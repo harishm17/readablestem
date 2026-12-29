@@ -74,7 +74,7 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
             "title": title,
             "audience": audience,
             "back_url": f"/jobs/{job_id}",
-            "back_label": "Back to the results" if audience == "owner" else "Back to the document",
+            "back_label": "Back to the document",
             "student_url": f"/jobs/{job_id}/view",
             "listen_doc": job_id,
             "listen_version": version,

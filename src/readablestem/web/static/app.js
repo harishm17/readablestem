@@ -104,7 +104,7 @@
     }
     var ms = when.getTime() - Date.now();
     var away = Math.abs(ms) < WEEK_MS ? distance(ms) : "";
-    el.textContent = stamp.format(when) + (away ? " (" + away + ")" : "");
+    el.textContent = stamp.format(when).replace(/ (?=[AP]M\b)/, "\u00a0") + (away ? " (" + away.replace(/ /g, "\u00a0") + ")" : "");
   }
 
   // The times inside `root` (the whole page by default), and `root` itself if it is one.

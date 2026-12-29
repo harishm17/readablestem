@@ -128,12 +128,16 @@ footer always use the full page width, so they do not move from page to page.
   right from 66rem. Below that width the list stands above the text.
 - A Read page without parts is one column at the same left edge as the header.
 - A page with one thing to do (sign in, a confirmation, an error) is one narrow column in the middle.
-- An Operate screen puts what you decide or change on the left and what it is about beside it. The review screen
-  is the other way round: the page of the PDF on the left, the question on the right, as people hold the two.
+- An Operate screen puts what you decide or change on the left and what it is about beside it: on
+  the review screen the question is on the left and the page of the PDF on the right.
 - Settings and facts are `.rows`: the name of the part in a 14rem column, its content beside it, a 2px rule at the
   top and 1px rules between. They stack below 58rem.
-- Prose is at most 68 characters wide. Nothing scrolls sideways at 320 pixels or at 200% zoom, except a picture
-  or a table inside its own box, which can take focus and says so.
+- A line of running text is at most 80 characters: `--prose-max` is 61ch on Read pages and 67ch on Operate screens,
+  whose text is mostly single statements. Rows, tables and results take the column, `--column-max` (48rem).
+- What follows a heading starts at the heading's own gap, on every page. A plain list has one indent (24px) and one
+  gap between its items (8px). A table caption is bold ink, 8px above the table.
+- Nothing scrolls sideways at 320 pixels or at 200% zoom, except a picture or a table inside its own box, which can
+  take focus and says so.
 
 Buttons are at least 44px high, every other target at least 24px, and 44px for a finger.
 
