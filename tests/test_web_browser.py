@@ -162,7 +162,7 @@ def describe(violations: list[dict]) -> str:
     )
 
 
-def test_pages_load_htmx_under_the_csp_without_violations(site, browser, finished_job):
+def test_pages_load_htmx_without_a_script_error_or_a_csp_violation(site, browser, finished_job):
     context = browser.new_context()
     context.add_init_script(
         "document.addEventListener('securitypolicyviolation', e => "
@@ -171,11 +171,14 @@ def test_pages_load_htmx_under_the_csp_without_violations(site, browser, finishe
     page = context.new_page()
     errors: list[str] = []
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    thrown: list[str] = []
+    page.on("pageerror", lambda exc: thrown.append(str(exc)))
     sign_in(page, site.base, ALICE)
     for path in ("/", "/app", f"/jobs/{finished_job}", f"/jobs/{finished_job}/review"):
         page.goto(site.base + path)
         assert page.evaluate("typeof window.htmx") == "object", path
         assert page.evaluate("window.__csp || []") == [], path
+        assert thrown == [], path
     context.close()
     assert not [e for e in errors if "Content Security Policy" in e], errors
 
