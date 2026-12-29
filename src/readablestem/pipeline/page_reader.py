@@ -114,7 +114,11 @@ def fit_picture(
 
 def picture_of(pdf_bytes: bytes, page: int, *, dpi: int = DPI) -> Image.Image:
     """The page at `dpi`, in RGB, shrunk (LANCZOS) to what the API keeps."""
-    image = access.render_page_at(pdf_bytes, page, dpi=dpi)
+    return access.render_page_at(pdf_bytes, page, dpi=dpi, shrink=shrunk)
+
+
+def shrunk(image: Image.Image) -> Image.Image:
+    """The picture at the size the API keeps (`fit_picture`)."""
     size = fit_picture(*image.size)
     return image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
 
