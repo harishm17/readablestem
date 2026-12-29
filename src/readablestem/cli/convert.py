@@ -43,8 +43,6 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from readablestem.models.base import LONG_OUTAGE_S, failing_for
-
 if TYPE_CHECKING:
     from readablestem.cli.kept_answers import KeptAnswers
     from readablestem.config import Settings
@@ -217,6 +215,8 @@ def _progress(done: int, total: int) -> None:
 def _says_why_it_waits() -> Generator[None]:
     """Within the block, a line on stderr when the model service does not answer and the requests
     wait for it (`models.base.next_send`), and one when the run goes on."""
+    from readablestem.models.base import LONG_OUTAGE_S, failing_for  # (slow to load)
+
     ended = threading.Event()
 
     def watch() -> None:

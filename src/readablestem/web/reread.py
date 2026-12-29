@@ -162,11 +162,13 @@ class ReadBudget(JobBudget):
             self._adjust(-amount_usd, -1)
             raise
 
-    def settle(self, reservation: Reservation, actual_usd: float) -> None:
+    def settle(
+        self, reservation: Reservation, actual_usd: float, *, not_served: bool = False
+    ) -> None:
         # the job's row first: settling wakes the line, and a woken waiter's retry is held
         # against the row (`_hold`), which must already be the true spend (review 210 L2)
-        self._adjust(max(0.0, actual_usd) - reservation.amount_usd, 0)
-        super().settle(reservation, actual_usd)
+        self._adjust(max(0.0, actual_usd) - reservation.amount_usd, -int(not_served))
+        super().settle(reservation, actual_usd, not_served=not_served)
 
     def _hold(self, amount_usd: float) -> None:
         assert self.factory is not None

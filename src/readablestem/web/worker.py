@@ -464,14 +464,14 @@ class _AttemptBudget(JobBudget):
     `hold_on_job(amount)` runs first: it adds the hold (and one model call) to the job's
     totals if the job is still this attempt's and stays under its caps, else raises
     `JobCancelled` or `BudgetExceeded`. If the in-memory or the daily cap then refuses,
-    `release_on_job(amount)` takes the hold off again. `settle_on_job(delta)` replaces the
-    hold with the actual cost.
+    `release_on_job(amount)` takes the hold off again. `settle_on_job` replaces the
+    hold with the actual cost, and takes the call off when the provider did nothing for it.
     """
 
     hold_on_job: Callable[[float], None] | None = field(default=None, repr=False)
     release_on_job: Callable[[float], None] | None = field(default=None, repr=False)
-    # (the call's cost, what it held)
-    settle_on_job: Callable[[float, float], None] | None = field(default=None, repr=False)
+    # (the call's cost, what it held, the calls to take off)
+    settle_on_job: Callable[[float, float, int], None] | None = field(default=None, repr=False)
 
     def _reserve(self, amount_usd: float) -> Reservation:
         if self.hold_on_job is not None:
@@ -483,12 +483,14 @@ class _AttemptBudget(JobBudget):
                 self.release_on_job(amount_usd)
             raise
 
-    def settle(self, reservation: Reservation, actual_usd: float) -> None:
+    def settle(
+        self, reservation: Reservation, actual_usd: float, *, not_served: bool = False
+    ) -> None:
         # The job's row first: a call waiting on this settlement (`JobBudget.reserve`) is woken
         # by `super().settle` and must find the row settled.
         if self.settle_on_job is not None:
-            self.settle_on_job(max(0.0, actual_usd), reservation.amount_usd)
-        super().settle(reservation, actual_usd)
+            self.settle_on_job(max(0.0, actual_usd), reservation.amount_usd, int(not_served))
+        super().settle(reservation, actual_usd, not_served=not_served)
 
 
 @dataclass(frozen=True)
@@ -867,19 +869,21 @@ class Worker:
 
     def provider_closed(self) -> bool:
         """True while the model service is not answering, or refuses the key or the account
-        (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back, unless requests
-        of a document wait for it: they ask it themselves."""
+        (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back."""
         if not HEALTH.is_down():
             return False
-        if not failing_for() and HEALTH.may_ask():
-            try:
-                provider_health.ask(self.client_factory, self.settings, self.guard)
-            except BudgetExceeded:
-                pass  # today's budget is spent: nothing is claimed for that already
-            except Exception as exc:
-                log_exception(logger, "provider_ask_failed", exc)
-                HEALTH.reset()
+        if HEALTH.may_ask():
+            self._ask_provider()
         return HEALTH.is_down()
+
+    def _ask_provider(self) -> None:
+        try:
+            provider_health.ask(self.client_factory, self.settings, self.guard)
+        except BudgetExceeded:
+            pass  # today's budget is spent: nothing is claimed for that already
+        except Exception as exc:
+            log_exception(logger, "provider_ask_failed", exc)
+            HEALTH.reset()
 
     def open_pool_closed(self) -> bool:
         """True while not even one model call fits in the open-tier pool today."""
@@ -1069,7 +1073,9 @@ class Worker:
             max_calls=max(0, max_calls - prior_calls),
             hold_on_job=lambda amount: self._hold_on_job(attempt, amount),
             release_on_job=lambda amount: self._adjust_job(attempt, -amount, -1, -amount),
-            settle_on_job=lambda actual, held: self._adjust_job(attempt, actual - held, 0, -held),
+            settle_on_job=lambda actual, held, calls: self._adjust_job(
+                attempt, actual - held, -calls, -held
+            ),
             stopped=attempt.cancelled.is_set,
         )
         return attempt
@@ -1296,6 +1302,9 @@ class Worker:
                 deadline = min(deadline, time.monotonic() + self.timeout_grace_s)
             else:
                 self._beat(attempt)
+                # (every worker thread may be converting, and then none polls `provider_closed`)
+                if failing_for() and HEALTH.is_down() and HEALTH.may_ask():
+                    threading.Thread(target=self._ask_provider, daemon=True).start()
         return not thread.is_alive()
 
     def _time_out(self, attempt: _Attempt, thread: threading.Thread, limit_s: float) -> str:

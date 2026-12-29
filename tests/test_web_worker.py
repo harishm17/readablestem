@@ -406,6 +406,8 @@ def test_job_caps_cover_every_attempt_not_each_one(env):
         )
         for _ in range(3):
             client.run(request, Out)
+        # refused by a service that is out: none of the job's calls
+        client.budget.settle(client.budget.reserve(0.01), 0.0, not_served=True)
         progress(1, 2)  # records the spend so far on the job
         spent["usd"] = client.budget.spent_usd
         # The process stalls; another worker finds the lease expired and requeues the job.

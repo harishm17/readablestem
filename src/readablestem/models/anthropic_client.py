@@ -360,9 +360,12 @@ class AnthropicVisionClient:
         """`_run` once the cache gate let the request go. `first`: what lets the requests
         waiting behind this one go, called as its first reply begins."""
         started = time.perf_counter()
-        sends = Sends(rate_gate("anthropic"), self._budget.wait_until)
-        # Refused or failing anywhere in this process: wait out the pause.
-        sends.gate.wait(self._budget.over)
+        sends = Sends(rate_gate("anthropic"), self._budget.wait_until, request.model)
+        # Refused or failing anywhere in this process: wait out the pause. The small question
+        # whether the service is back (`web.provider_health.ask`), sent once only, does not: while
+        # many requests wait, each begins the pause again and it might never end.
+        if self._settings.model_max_retries:
+            sends.gate.wait(self._budget.over)
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
@@ -523,7 +526,7 @@ class AnthropicVisionClient:
         """One HTTP exchange under `reservation`, settled before returning (with the charge).
         `first`: called with True as a streamed answer's first event arrives (`_CacheGate`)."""
         if self._budget.over():
-            self._budget.settle(reservation, 0.0)
+            self._budget.settle(reservation, 0.0, not_served=True)
             return _Reply("timeout", error="NoTimeLeft"), 0.0
         try:
             reply = self._exchange(sdk, request, schema, content, first=first)
@@ -532,7 +535,7 @@ class AnthropicVisionClient:
             self._budget.settle(reservation, 0.0)
             raise
         charge = _charge(request.model, reply, estimate)
-        self._budget.settle(reservation, charge)
+        self._budget.settle(reservation, charge, not_served=reply.not_served and not charge)
         if charge > estimate:
             # The reservation is meant to be an upper bound; if it is not, the estimate in
             # models/pricing.py needs widening.

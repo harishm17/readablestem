@@ -60,7 +60,8 @@ def test_refusals_are_waited_out_for_a_minute_by_all_requests_together():
     [
         (529, None, None, 5000.0, (570, 600)),  # nobody is answered: ten minutes
         (529, None, None, 300.0, (270, 300)),  # but no longer than the job has
-        (529, None, 200.0, 5000.0, (200, 235)),  # another request was answered: it is this one
+        (529, None, 200.0, 5000.0, (260, 295)),  # another request was answered: a minute more
+        (529, None, 200.0, 240.0, (200, 235)),  # but not past what the job has
         (500, None, None, 5000.0, (30, 61)),  # a request may cause this one itself: a minute
         (429, 20.0, None, 5000.0, (570, 600)),  # over the rate
         (429, None, None, 5000.0, (30, 61)),  # over the month's spending limit: no use to wait

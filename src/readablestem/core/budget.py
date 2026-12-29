@@ -207,7 +207,11 @@ class JobBudget:
             self._open += 1
             return reservation
 
-    def settle(self, reservation: Reservation, actual_usd: float) -> None:
+    def settle(
+        self, reservation: Reservation, actual_usd: float, *, not_served: bool = False
+    ) -> None:
+        """Replace the hold with the actual cost. `not_served`: the provider did nothing for the
+        send and bills nothing, so it was none of the job's calls (an outage would use them up)."""
         try:
             self.guard.settle(reservation, actual_usd)
         finally:
@@ -216,5 +220,6 @@ class JobBudget:
                 self._held = max(0.0, self._held - reservation.amount_usd)
                 self.spent_usd += max(0.0, actual_usd)
                 self._open = max(0, self._open - 1)
+                self.calls -= not_served
                 self._settled += 1
                 self._lock.notify_all()

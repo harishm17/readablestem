@@ -2268,8 +2268,9 @@ it. A request refused for the key or the account (no credit) counts at once. Req
 service that is out (below), so it also counts once they have waited 90 seconds with no
 answer to any; after 15 seconds a document being converted says that the service is slow.
 While the service does not answer the worker claims no new document (log `claims_paused reason=model_service`): each would only end
-unread. It asks the model one tiny question a minute, with nothing from any document (none while a
-document's own requests wait for it), and the first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwhile
+unread. It asks the model one tiny question a minute, with nothing from any document, also while a
+document's own requests wait for it (then the model those ask), and the first answer lets the waiting documents start. So one request that alone is always refused holds its
+document and the queue for a few minutes, not for 10. `/healthz/ops` answers 503 meanwhile
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
 **An outage costs time, not pages.** A 5xx, an overload or a connection that could not
@@ -2278,8 +2279,10 @@ is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in
 minute. After it a request goes on asking every 30 seconds, for 10 minutes (`LONG_OUTAGE_S`), when
 it failed in a way that no request causes (`SendReply.never_the_request`: an overload, a 502 or 503,
 no connection, or a 429 with a `retry-after`) and no request sent after that was answered
-(`RateGate.is_out`). A 500 or 504, which a page can cause itself, is given up after the minute, and so
-is a 429 without a `retry-after`, as the account's monthly spending cap gives. Nothing is billed for those sends, and no money is held during a wait.
+(`RateGate.is_out`). When one was, the service is coming back, often not for everybody at once: the
+minute begins again, once, if the job has the time (`RateGate.refused`). A 500 or 504, which a page can cause itself, is given up after the minute, and so
+is a 429 without a `retry-after`, as the account's monthly spending cap gives. Nothing is billed for those sends, they do not count as calls of the job (`JobBudget.settle`), and no money is held during a wait.
+What bounds them is the job's time and the number of its requests: one is sent at most 31 times.
 
 The waits end before the job's time does (`worker.AFTER_OUTAGE_S`: 3 minutes and 10 s a page before
 the limit), and a call is cut off early enough to finish the file and store it (`worker.STORE_S`), so

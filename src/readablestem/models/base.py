@@ -150,6 +150,7 @@ class RateGate:
         self._out_since: float | None = None  # the same two, of `refused` only
         self._out_at = 0.0
         self._answered_sent_at = -math.inf  # when the newest request that was answered was sent
+        self._out_model = ""  # what the newest `refused` request asked
         self._lock = threading.Lock()
 
     def now(self) -> float:
@@ -167,15 +168,22 @@ class RateGate:
             self._failed_at = now
 
     def refused(self, sends: Sends) -> None:
-        """`sends` failed in a way no request causes (`SendReply.never_the_request`)."""
+        """`sends` failed in a way no request causes (`SendReply.never_the_request`). When a request
+        sent after its first refusal was answered, the service is coming back, often not for
+        everybody at once: the minute of `next_send` begins again, once, if the job has the time."""
         with self._lock:
             now = self._clock()
             quiet_since = max(self._out_at, self._until)
             if self._out_since is None or now - quiet_since > OUTAGE_WAIT_S:
                 self._out_since = now
             self._out_at = now
+            self._out_model = sends.model
             if sends.refused_at is None:
                 sends.refused_at = now
+            elif sends.wait_until is not None and not sends.began_again:
+                in_time = now + OUTAGE_WAIT_S <= sends.wait_until
+                if in_time and self._answered_sent_at > sends.refused_at:
+                    sends.began_again, sends.count = True, 1
 
     def answered(self, sends: Sends) -> None:
         with self._lock:
@@ -207,6 +215,10 @@ class RateGate:
                 return 0.0
             return now - since
 
+    def out_model(self) -> str:
+        with self._lock:
+            return self._out_model
+
     def pause(self, seconds: float) -> None:
         """No request is sent for `seconds` (the longest pause already set stays)."""
         if not 0 < seconds <= self.MAX_WAIT_S:
@@ -232,12 +244,14 @@ class Sends:
     """What the gate has to know of one request: how often it was sent and when last, when it was
     first `refused`, and until when it may wait for the service (`JobBudget.wait_until`)."""
 
-    def __init__(self, gate: RateGate, wait_until: float | None = None) -> None:
+    def __init__(self, gate: RateGate, wait_until: float | None = None, model: str = "") -> None:
         self.gate = gate
         self.wait_until = wait_until
+        self.model = model
         self.count = 0
         self.sent_at = -math.inf
         self.refused_at: float | None = None
+        self.began_again = False  # its `count` (`RateGate.refused`)
 
     def sent(self) -> None:
         self.count += 1
@@ -269,6 +283,14 @@ def failing_for() -> float:
     with _GATES_LOCK:
         gates = list(_GATES.values())
     return max((gate.failing_for() for gate in gates), default=0.0)
+
+
+def failing_model() -> str | None:
+    """The model asked by the newest request that waits for that provider (None: none waits)."""
+    with _GATES_LOCK:
+        gates = list(_GATES.values())
+    gate = max(gates, key=RateGate.failing_for, default=None)
+    return gate.out_model() if gate is not None and gate.failing_for() else None
 
 
 # Retries of a model request, shared by the SDK clients and the HTTP readers: kept here so the
@@ -340,6 +362,11 @@ class SendReply:
         return self.status >= 500 or self.code == OVERLOADED
 
     @property
+    def not_served(self) -> bool:
+        """The service failed, or refused the request for the rate: it did nothing for it."""
+        return self.failing or self.status == 429
+
+    @property
     def never_the_request(self) -> bool:
         """The service is overloaded, out of reach or over the key's rate: no request causes that
         by itself, as one can a 500 or a 504. A 429 for the rate says when to come back; one for
@@ -361,14 +388,14 @@ def next_send(sends: Sends, reply: SendReply, *, delay_s: float, max_retries: in
     A failing service (`SendReply.failing`) and a refusal for the rate are waited out while the
     last answer to any request is less than `OUTAGE_WAIT_S` back, and this one has waited less
     than that itself. After a failure that no request causes (`never_the_request`) it goes on
-    waiting for as long as the service is out (`RateGate.is_out`). They pause every other request
+    waiting for as long as the service is out (`RateGate.is_out`), and a minute more when it comes
+    back (`RateGate.refused`). They pause every other request
     of the process too: the rate is the key's, so a document must not lose its pages for what
     another one sends.
     Any other passing failure, and an account with no credit, is sent again at most `max_retries`
     times."""
     gate = sends.gate
-    refused = reply.status == 429
-    waits = (reply.failing or refused) and not reply.account_refused
+    waits = reply.not_served and not reply.account_refused
     if waits:
         gate.failed()
         if reply.never_the_request:
@@ -385,7 +412,7 @@ def next_send(sends: Sends, reply: SendReply, *, delay_s: float, max_retries: in
         delay_s = longer
     elif sends.count > max_retries:
         return None
-    if reply.failing or refused:
+    if reply.not_served:
         gate.pause(delay_s)
     return max(delay_s, gate.remaining())
 

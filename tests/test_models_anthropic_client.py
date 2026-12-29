@@ -314,6 +314,9 @@ def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_b
     assert call.outcome == "ok" and len(wire.requests) == 5
     assert 10 < sum(no_backoff) < 60
     assert rate_gate("anthropic").remaining() > 0  # the other requests wait too
+    once = make_settings(model_max_retries=0)  # but not the question whether it is back
+    assert run(Wire(message_body()), settings=once)[1].outcome == "ok"
+    assert rate_gate("anthropic").remaining() > 0
     assert budget.spent_usd == pytest.approx(call.cost_usd) and not call.billed_unseen_usd
     # A service that stays down is given up after about a minute.
     base._GATES.clear()
@@ -325,7 +328,7 @@ def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_b
 
 def test_a_wait_holds_no_money_and_a_job_stopped_in_it_sends_nothing(monkeypatch):
     guard, waits, at_send = InMemorySpendGuard(cap_usd=1.0), [], []
-    budget = JobBudget(guard=guard, max_usd=1.0, max_calls=100, stopped=lambda: len(waits) == 2)
+    budget = JobBudget(guard=guard, max_usd=1.0, max_calls=1, stopped=lambda: len(waits) == 2)
 
     class Overloaded(Wire):
         def __call__(self, request: httpx2.Request) -> httpx2.Response:
@@ -337,6 +340,7 @@ def test_a_wait_holds_no_money_and_a_job_stopped_in_it_sends_nothing(monkeypatch
     run(wire, budget=budget, settings=make_settings(model_max_retries=2))
     assert at_send == [1, 1]  # every send has its hold, the repeated one too
     assert waits[:2] == [0, 0] and not guard._held and budget.spent_usd == 0.0
+    assert budget.calls == 0  # nor does it use up the calls the job may make
 
 
 @pytest.mark.parametrize(
