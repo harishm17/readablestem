@@ -51,7 +51,7 @@ ANSWER_SLOT = "q:"
 # The privacy page promises to state a change in what is stored before it takes effect: the day
 # it was first stated there as it stands, and the first day (UTC) a finished document keeps its
 # answers and gives them to another document of the same person that asks the same.
-ANSWERS_STATED = date(2026, 12, 29)
+ANSWERS_STATED = date(2026, 12, 30)
 ANSWERS_KEPT_FROM = date(2027, 1, 4)
 
 

@@ -154,9 +154,10 @@ pages of course files at list price), and the second look adds $0.013. At $0.07:
 | `MAX_NEW_ACCOUNTS_PER_DAY` | 100 | | Bounds a flood of sign-ups; the pool bounds the money |
 
 `ops/limits.py` compares these with what a call can reserve. A limit under one call's reservation refuses the start;
-softer problems are warnings in `ops launch-check`. Its warning that the day's money does not cover one
-person's 300 pages is true and accepted. The figures there (`PLANNING_USD_PER_PAGE`, `TYPICAL_PAGE_USD`) are also what the public
-pages' sentences about cost are built from: change them there only.
+softer problems are warnings in `ops launch-check`. Two of its warnings are true and accepted: the day's money does
+not cover one person's 300 pages, and `MAX_USD_PER_JOB` does not cover a document of 100 dear pages (such a document
+stops at the limit, keeps what was read, and can be continued). The figures there (`PLANNING_USD_PER_PAGE`,
+`TYPICAL_PAGE_USD`) are also what the public pages' sentences about cost are built from: change them there only.
 
 To measure a page's cost again: `readablestem ops step-report` for real documents, or, paying for the calls,
 `uv run --env-file .env readablestem convert FILE.pdf --out out.html --max-usd 1.5 --fresh`.
@@ -349,7 +350,7 @@ migrations only add. So **remove or rename something in two releases**: first sh
 it, later the migration.
 
 **Documents converted by the newer release may not open.** Older code ignores a new field, and loses it when
-it saves the result again. It refuses a value it does not know, such as a new kind of element or notice:
+it saves the result again. It refuses a value it does not know, such as a new kind of element (a new notice is accepted):
 that document says "Converted by a newer version", keeps its page and download, and cannot be reviewed until
 the newer release is back. After a raised `RENDER_VERSION` an idle worker remakes every document's file, from ten minutes after the start.
 So roll back across such a release only before anything was converted, and otherwise fix forward.

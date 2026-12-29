@@ -273,7 +273,6 @@ The public page `web/templates/limits.html` says these in plain words. Change bo
 - A table that could not be read stays a picture. One without ruled lines may come out as text.
 - Links over pictures or in captions of a PDF are not kept, nor are text colors.
 - Struck text inside tables and equations is not marked, nor a blank inside an equation.
-- Maths in a heading stays plain characters.
 - Finding the language needs about 100 letters; with fewer the owner is asked. Only whole paragraphs or list items get
   a language of their own.
 - On paper, a folded description prints open only in browsers that support it (Chromium 131 and later); elsewhere it must be

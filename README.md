@@ -26,22 +26,22 @@ screen is for.
 **Status.** Beta, built and maintained by Harish Manoharan. Anyone with a Google account can sign
 in at https://readablestem.com (the beta runs `SIGNUP_MODE=open`; the code's default is
 `allowlist`, invitation only), with daily limits for new accounts.
-The pipeline is version 0.5.43 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
+[CHANGELOG.md](CHANGELOG.md) says what changed. Questions go to hello@readablestem.com.
 
 ## What it does
 
-- **Equations** become MathML. A model reads the crop and proposes LaTeX; deterministic checks
-  compare it with the PDF's own text layer (letters, digits, signs, bold and double-struck
-  styles); anything that could change what a student reads goes to review.
-- **Headings** become real `<h1>` to `<h6>` in a repaired outline. Uncertain ones are grouped so
-  a repeated label is one decision, not eleven. A tagged PDF's own headings count.
-- **Lists** become real `<ul>` and `<ol>` with their nesting and numbering, with no model call.
+Claude reads a picture of every page together with the PDF's own text. Code checks what it wrote against that
+text, and what could change what a student reads goes to review.
+
+- **Equations** become MathML, compared with the PDF's letters, digits and signs.
+- **Headings** become real `<h1>` to `<h6>` in a repaired outline.
+- **Lists** become real `<ul>` and `<ol>` with their nesting and numbering.
 - **Figures** get short alt text, or an explicit "needs a description" flag; charts and
   diagrams also get a long description.
-- **Tables** are detected and rebuilt with header cells.
+- **Tables** are rebuilt with header cells.
 - **Chemistry** formulas, ions and reactions are written as mhchem (`\ce{...}`), converted to
   MathML and read aloud as chemistry. It is the weakest area ([docs/chemistry.md](docs/chemistry.md)).
-- **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
+- **Slides.** Each slide's title is a heading, and the steps of a slide that builds up become one.
 - **Scans and handwriting** are read from a picture of each page. Nothing in the PDF can confirm what
   was read, so compare each such page with the original, which stays in the file.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
@@ -96,17 +96,15 @@ find only what a machine can find.
 
 ```mermaid
 flowchart LR
-  PDF[PDF upload] --> L[Layout analysis: headings, lists, equations, figures, tables, reading order]
-  L --> H[Headings: outline repair]
-  L --> E[Equations: crop, LaTeX, checks against the text layer, MathML, speech text]
-  L --> F[Figures: classify, short alt text, checks]
-  L --> P[Page reader, where switched on: pages with math (or every typed page), scans and handwriting read from the page picture, checked against the text layer]
-  E & F --> R[Router: cheap model for simple inline equations, main model otherwise, escalation on doubt]
-  R --> M[Anthropic Claude API: the cheap and main models set in config.py]
-  P --> M
-  H & E & F & P --> A[Assemble one HTML file and a report]
-  A --> C[Static and axe-core checks]
-  A --> V[Review screen: accept, edit or reject]
+  PDF[PDF upload] --> T[Page facts: size, text lines, scanned or typed; scans turned upright]
+  T --> R[Page reader: Claude reads each page's picture and its text lines, and writes HTML]
+  R --> F[Figures: a second request with a close-up, for alt text and descriptions]
+  R --> C[Checks against the PDF's own text; MathML, tables, outline, spoken text]
+  F --> C
+  C --> A[One HTML file and a report]
+  A --> S[Second look: Claude compares each finished page with its picture]
+  A --> X[Structure checks and axe-core]
+  S & X --> V[Review screen: accept, edit or reject]
 ```
 
 A FastAPI app wraps the pipeline with sign-in (open to anyone with a Google account, or by

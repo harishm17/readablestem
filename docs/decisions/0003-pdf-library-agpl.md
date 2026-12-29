@@ -43,7 +43,7 @@ Drafted from what the repository shows; the author confirms or edits.
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the real-document check in `docs/eval.md`, "Tables", had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md, "When it runs"), although the full-extent recall measured then (0.56) was under the 0.85 floor; a second held-out set met it the next day (0.948, docs/tables.md, "Recall on real documents"); the code default is still off |
+| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the check on real documents had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md as it was then), although the full-extent recall measured then (0.56) was under the 0.85 floor; a second held-out set met it the next day (0.948, docs/tables.md, "Recall on real documents"); the code default is still off |
 | Date | 2026-10-09 |
 | Decider | Harish |
 
@@ -125,7 +125,7 @@ Drafted from what the repository shows; the author confirms or edits.
   were measured on, so the numbers above are optimistic for new documents.
 - **When to revisit.** Before moving to PyMuPDF 2.0 (re-run the table evaluation, the
   fuzz check and the timings), and before turning `FEATURE_TABLES` on (the private
-  real-document check in `docs/eval.md`, "Tables").
+  real-document check).
 
 
 ## Addendum (2026-11-03): where the license sentence appears

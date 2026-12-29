@@ -36,7 +36,8 @@
 
 <details>
 <summary>Everything that is stored, and the exact times</summary>
-<p>For each upload we store the file as you uploaded it: the PDF{% if latex_source %}, the LaTeX .tex file or the
+<p>For each upload we store the file as you uploaded it: the PDF (scanned pages that lie on
+  their side or upside down are turned upright in it){% if latex_source %}, the LaTeX .tex file or the
   zip of the LaTeX project{% endif %}{% if word_source %}, the Word .docx file{% endif %}.{% if office_on %}
   {{ office_to_pdf }} is turned into a PDF first, and we store that PDF:
   the {{ office_files }} file itself is not kept.{% endif %}{% if latex_source %} For LaTeX source we also store the names of the files, packages and

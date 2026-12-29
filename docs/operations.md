@@ -36,7 +36,7 @@ uv run readablestem ops storage-report   # what the space is used for ("Storage"
 
 A document's `retain_until` is set at upload: `RETENTION_HOURS` (24) later, 7 days when its owner chose
 "Keep for 7 days", `OPT_IN_RETENTION_DAYS` (30) when they agreed to let ReadableSTEM look at the
-results. Work by its owner moves it on. Past that time every address of the document answers 404,
+results. Work by its owner moves the first two on; the 30 days run from the upload. Past that time every address of the document answers 404,
 whether or not the purge has run yet.
 
 The purge deletes the upload, crops, result, HTML, kept exports, file name, review edits and step facts.
