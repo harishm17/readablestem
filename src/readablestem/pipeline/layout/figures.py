@@ -428,6 +428,8 @@ def _cluster(boxes: list[BBox], gap: float) -> list[list[int]]:
         return i
 
     band = max(gap, CLUSTER_BAND_PT)
+    # An upside-down box can meet another outside the bands they share: judge whole boxes then.
+    upright = all(y0 <= y1 for _, y0, _, y1 in boxes)
     order = sorted(range(len(boxes)), key=lambda i: boxes[i][0])
     bands: dict[int | None, list[int]] = {}  # band number -> earlier boxes touching it
     tall = bands.setdefault(None, [])  # earlier boxes spanning more than CLUSTER_MAX_BANDS bands
@@ -442,7 +444,8 @@ def _cluster(boxes: list[BBox], gap: float) -> list[list[int]]:
             look = [None, *(n for n in range(first, last + 1) if n in bands)]
         for n in look:
             held = bands[n]
-            top, foot = (-math.inf, math.inf) if n is None else (n * band, (n + 1) * band)
+            in_band = upright and n is not None
+            top, foot = (n * band, (n + 1) * band) if in_band else (-math.inf, math.inf)
             b_top, b_foot = max(by0, top), min(by1, foot)
             kept = 0
             for a in held:
