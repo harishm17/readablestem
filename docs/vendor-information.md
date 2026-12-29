@@ -63,7 +63,7 @@ decided and when, what was not converted, and what was not checked.
   VoiceOver, and it has not been tried in a live course site.
 - **No published conformance report.** No VPAT or accessibility conformance report for the web
   application is published yet (draft: [acr/](acr/)); no independent security test.
-  The application was reviewed against a checklist (`docs/security.md`); automated tests walk
+  The security rules and the risks that are left are in `docs/security.md`; automated tests walk
   every page by keyboard and run axe-core.
 - **Support.** Built and maintained by Harish Manoharan, with no support contract. The code is
   open source (MIT); the hosted service is offered under AGPL-3.0 terms because it links

@@ -55,8 +55,8 @@ _NO_KPSEWHICH = {"LATEXML_KPSEWHICH": "no-kpsewhich"}
 # The one other program LaTeXML starts is `/bin/pwd`, once a step, through Perl's `Cwd::cwd`.
 # `Cwd::getcwd` asks the kernel for the same. Set before LaTeXML is read; the program itself runs
 # as it is. With both, LaTeXML starts no process: under a task limit that counts the web app's own
-# threads (docs/security.md, "Landlock backend") Perl waits five seconds for each process it is refused, and
-# a page picture drawn meanwhile was enough for that.
+# threads (docs/security.md, "Landlock backend") Perl waits five seconds for each process it is
+# refused, and a page picture drawn meanwhile was enough for that.
 _NO_PWD = r"-MCwd();BEGIN{no warnings; *Cwd::cwd=\&Cwd::getcwd}"
 _PERL = ["/usr/bin/perl", _NO_PWD]
 

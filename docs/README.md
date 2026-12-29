@@ -1,8 +1,7 @@
 # Documentation index
 
 The [README](../README.md) is the short version. This page says which document answers
-which question. The docs are long because they record how each number and each rule was
-arrived at; read them by question, not front to back.
+which question. Read them by question, not front to back.
 
 **Start here**
 

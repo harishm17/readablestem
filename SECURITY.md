@@ -64,7 +64,7 @@ These are design statements that the tests exercise; they are not guarantees.
   Policy (`sandbox; default-src 'none'`), so it cannot run scripts, submit forms or read
   the app's cookies. App pages carry no inline scripts, and no inline styles but one
   element of the review screen, allowed by its hash (`docs/web.md`,
-  "Security headers").
+  "The page and its marks").
 - **No telemetry.** ONNX Runtime, which runs PyMuPDF's layout and table models, sends usage
   telemetry to Microsoft by default; every process turns it off (`ORT_DISABLE_TELEMETRY`,
   set when the package is imported and in every PDF child's environment).

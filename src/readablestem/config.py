@@ -145,7 +145,8 @@ class Settings(BaseSettings):
     max_usd_per_job: float = Field(default=6.0, gt=0)
     # 1200: a 100-page document of our own densest test pages (equations, figures, tables on
     # most pages) made 652 calls with the offline client, and real Claude documents 2 to 2.7
-    # a page (docs/deploy-railway.md, "Spend limits"); the old 400 would have stopped it at 61 pages.
+    # a page (docs/deploy-railway.md, "Spend limits"); the old 400 would have stopped it at 61
+    # pages.
     max_model_calls_per_job: int = Field(default=1200, gt=0)
     # A job's caps are also at most this much per page of the upload (web.worker.job_caps),
     # so a short document cannot use a long one's allowance. A call's worst-case reservation is
