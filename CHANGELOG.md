@@ -8,6 +8,8 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- The page of several uploaded files names the first one that stopped and links to it, also while others still convert or
+  need review. With the keyboard it is 8 Tab presses away; the last of 30 files took 67.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
