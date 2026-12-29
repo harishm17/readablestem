@@ -2,7 +2,7 @@
 
 A reviewer makes decisions, not fixes: a fix that needs a decision is one, and so are the
 fixes that share a `Fix.group_key`: the places of one page with the same doubt and the same
-answer ("sg-" keys, `core.triage.join_places`), a stored result's repeated headings, and the
+answer ("sg-" keys, `core.triage.join_places`), and the
 pages (or the pieces of handwriting) kept as pictures for one reason ("pg-" keys,
 `web.review.is_kept_image`). The queue holds every decision the pipeline asked for
 (`core.triage.tier_for`), in risk order (`core.triage.risk_rank`): band 1 first (what a
@@ -27,8 +27,6 @@ from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.web.review import (
     GROUP_KINDS,
-    group_fixes,
-    is_group_key,
     is_kept_image,
     is_page_group_key,
     is_same_group_key,
@@ -37,20 +35,15 @@ from readablestem.web.review import (
 
 @dataclass(frozen=True)
 class Decision:
-    """One decision: a single fix, every place of a page with one doubt and one answer, every
-    heading of a group, or every page kept as a picture for one reason (reading order)."""
+    """One decision: a single fix, every place of a page with one doubt and one answer,
+    or every page kept as a picture for one reason (reading order)."""
 
-    # The element id, or the group key: "sg-p1-e4" (places of a page), "hg-p1-e7" (headings),
+    # The element id, or the group key: "sg-p1-e4" (places of a page) or
     # "pg-p2-e0" (pages).
     key: str
     number: int  # 1-based position in the queue
     kind: Kind
     fixes: tuple[Fix, ...]
-
-    @property
-    def is_group(self) -> bool:
-        """A group of repeated headings."""
-        return is_group_key(self.key)
 
     @property
     def is_page_group(self) -> bool:
@@ -84,17 +77,11 @@ def _asked(fix: Fix) -> bool:
 def decisions(result: DocumentResult) -> list[Decision]:
     """Every decision the pipeline asked for, in risk order, numbered from 1. A decision's band
     is fixed when it is asked (`Fix.band`), so deciding it does not move it or the others."""
-    far = (1 << 30, 1 << 30)  # a fix whose element is missing goes last in its kind
+    far = (1 << 30, 1 << 30)  # a fix whose element is missing goes last in its band
     rank = {e.id: (e.page, e.order) for e in result.elements}
-    ordered = [
-        fix
-        for group in group_fixes(result)
-        for fix in sorted(
-            (*group.pending, *group.optional, *group.done),
-            key=lambda f: rank.get(f.element_id, far),
-        )
-        if _asked(fix)
-    ]
+    ordered = sorted(
+        (fix for fix in result.fixes if _asked(fix)), key=lambda f: rank.get(f.element_id, far)
+    )
     out: list[Decision] = []
     asked = sorted(
         triage.units(ordered),
@@ -103,9 +90,7 @@ def decisions(result: DocumentResult) -> list[Decision]:
     for number, unit in enumerate(asked, start=1):
         first = unit[0]
         key = first.group_key
-        if key and not (
-            is_same_group_key(key) or first.kind is Kind.HEADING or is_kept_image(first)
-        ):
+        if key and not (is_same_group_key(key) or is_kept_image(first)):
             key = None
         out.append(Decision(key or first.element_id, number, first.kind, tuple(unit)))
     return out

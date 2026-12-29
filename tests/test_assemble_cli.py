@@ -31,8 +31,8 @@ from readablestem.core.types import (
 )
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import equation_step, figure_step, heading_step, layout
-from readablestem.pipeline.layout import Layout
+from readablestem.pipeline import equation_step, figure_step, heading_step, pdf_pages
+from steps_support import pages_read_as
 
 TITLE = "Private lecture notes on kinematics"
 PARAGRAPH = "Confidential paragraph text from the instructor."
@@ -41,14 +41,13 @@ TEST_KEY = "sk-test-not-a-real-key"
 
 def cli_settings(**kw: Any) -> Settings:
     """Settings for a CLI run: no .env, a dummy API key unless the test says otherwise."""
-    kw.setdefault("model_provider", "openai")
-    kw.setdefault("openai_api_key", TEST_KEY)
+    kw.setdefault("anthropic_api_key", TEST_KEY)
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
 class LazyKeyClient:
-    """Shaped like WP1's OpenAIVisionClient: construction never needs a key; the first
-    `run()` reads it (`settings.require_openai_key()`) and raises ConfigError."""
+    """Shaped like the real client: construction never needs a key; the first
+    `run()` reads it (`settings.require_anthropic_key()`) and raises ConfigError."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -56,7 +55,7 @@ class LazyKeyClient:
 
     def run(self, request, schema, *, is_fallback=False):
         self.runs += 1
-        self.settings.require_openai_key()
+        self.settings.require_anthropic_key()
         raise AssertionError("a real request was attempted")
 
 
@@ -72,23 +71,19 @@ def pdf(tmp_path: Path) -> Path:
 
 
 class Pipeline:
-    """Fake layout and steps; the equation step calls whatever client the CLI built."""
+    """Fake pages and steps; the equation step calls whatever client the CLI built."""
 
     def __init__(self) -> None:
-        self.analyze_pages: list[int] | None = None
         self.max_calls_seen: int | None = None
 
-    def analyze(self, pdf_bytes, *, pages=None, max_pages=None, **_) -> Layout:
-        self.analyze_pages = pages
-        page = (pages or [0])[0]
+    def elements(self) -> list[Element]:
         box = (72.0, 72.0, 200.0, 90.0)
-        elements = [
-            Element(id="p1-e0", kind=Kind.HEADING, page=page, bbox=box, order=0, text=TITLE),
-            Element(id="p1-e1", kind=Kind.PARAGRAPH, page=page, bbox=box, order=1, text=PARAGRAPH),
-            Element(id="p1-e2", kind=Kind.EQUATION, page=page, bbox=box, order=2, display="block"),
-            Element(id="p1-e3", kind=Kind.EQUATION, page=page, bbox=box, order=3, display="block"),
+        return [
+            Element(id="p1-e0", kind=Kind.HEADING, page=0, bbox=box, order=0, text=TITLE),
+            Element(id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=box, order=1, text=PARAGRAPH),
+            Element(id="p1-e2", kind=Kind.EQUATION, page=0, bbox=box, order=2, display="block"),
+            Element(id="p1-e3", kind=Kind.EQUATION, page=0, bbox=box, order=3, display="block"),
         ]
-        return Layout(elements=elements, page_count=2, pages=[page], title=TITLE)
 
     def crop(self, pdf_bytes, element, **kw) -> bytes:
         return b"\x89PNG\r\n\x1a\n" + element.id.encode()
@@ -129,8 +124,8 @@ class Pipeline:
 def pipeline(monkeypatch, tmp_path) -> Pipeline:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))  # where answers are kept
     fake = Pipeline()
-    monkeypatch.setattr(layout, "analyze", fake.analyze)
-    monkeypatch.setattr(layout, "crop", fake.crop)
+    fake.asked = pages_read_as(monkeypatch, fake.elements(), title=TITLE)
+    monkeypatch.setattr(pdf_pages, "crop", fake.crop)
     monkeypatch.setattr(heading_step, "heading_fixes", fake.heading_fixes)
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
     monkeypatch.setattr(figure_step, "describe", fake.transcribe)
@@ -177,16 +172,15 @@ def test_convert_with_fake_writes_html_report_and_a_content_free_summary(
 
 def test_pages_are_one_based_and_in_document_order(pdf, tmp_path, pipeline):
     assert run(pdf, "--out", tmp_path / "o.html", "--fake", "--pages", "2,1,2") == 0
-    assert pipeline.analyze_pages == [0, 1]
+    assert pipeline.asked["pages"] == [0, 1]
 
 
 def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_draft(
     pdf, tmp_path, pipeline, monkeypatch, capsys
 ):
-    """Each step in flight holds a reservation against --max-usd, so a cap below one for each
-    step that runs at once is refused when it is set (WS10.4): the run would stop before it
-    began. Without --concurrency the run takes only as many steps as the cap can hold. A limit
-    reached during the run stops items instead, and they wait for a decision."""
+    """A --max-usd below what one call may cost is refused when it is set (WS10.4): the run
+    would stop before it began. A limit reached during the run stops items instead, and they
+    wait for a decision."""
     monkeypatch.setattr(
         models,
         "make_vision_client",
@@ -195,23 +189,22 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     )
     out = tmp_path / "o.html"
     assert run(pdf, "--out", out, "--max-usd", "0.0001") == 2
-    assert "raise the cap or run fewer steps at once" in capsys.readouterr().err
+    assert "raise the cap" in capsys.readouterr().err
     assert not out.exists()
-    assert run(pdf, "--out", out, "--max-usd", "0.10", "--concurrency", "4") == 2  # holds 1
-    assert run(pdf, "--out", out, "--max-usd", "0.10") == 0  # as many at once as fit: 1
+    assert run(pdf, "--out", out, "--max-usd", "0.20") == 0
     assert '<meta name="readablestem-state" content="draft">' not in out.read_text("utf-8")
     # Items a limit stopped wait for a decision, and nothing is reviewed here: the file is a
     # draft and says so before anything else (SW21).
     one_call = cli_settings().model_copy(update={"max_model_calls_per_job": 1})
     monkeypatch.setattr("readablestem.config.get_settings", lambda: one_call)
-    assert run(pdf, "--out", out, "--max-usd", "0.10", "--fresh") == 0
+    assert run(pdf, "--out", out, "--max-usd", "0.20", "--fresh") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
     assert re.search(r"<main[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
     # A name the person gave is kept, and a line says why the file is a draft.
     assert "your name is kept" in capsys.readouterr().out
     # Without --out the name says it too, as a draft downloaded from the web app does.
-    assert run(pdf, "--max-usd", "0.10", "--fresh") == 0
+    assert run(pdf, "--max-usd", "0.20", "--fresh") == 0
     drafted = pdf.with_name(pdf.stem + "-draft.html")
     assert drafted.is_file() and not pdf.with_suffix(".html").exists()
     assert f"wrote {drafted}" in capsys.readouterr().out
@@ -230,7 +223,7 @@ class PaidClient:
         self.asked += 1
         self.while_out()
         self.budget.settle(reservation, 0.01)
-        return None, ModelCall(
+        return schema(name="read", passed=True), ModelCall(
             step=request.step,
             model=request.model,
             prompt_version=request.prompt_version,
@@ -317,11 +310,11 @@ def test_missing_api_key_is_an_error(pdf, tmp_path, pipeline, monkeypatch, capsy
 
     monkeypatch.setattr(models, "make_vision_client", factory, raising=False)
     monkeypatch.setattr(
-        "readablestem.config.get_settings", lambda: cli_settings(openai_api_key=None)
+        "readablestem.config.get_settings", lambda: cli_settings(anthropic_api_key=None)
     )
     assert run(pdf, "--out", tmp_path / "o.html", "--max-usd", "1") == 2
     err = capsys.readouterr().err
-    assert err.startswith("error: OPENAI_API_KEY is not set")
+    assert err.startswith("error: ANTHROPIC_API_KEY is not set")
     assert "step failed" not in err and not (tmp_path / "o.html").exists()
     assert sum(c.runs for c in clients) == 0  # caught before any element was processed
 
@@ -330,8 +323,8 @@ def test_client_setup_error_on_the_first_request_is_an_error(
     pdf, tmp_path, pipeline, monkeypatch, capsys
 ):
     error, message = (
-        ConfigError("OPENAI_API_KEY is not set (in .env)"),
-        "OPENAI_API_KEY is not set (in .env)",
+        ConfigError("ANTHROPIC_API_KEY is not set (in .env)"),
+        "ANTHROPIC_API_KEY is not set (in .env)",
     )
     runs: list[str] = []
 
@@ -349,21 +342,6 @@ def test_client_setup_error_on_the_first_request_is_an_error(
     assert f"error: {message}\n" in captured.err and "Fixes:" not in captured.out
     assert not (tmp_path / "o.html").exists()  # no file with every item flagged
     assert len(runs) == 1  # the run stopped at the first element
-
-
-def test_unpriced_model_is_an_error_before_converting(pdf, tmp_path, pipeline, monkeypatch, capsys):
-    monkeypatch.setattr(
-        models,
-        "make_vision_client",
-        lambda settings, budget, *, fake: FakeVisionClient(budget=budget),
-        raising=False,
-    )
-    monkeypatch.setattr(
-        "readablestem.config.get_settings", lambda: cli_settings(main_model="gpt-x")
-    )
-    assert run(pdf, "--out", tmp_path / "o.html", "--max-usd", "1") == 2
-    assert capsys.readouterr().err.startswith("error: no price for model 'gpt-x'")
-    assert pipeline.analyze_pages is None and not (tmp_path / "o.html").exists()
 
 
 def test_bad_pages_exit_2(pdf, tmp_path, pipeline, capsys):

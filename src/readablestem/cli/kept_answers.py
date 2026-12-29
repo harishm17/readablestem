@@ -29,7 +29,7 @@ from typing import Any
 
 from readablestem.core.budget import InMemorySpendGuard, Reservation
 from readablestem.core.paths import cache_dir
-from readablestem.core.types import Element, Fix, ModelCall
+from readablestem.core.types import ModelCall
 
 KEPT_DAYS = 7
 # The names this module gives its files; the second is one that was not finished.
@@ -51,19 +51,6 @@ class KeptAnswers:
         self.reused_calls = 0
         self._delete_old()
 
-    def lookup(self, element: Element, key: str) -> Fix | None:
-        try:
-            fix = Fix.model_validate(self._read(self._path(key, element)))
-        except ValueError:  # none, damaged, or written by another version
-            return None
-        if fix.element_id != element.id or fix.kind != element.kind:
-            return None
-        self._count(fix.calls)
-        return fix
-
-    def store(self, element: Element, key: str, fix: Fix) -> None:
-        self._write(self._path(key, element), fix.model_dump(mode="json"))
-
     def answer(self, key: str) -> dict[str, Any] | None:
         path = self._path(key)
         row = None if path in self._this_run else self._read(path)
@@ -73,7 +60,9 @@ class KeptAnswers:
             call = None
         if call is None:
             return None
-        self._count([call])
+        self.reused += 1
+        self.reused_usd += call.cost_usd
+        self.reused_calls += not call.shared
         return row
 
     def keep(self, key: str, row: dict[str, Any]) -> None:
@@ -85,14 +74,8 @@ class KeptAnswers:
             with contextlib.suppress(OSError):
                 path.unlink()
 
-    def _path(self, key: str, element: Element | None = None) -> Path:
-        name = key if element is None else f"{element.id}\n{key}"
-        return self.folder / (hashlib.sha256(name.encode()).hexdigest() + ".json")
-
-    def _count(self, calls: list[ModelCall]) -> None:
-        self.reused += 1
-        self.reused_usd += sum(c.cost_usd for c in calls)
-        self.reused_calls += sum(not c.shared for c in calls)
+    def _path(self, key: str) -> Path:
+        return self.folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
 
     def _is_ours(self) -> bool:
         """Whether the folder is a folder of this user's, and no link to one."""

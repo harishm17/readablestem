@@ -18,19 +18,17 @@ from __future__ import annotations
 import ast
 import json
 import os
-import time
 from pathlib import Path
 
-import pymupdf
 import pytest
 
 from readablestem.cli.main import main
 from readablestem.config import Settings
-from readablestem.core.types import Kind, NotFinished, StepFacts
+from readablestem.core.types import NotFinished, StepFacts
 from readablestem.eval import measure
 from readablestem.eval.measure import Converted
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import page_type, run, tables
+from readablestem.pipeline import page_type, run
 
 PACKAGE = Path(run.__file__).parents[1]
 # The code a conversion runs. The model clients are apart: their clocks time a request, pace
@@ -41,14 +39,10 @@ CONVERSION = ("pipeline", "source")
 # What a clock is read for.
 TIMING = "timing: it is written in a field of seconds and decides nothing"
 CACHE = "cache: when a kept object is forgotten; a forgotten one is made again the same"
-SAYS_SO = "limit: it stops the step, which writes a 'not finished' fact"
 ENDS_JOB = "limit: it ends the conversion with a failure code, so no document differs"
 # The ink analysis is bounded per page by counts of work (plan WS14.9); its clock is only a
 # guard against a hang, far above any honest page, and a page it stops writes a fact.
 INK = "hang guard: per page, 40 times the slowest corpus page; it writes a 'not finished' fact"
-# A clock all the same: a stop writes the fact, and only a slower core (not a busy machine)
-# reaches it sooner. Evals and replays run without it (`TABLE_SEARCH_UNLIMITED`).
-TABLE_SEARCH = "limit in the thread's CPU time: a stop writes a 'not finished' fact (WS5.14)"
 
 # Every place the conversion reads a clock: (file, the function or class it is in) and what
 # for. A new read fails the first test until it is named here, which is the
@@ -58,23 +52,17 @@ CLOCKS = {
     ("pipeline/run.py", "_convert"): TIMING,
     ("pipeline/step_facts.py", "Stopwatch"): TIMING,
     ("pipeline/step_facts.py", "PageTrace"): TIMING,
-    ("pipeline/layout/access.py", "_DocumentCache"): CACHE,
-    ("pipeline/layout/access.py", "_halve"): ENDS_JOB,
-    # The children that try the table detector's reading: a page not tried in time is not
-    # searched and writes the table search's fact. Evals and replays run without the limit.
-    ("pipeline/layout/access.py", "hunt_failures"): SAYS_SO,
-    ("pipeline/layout/access.py", "_hunt_pages"): SAYS_SO,  # a page over HUNT_PAGE_S
+    ("pipeline/pdf_pages/access.py", "_DocumentCache"): CACHE,
+    ("pipeline/pdf_pages/access.py", "_halve"): ENDS_JOB,
     ("pipeline/figure_images.py", "student_image"): CACHE,
     ("pipeline/figure_images.py", "_keep"): CACHE,
     ("pipeline/figure_images.py", "_on_time"): CACHE,
-    ("pipeline/layout/figures.py", "_image_infos"): ENDS_JOB,
-    ("pipeline/layout/figures.py", "_image_xrefs"): ENDS_JOB,
-    ("pipeline/layout/figures.py", "_plain_image"): ENDS_JOB,
-    ("pipeline/layout/figures.py", "_charge"): ENDS_JOB,
+    ("pipeline/pdf_pages/figures.py", "_image_infos"): ENDS_JOB,
+    ("pipeline/pdf_pages/figures.py", "_image_xrefs"): ENDS_JOB,
+    ("pipeline/pdf_pages/figures.py", "_plain_image"): ENDS_JOB,
+    ("pipeline/pdf_pages/figures.py", "_charge"): ENDS_JOB,
     ("pipeline/page_type.py", "InkBudget"): INK,
     ("pipeline/page_reader_layer_check.py", "check_pages"): TIMING,
-    ("pipeline/tables.py", "propose"): TABLE_SEARCH,
-    ("pipeline/tables.py", "find_continued"): TABLE_SEARCH,
     ("source/convert.py", "_convert"): TIMING,
     ("source/convert.py", "_finish"): TIMING,
     ("source/latexml.py", "convert"): ENDS_JOB,
@@ -155,7 +143,7 @@ def test_a_page_typed_without_its_ink_because_the_guard_fired_says_so(
 
     output = run.convert_pdf(
         written.read_bytes(),
-        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
+        settings=Settings(_env_file=None),  # type: ignore[call-arg]
         client=FakeVisionClient(),
     )
 
@@ -163,56 +151,6 @@ def test_a_page_typed_without_its_ink_because_the_guard_fired_says_so(
     assert output.facts.not_finished == [
         NotFinished(step="page_type", page=0, reason="time_limit", of=1)
     ]
-
-
-# Two slides of authored tables: the layout model's search finds the first one's table, and
-# nothing else on the page proposes it.
-SLIDES = PACKAGE.parents[1] / "data" / "authored" / "tables" / "slides" / "slides.pdf"
-
-
-def test_a_table_search_the_time_limit_stops_says_so_and_a_sleep_does_not_stop_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
-
-    def convert(**update: bool):
-        output = run.convert_pdf(
-            SLIDES.read_bytes(),
-            settings=settings.model_copy(update=update),
-            client=FakeVisionClient(),
-        )
-        assert output.facts is not None
-        return output
-
-    unlimited = convert(table_search_unlimited=True)
-    assert any(e.kind is Kind.TABLE and e.page == 0 for e in unlimited.result.elements)
-    assert unlimited.facts is not None and unlimited.facts.not_finished == []
-
-    # The limit is CPU time: a search that sleeps 2 s spends none of it, so a limit a wall
-    # clock would pass on the first page (1.5 s, none of it free) changes nothing.
-    find_tables = pymupdf.Page.find_tables
-
-    def asleep(page: pymupdf.Page, *args, **kwargs):
-        time.sleep(2.0)
-        return find_tables(page, *args, **kwargs)
-
-    monkeypatch.setattr(pymupdf.Page, "find_tables", asleep)
-    monkeypatch.setattr(tables, "DETECTOR_FREE_S", 0.0)
-    monkeypatch.setattr(tables, "DETECTOR_EXCESS_S", 1.5)
-    slept = convert()
-    assert slept.facts is not None and slept.facts.not_finished == []
-    assert measure.parts(slept.result) == measure.parts(unlimited.result)
-
-    monkeypatch.setattr(tables, "DETECTOR_EXCESS_S", 0.0)  # none left: no page is searched
-    stopped = convert()
-
-    assert stopped.facts is not None
-    assert stopped.facts.not_finished == [
-        NotFinished(step="table_search", page=page, reason="time_limit", of=1) for page in (0, 1)
-    ]
-    said = [n.page for n in stopped.result.notices if n.code == "tables_not_searched"]
-    assert said == [0, 1]
-    assert not any(e.kind is Kind.TABLE and e.page == 0 for e in stopped.result.elements)
 
 
 # Uploads a slower machine converts differently today, with the plan item that ends it. One

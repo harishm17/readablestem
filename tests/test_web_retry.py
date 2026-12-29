@@ -1,7 +1,7 @@
 """T3-1: a stopped or partly converted document is tried again without paying twice.
 
 The real pipeline runs here, with the offline model client made to fail on demand: a run
-that stops half way keeps its finished steps, "Try again" asks the model only for the rest,
+that stops half way keeps its answers, "Try again" asks the model only for the rest,
 spends only on that, counts nothing against the daily pages, keeps the decisions already
 made, and every limit still holds. Also the status line about the AI service.
 """
@@ -29,18 +29,9 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.config import ConfigError
-from readablestem.core.types import (
-    Check,
-    ConversionOptions,
-    DocumentResult,
-    Element,
-    Fix,
-    Kind,
-    ModelCall,
-    Status,
-)
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import DocumentResult, ModelCall
 from readablestem.models import make_vision_client
-from readablestem.models.fake import image_key
 from readablestem.pipeline import run as pipeline_run
 from readablestem.web import finished_page, retry, states, step_cache
 from readablestem.web.app import create_app
@@ -57,45 +48,24 @@ from readablestem.web.db import (
 from readablestem.web.health import queue_numbers
 from readablestem.web.worker import Worker
 
-PDF = Path(__file__).parent / "fixtures" / "layout" / "worked_example.pdf"
+PDF = make_pdf(4)
 
 
 class Flaky:
     """The offline client, except that it can stop answering: for every request
-    (`down`), for the pictures in `down_for`, or by raising a configuration error after
-    `fatal_after` requests (a run that dies half way). A whole page read as text is not answered
-    after `reads` of them."""
+    (`down`), after `reads` whole pages, or by raising a
+    configuration error after `fatal_after` requests (a run that dies half way)."""
 
     def __init__(self, inner, state: dict) -> None:
         self._inner = inner
         self._state = state
 
-    def run(self, request, schema, **kwargs):
-        state = self._state
-        if request.step == "page_order":  # asked of every page before the steps: not one of them
-            return self._inner.run(request, schema, **kwargs)
-        state["asked"].append(request.step)
-        asked_now = len(state["asked"])
-        if state["fatal_after"] is not None and asked_now > state["fatal_after"]:
-            raise ConfigError("the model is not set up")
-        down = state["down"] or (
-            bool(request.images) and image_key(request.images[0]) in state["down_for"]
-        )
-        if down:
-            call = ModelCall(
-                step=request.step,
-                model=request.model,
-                prompt_version=request.prompt_version,
-                outcome="api_error",
-                latency_ms=1,
-            )
-            return None, call
-        return self._inner.run(request, schema, **kwargs)
-
     def run_text(self, request, **kwargs):
         state = self._state
         state["asked"].append(request.step)
-        if state["asked"].count(request.step) > state["reads"]:
+        if state["fatal_after"] is not None and len(state["asked"]) > state["fatal_after"]:
+            raise ConfigError("the model is not set up")
+        if state["down"] or state["asked"].count(request.step) > state["reads"]:
             call = ModelCall(
                 step=request.step,
                 model=request.model,
@@ -112,11 +82,9 @@ class Flaky:
 
 class Site:
     def __init__(self, tmp_path: Path, **settings) -> None:
-        self.state: dict = {"down": False, "down_for": set(), "fatal_after": None, "asked": []}
-        self.state["reads"] = 1000
-        self.responders: dict = {}  # what the offline client answers for a step, when not its own
-        self.pages: dict = {}  # and for a whole page read as text
-        values = {"max_pages_per_job": 30, "model_concurrency": 1, "feature_page_reader": False}
+        self.state: dict = {"down": False, "fatal_after": None, "asked": [], "reads": 1000}
+        self.pages: dict = {}  # what the offline client answers for a page, when not its own
+        values = {"max_pages_per_job": 30, "model_concurrency": 1}
         values |= settings
         self.settings = make_settings(tmp_path, **values)
         self.app = create_app(self.settings, client_factory=self.make_client)
@@ -124,7 +92,6 @@ class Site:
 
     def make_client(self, settings, budget):
         offline = make_vision_client(settings, budget, fake=True)
-        offline.responders.update(self.responders)
         offline.text_responders.update(self.pages)
         return Flaky(offline, self.state)
 
@@ -168,7 +135,11 @@ class Site:
 
 
 @pytest.fixture
-def site(tmp_path, request):
+def site(tmp_path, request, monkeypatch):
+    # Before the day the privacy page gives, a finished document keeps no answers.
+    monkeypatch.setattr(
+        step_cache, "ANSWERS_KEPT_FROM", datetime.now(UTC).date() + timedelta(days=1)
+    )
     site = Site(tmp_path, **getattr(request, "param", {}))
     with TestClient(site.app, follow_redirects=False) as browser:
         with session_scope(site.ctx.factory) as session:
@@ -186,15 +157,11 @@ def text_of(html: str) -> str:
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
 
 
-def model_fixes(result: DocumentResult) -> list[Fix]:
-    return [f for f in result.fixes if f.kind in (Kind.EQUATION, Kind.FIGURE)]
-
-
 def baseline(site: Site) -> tuple[DocumentResult, int, float]:
     """A clean run of the same file on the same site: its result, the model requests it
     made and what it cost."""
     site.state["asked"] = []
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="clean.pdf"))
+    job_id = job_id_from(upload(site.browser, PDF, filename="clean.pdf"))
     assert site.run_worker() == job_id
     return site.result(job_id), len(site.state["asked"]), site.job(job_id).cost_usd
 
@@ -211,7 +178,7 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     "Convert it" queues it again without using a try, and counts the pages again. Cancel on one
     a worker began asks it to stop and returns nothing (what `PAGES_RULE` says), up to its last
     step, the finished page."""
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waiting.pdf"))
+    job_id = job_id_from(upload(site.browser, PDF, filename="waiting.pdf"))
     counted = site.pages_used()
     assert counted > 0
     page = f"/jobs/{job_id}"
@@ -236,7 +203,7 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     )
     assert other.status_code == 404
     # One a worker began is asked to stop; its pages stay counted.
-    begun = job_id_from(upload(site.browser, PDF.read_bytes(), filename="begun.pdf"))
+    begun = job_id_from(upload(site.browser, PDF, filename="begun.pdf"))
     before = site.pages_used()
     with session_scope(site.ctx.factory) as session:
         row = session.get(Job, begun)
@@ -253,7 +220,7 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     assert site.job(begun).cancel_requested_at is not None
     assert site.pages_used() == before
     # Pressed while the finished page is made, after the conversion itself.
-    late = job_id_from(upload(site.browser, PDF.read_bytes(), filename="late.pdf"))
+    late = job_id_from(upload(site.browser, PDF, filename="late.pdf"))
     monkeypatch.setattr(finished_page, "QUICK_S", 0)
     make, shown = finished_page.make_isolated, []
 
@@ -271,87 +238,52 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
 # --------------------------------------------------------------------------- the pipeline
 
 
-def test_a_cache_gives_back_finished_steps_and_the_model_is_not_asked_again(site):
-    """convert_pdf with a cache: the second run of the same file makes no request at all
-    and returns the same fixes."""
-    from readablestem.config import Settings
+def run_with(site: Site, kept: dict) -> DocumentResult:
+    """One conversion that is given the answers `kept` holds and adds its own to them."""
 
-    kept: dict[str, tuple[str, Fix]] = {}
+    before = dict(kept)
 
     class Cache:
-        hits = 0
+        def answer(self, key: str) -> dict | None:
+            return before.get(key)
 
-        def lookup(self, element: Element, key: str):
-            found = kept.get(element.id)
-            if found is None or found[0] != key:
-                return None
-            Cache.hits += 1
-            return found[1]
+        def keep(self, key: str, row: dict) -> None:
+            kept[key] = row
 
-        def store(self, element: Element, key: str, fix: Fix) -> None:
-            kept[element.id] = (key, fix)
-
-    settings = site.settings
-    assert isinstance(settings, Settings)
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-
-    def client():
-        budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=500)
-        return Flaky(make_vision_client(settings, budget, fake=True), site.state)
-
+    budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=500)
     site.state["asked"] = []
-    first = pipeline_run.convert_pdf(
-        PDF.read_bytes(), settings=settings, client=client(), concurrency=1, step_cache=Cache()
-    )
-    asked_first = len(site.state["asked"])
-    assert asked_first > 0 and kept and Cache.hits == 0
-    site.state["asked"] = []
-    second = pipeline_run.convert_pdf(
-        PDF.read_bytes(), settings=settings, client=client(), concurrency=1, step_cache=Cache()
-    )
-    assert site.state["asked"] == [] and Cache.hits == len(kept)
-    assert fixes_json(second.result) == fixes_json(first.result)
-    # Exam mode is read by the figure step alone: a document converted again as an exam
-    # keeps its equation and table answers and asks again only about its figures.
-    kinds = {f.element_id: f.kind for f in first.result.fixes}
-    figures = sum(kinds.get(element_id) is Kind.FIGURE for element_id in kept)
-    Cache.hits = 0
-    pipeline_run.convert_pdf(
-        PDF.read_bytes(),
-        settings=settings,
-        client=client(),
+    return pipeline_run.convert_pdf(
+        PDF,
+        settings=site.settings,
+        client=site.make_client(site.settings, budget),
         concurrency=1,
         step_cache=Cache(),
-        options=ConversionOptions(exam_mode=True),
-    )
-    assert Cache.hits == len(kept) - figures
+    ).result
+
+
+def test_a_second_run_of_the_same_file_asks_the_model_nothing(site):
+    kept: dict = {}
+    first = run_with(site, kept)
+    assert site.state["asked"]
+    second = run_with(site, kept)
+    assert site.state["asked"] == [] and fixes_json(second) == fixes_json(first)
 
 
 # --------------------------------------------------------------------------- a run that dies
 
 
-def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the_rest(site):
+def test_a_run_that_dies_half_way_pays_only_for_what_it_had_no_answer_to(site):
     clean, clean_requests, clean_cost = baseline(site)
-    total = len(model_fixes(clean))
-    assert total >= 3 and clean_requests >= total
+    assert clean_requests == 4
     used_before = site.pages_used()
 
     site.state["asked"] = []
     site.state["fatal_after"] = 2  # the third request finds the model not set up
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="worked.pdf"))
+    job_id = job_id_from(upload(site.browser, PDF, filename="worked.pdf"))
     assert site.run_worker() == job_id
     job = site.job(job_id)
     assert (job.status, job.error_code) == ("failed", "model_not_configured")
-    kept = site.records(job_id)
-    assert 0 < kept < total
-    cost_after_first_try = job.cost_usd
-    with session_scope(site.ctx.factory) as session:
-        kept_usd = sum(
-            Fix.model_validate(fix_json).cost_usd
-            for fix_json in session.scalars(
-                select(StepRecord.fix_json).where(StepRecord.job_id == job_id)
-            )
-        )
+    assert site.records(job_id) == 2
     used_after_upload = site.pages_used()
     assert used_after_upload > used_before  # the upload used the pages
 
@@ -368,43 +300,31 @@ def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the
 
     again = site.job(job_id)
     assert (again.status, again.error_code) == ("done", None)
-    # Only what was not finished was asked; the pages were not counted again.
-    assert 0 < len(site.state["asked"]) < clean_requests
+    # The two tries together asked and paid what one clean run does, for the same document.
+    assert len(site.state["asked"]) == clean_requests - 2
+    assert again.cost_usd == pytest.approx(clean_cost)
     assert site.pages_used() == used_after_upload
-    # The same document as a clean run makes. The money: what the first try spent (a step
-    # cut off after its first request is paid for twice, nothing else is), plus a clean
-    # run's cost less the steps that were given back, which are not paid for again.
-    assert fixes_json(site.result(job_id))[: len(clean.fixes)] == fixes_json(clean)
-    assert again.cost_usd == pytest.approx(cost_after_first_try + clean_cost - kept_usd)
-    assert again.cost_usd < cost_after_first_try + clean_cost  # not both runs in full
-    assert again.model_calls > 0
+    assert fixes_json(site.result(job_id)) == fixes_json(clean)
     # A finished job that nothing can improve keeps no records.
     assert site.records(job_id) == 0
 
 
-def test_a_reading_only_the_fallback_model_made_is_not_kept_for_a_resumed_job():
-    # The main model was out when it was asked; a resumed job asks it again, and the cheap
-    # model's reading, which nobody read a second time, is not what it finds in the cache.
-    own = Fix(element_id="p1-e0", kind=Kind.EQUATION, status=Status.ACCEPTED)
-    unread = own.model_copy(
-        update={
-            "checks": [
-                Check(name="equation.fallback_reading", passed=False, code="fallback_not_reread")
-            ]
-        }
-    )
-    noted = own.model_copy(
-        update={
-            "checks": [Check(name="equation.fallback_reading", passed=True, code="fallback_answer")]
-        }
-    )
-    assert pipeline_run.reusable(own) and pipeline_run.reusable(noted)
-    assert not pipeline_run.reusable(unread)
+def test_converting_again_on_a_newer_release_pays_for_no_answer_twice(site, monkeypatch):
+    monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", datetime.now(UTC).date())
+    job_id = finished_by_an_older_version(site)
+    before = site.job(job_id)
+    site.state["asked"] = []
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    after = site.job(job_id)
+    assert site.result(job_id).pipeline_version == pipeline_run.PIPELINE_VERSION
+    assert site.state["asked"] == []
+    assert (after.cost_usd, after.model_calls) == (before.cost_usd, before.model_calls)
 
 
 def test_the_steps_kept_are_deleted_with_the_job(site):
     site.state["fatal_after"] = 2
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    job_id = job_id_from(upload(site.browser, PDF))
     site.run_worker()
     assert site.records(job_id) > 0
     token = csrf_from(site.browser.get(f"/jobs/{job_id}").text)
@@ -417,7 +337,7 @@ def test_the_steps_kept_are_deleted_with_the_job(site):
 
 def test_a_job_can_be_tried_again_only_a_few_times(site):
     site.state["fatal_after"] = 1
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    job_id = job_id_from(upload(site.browser, PDF))
     site.run_worker()
     assert site.job(job_id).status == "failed"
     with session_scope(site.ctx.factory) as session:  # one try short of the cap
@@ -430,18 +350,32 @@ def test_a_job_can_be_tried_again_only_a_few_times(site):
     assert site.job(job_id).status == "failed"
     refused = site.post_retry(site.browser, job_id)
     assert refused.status_code == 409 and "No more tries" in refused.text
+    # A stop for the day's money, the site's or the account's own share of it, is not a failure:
+    # a long file goes on the next day, on as many days as it needs.
+    for code in ("budget_daily_share", "budget_daily", "budget_daily_share"):
+        with session_scope(site.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.status, job.error_code = "failed", code
+        assert "No more tries" not in site.browser.get(f"/jobs/{job_id}").text
+        assert site.post_retry(site.browser, job_id).status_code == 303
+        assert site.job(job_id).retries == retry.MAX_RETRIES_PER_JOB
 
 
 def finished_by_an_older_version(site: Site) -> str:
     """A finished document with one decision made, which "Convert it again" is offered on."""
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    page = '<p>Kinematics <mark class="unsure" data-alt="page|pace">page</mark></p>'
+    site.pages["page_reader"] = lambda request: (
+        f"<page_html>{page}</page_html><page_report>{{}}</page_report>"
+    )
+    job_id = job_id_from(upload(site.browser, PDF))
     assert site.run_worker() == job_id
     result = site.result(job_id)
-    open_fix = next(f for f in result.fixes if f.kind == Kind.FIGURE)
-    page = site.browser.get(f"/jobs/{job_id}/review?item={open_fix.element_id}")
+    open_fix = next(f for f in result.fixes if f.review == "required")
+    shown = site.browser.get(f"/jobs/{job_id}/review?item={open_fix.element_id}")
     site.browser.post(
         f"/jobs/{job_id}/review/{open_fix.element_id}",
-        data={"csrf_token": csrf_from(page.text), "action": "accept"},
+        data={"csrf_token": csrf_from(shown.text), "action": "accept"},
     )
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, job_id)
@@ -501,11 +435,7 @@ def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(s
     assert 'id="unfinished-note"' not in site.browser.get(page).text
 
 
-READER = {"feature_page_reader": True, "page_reader_typed_pages": True}
-
-
 @pytest.mark.parametrize("kept", [True, False], ids=["answers kept", "before the stated day"])
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     site, monkeypatch, kept
 ):
@@ -568,7 +498,6 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
         "before the stated day",
     ],
 )
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch, case):
     """The same person uploads their file again with one page corrected: the pages that did not
     change are taken from the finished document, and the new one and the day pay for one page.
@@ -621,7 +550,6 @@ def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch,
     assert sum(taken) == 4 - asked
 
 
-@pytest.mark.parametrize("site", [READER], indirect=True)
 def test_an_answer_that_builds_nothing_costs_its_page_and_not_the_document(site):
     """One page's answer is well formed and holds nothing: that page is asked again, and the
     document finishes with both pages."""
@@ -659,7 +587,7 @@ def test_a_new_run_that_keeps_failing_is_bounded_like_a_stopped_document(site):
 def test_a_wait_is_measured_from_the_last_move_into_the_queue(site):
     """Review 250, finding 8: a document from yesterday that was just queued again, by a person
     or after its worker was lost, has not been waiting since yesterday."""
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
+    job_id = job_id_from(upload(site.browser, PDF))
     site.state["fatal_after"] = 1
     assert site.run_worker() == job_id
 
@@ -690,7 +618,7 @@ def test_trying_again_is_rate_limited_per_person(tmp_path):
         with session_scope(site.ctx.factory) as session:
             set_allowed(session, ALICE, allowed=True)
         login(browser, ALICE)
-        job_id = job_id_from(upload(browser, PDF.read_bytes()))
+        job_id = job_id_from(upload(browser, PDF))
         token = csrf_from(browser.get(f"/jobs/{job_id}").text)
         rule = site.ctx.limiter.rules["retry_user"]
         answers = [
@@ -706,10 +634,10 @@ def test_a_person_with_a_full_queue_cannot_add_to_it_by_trying_again(site, monke
     monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 1)  # a smaller queue to fill
 
     site.state["fatal_after"] = 1
-    stopped = job_id_from(upload(site.browser, PDF.read_bytes()))
+    stopped = job_id_from(upload(site.browser, PDF))
     site.run_worker()
     site.state["fatal_after"] = None
-    upload(site.browser, PDF.read_bytes(), filename="waiting.pdf")
+    upload(site.browser, PDF, filename="waiting.pdf")
     refused = site.post_retry(site.browser, stopped)
     assert refused.status_code == 429 and "Too many documents in progress" in refused.text
     assert site.job(stopped).status == "failed" and site.job(stopped).retries == 0

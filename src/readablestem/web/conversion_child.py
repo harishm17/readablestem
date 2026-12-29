@@ -19,8 +19,7 @@ Child to parent, part 0 is JSON and the rest are raw bytes (images, crops): the 
 the process that reads the hostile file, so the parent never unpickles anything it sends.
 
 Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the blobs),
-"progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
-(each answered, by `id`),
+"progress", "stage", "cache_answer", "cache_keep" (each answered, by `id`),
 "observe" (a finished model call; not answered), "reported" (a pair of kind and code the closed
 list of reasons does not make a decision of, with the element's id: the child has no log, so the
 parent logs it under the job; not answered), "tags" (what reading the file's tags left unsaid,
@@ -32,6 +31,7 @@ id; not answered), and the last frame: "done" (the result as JSON, once every cr
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import gc
 import json
 import os
@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import sandbox
 
 if TYPE_CHECKING:
-    from readablestem.core.types import Element, Fix, Kind, ModelCall, ProgressEvent, TagFacts
+    from readablestem.core.types import Kind, ModelCall, ProgressEvent, TagFacts
     from readablestem.models.base import VisionRequest
 
 # The largest frame the parent reads from the child, and the most of its output that waits to be
@@ -72,13 +72,9 @@ FAULTS = ("abort", "segv", "hang", "oom", "exit", "kill9")
 FAULT_AT = ("start", "progress", "model")
 EXIT_PARENT_GONE = 70
 EXIT_OOM = 71
-# The child itself is broken (an import failed, a library is missing, the table model file is
-# not readable): not a bad PDF. The interpreter's own failure to start the module is 1.
+# The child itself is broken (an import failed, a library is missing): not a bad PDF. The
+# interpreter's own failure to start the module is 1.
 EXIT_BROKEN = 72
-# The most threads the child's numeric libraries may use, whatever the host's core count: with
-# the address-space cap, every thread's stack and arena counts. `isolated_convert.CPU_FACTOR`
-# is this number, so the CPU limit allows all of them to be busy for the whole wall clock.
-MAX_THREADS = 4
 
 
 # --------------------------------------------------------------------------- frames
@@ -317,6 +313,11 @@ def apply_fault(fault: str, memory: int) -> None:
             time.sleep(3600)
 
 
+# What of a request crosses to the parent in its header: all but the pictures (sent beside it) and
+# the function that says whether an answer can be read (`pipeline.run._CachedClient` calls it here).
+NOT_IN_HEADER = ("images", "usable")
+
+
 class ProxyClient:
     """`VisionClient` whose requests are answered by the parent's real client."""
 
@@ -325,71 +326,26 @@ class ProxyClient:
         self._faults = faults
 
     def run(self, request: VisionRequest, schema: type, *, is_fallback: bool = False) -> Any:
-        self._faults.at_point("model")
-        header = {
-            "op": "model",
-            "step": request.step,
-            "model": request.model,
-            "prompt_version": request.prompt_version,
-            "instructions": request.instructions,
-            "context_text": request.context_text,
-            "max_output_tokens": request.max_output_tokens,
-            "image_detail": request.image_detail,
-            "context_limit": request.context_limit,
-            "effort": request.effort,
-            "timeout_s": request.timeout_s,
-            "schema": f"{schema.__module__}:{schema.__qualname__}",
-            "is_fallback": is_fallback,
-        }
-        return self._link.call(header, request.images)
+        return self._ask(request, f"{schema.__module__}:{schema.__qualname__}", is_fallback)
 
     def run_text(self, request: VisionRequest, *, is_fallback: bool = False) -> Any:
-        """A free-text request (`VisionRequest.free_text`): the same header, no schema, and the
-        three fields that make it free text. The parent's `run_text` answers `(str, ModelCall)`."""
+        """A free-text request (`VisionRequest.free_text`): no schema. The parent's `run_text`
+        answers `(str, ModelCall)`."""
+        return self._ask(request, "", is_fallback)
+
+    def _ask(self, request: VisionRequest, schema: str, is_fallback: bool) -> Any:
         self._faults.at_point("model")
-        header = {
-            "op": "model",
-            "step": request.step,
-            "model": request.model,
-            "prompt_version": request.prompt_version,
-            "instructions": request.instructions,
-            "context_text": request.context_text,
-            "max_output_tokens": request.max_output_tokens,
-            "image_detail": request.image_detail,
-            "context_limit": request.context_limit,
-            "effort": request.effort,
-            "timeout_s": request.timeout_s,
-            "schema": "",
-            "is_fallback": is_fallback,
-            "free_text": True,
-            "lead_in": request.lead_in,
-            "strict_picture_size": request.strict_picture_size,
-        }
+        # Every field of the request, so that a new one cannot be left behind here
+        # (`isolated_convert._Conversion._request` reads them back).
+        names = [f.name for f in dataclasses.fields(request) if f.name not in NOT_IN_HEADER]
+        asked = {name: getattr(request, name) for name in names}
+        header = {"op": "model", **asked, "schema": schema, "is_fallback": is_fallback}
         return self._link.call(header, request.images)
 
 
 class ProxyStepCache:
     def __init__(self, link: Link) -> None:
         self._link = link
-
-    def lookup(self, element: Element, key: str) -> Fix | None:
-        try:
-            return self._link.call(
-                {"op": "cache_lookup", "element": element.model_dump(mode="json"), "key": key}
-            )
-        except Exception:  # a miss, as the cache's own contract says
-            return None
-
-    def store(self, element: Element, key: str, fix: Fix) -> None:
-        with contextlib.suppress(Exception):
-            self._link.call(
-                {
-                    "op": "cache_store",
-                    "element": element.model_dump(mode="json"),
-                    "key": key,
-                    "fix": fix.model_dump(mode="json"),
-                }
-            )
 
     def answer(self, key: str) -> dict[str, Any] | None:
         try:
@@ -447,9 +403,9 @@ def _classify(exc: BaseException) -> dict[str, Any]:
     from readablestem.config import ConfigError
     from readablestem.core.budget import BudgetExceeded
     from readablestem.models.pricing import UnknownModelError
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
 
-    if isinstance(exc, LayoutError):
+    if isinstance(exc, PdfRefused):
         return {"kind": "layout", "code": str(exc.code), "message": str(exc)}
     if isinstance(exc, BudgetExceeded):
         return {"kind": "budget", "scope": str(exc.scope), "message": str(exc)}
@@ -507,12 +463,8 @@ def _prepare(init: dict[str, Any]):
 
     config.get_settings = lambda: settings  # ty: ignore[invalid-assignment]
 
-    from readablestem.pipeline import tables
     from readablestem.pipeline.run import convert_pdf
 
-    # The ONNX runtime sizes its thread pools from this: not from the host's core count.
-    host_allowance = tables.cpu_allowance
-    tables.cpu_allowance = lambda: min(host_allowance(), MAX_THREADS)  # ty: ignore[invalid-assignment]
     gc.freeze()
     return convert_pdf, settings
 
@@ -540,6 +492,8 @@ def _main(args: list[str]) -> int:
             "crops": len(output.crops),
         }
         _send_crops(link, output.crops)
+        if output.turned_pdf is not None:
+            link.send({"op": "turned_pdf"}, [output.turned_pdf])
     except BaseException as exc:
         header = {"op": "error", **_classify(exc)}
     try:

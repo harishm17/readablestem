@@ -1,8 +1,8 @@
 """T3-11: table review rough edges.
 
-"Accept all clean tables" in one action, "this grid is not a table", and a maths cell read
-by the equation step. Uses fixtures.web.table_doc (a PDF with ruled tables and a table fix in
-every review tier). The model is the offline client with an answer set per test.
+"This grid is not a table", and a maths cell read by the equation step. Uses
+fixtures.web.table_doc (a PDF with ruled tables and a table fix in every review tier). The model
+is the offline client with an answer set per test.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def text_of(html: str) -> str:
 
 def post(env, path: str, **fields):
     page = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, page), "version": version(env), "view": "split"}
+    data = {"csrf_token": token(env.browser, page), "version": version(env)}
     return env.browser.post(f"/jobs/{env.job_id}{path}", data=data | fields)
 
 

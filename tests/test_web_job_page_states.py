@@ -121,7 +121,7 @@ def test_a_text_decision_is_one_decision_and_deciding_it_makes_the_job_shareable
     job_id = convert(web)
     html = web.browser.get(f"/jobs/{job_id}").text
     assert title(html).startswith(f"{states.TABLE['needs_decisions'].label}:")
-    review = web.browser.get(f"/jobs/{job_id}/review/list").text
+    review = web.browser.get(f"/jobs/{job_id}/review").text
     assert "שלום עולם" in review and 'lang="he"' in review and 'dir="auto"' in review
     form = {"csrf_token": token(web.browser, f"/jobs/{job_id}/review"), "action": "accept"}
     response = web.browser.post(f"/jobs/{job_id}/review/{paragraph.id}", data=form)
@@ -270,7 +270,7 @@ def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web)
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
-# the result (`routes.jobs.current_file`) and every surface reads the same result.
+# the result (`routes.files.current_file`) and every surface reads the same result.
 OLD_PAGE = "<!doctype html><html lang='en'><head><title>T</title></head><body></body></html>"
 
 
@@ -330,10 +330,14 @@ def post_language(web, job_id: str, lang: str, client=None):
 
 def test_the_language_can_be_confirmed_or_changed(web, caplog):
     caplog.set_level(logging.INFO)
-    job_id = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
+    # Detected from the text, it is stated and can be changed; one the text did not settle is asked.
+    sure = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
+    html = web.browser.get(f"/jobs/{sure}").text
+    assert "Language: English (detected; your PDF did not say)." in page_text(html)
+    assert "Confirm this language" not in html and 'id="worth-checking-heading"' not in html
+    job_id = convert(web, lang_source="default", notices=[Notice(code="lang_assumed")])
     html = web.browser.get(f"/jobs/{job_id}").text
     language = section(html, "language-heading")
-    assert "Language: English (detected; your PDF did not say)." in page_text(language)
     assert '<label for="document-language">Language of this document</label>' in language
     assert "Confirm this language" in language
     before = web.job(job_id).result_version

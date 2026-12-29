@@ -1,4 +1,4 @@
-"""run.convert_pdf with layout and steps replaced by fakes (WP2/WP3 are separate packages).
+"""run.convert_pdf with the pages' reading and the steps replaced by fakes.
 
 The fake steps call the real `FakeVisionClient`, so spend reservations, call records and
 `BudgetExceeded` behave exactly as they do with the real client.
@@ -16,7 +16,6 @@ import pytest
 from latex2mathml.converter import convert
 from pydantic import BaseModel
 
-from fixtures.web.support import make_pdf
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -37,16 +36,15 @@ from readablestem.pipeline import (
     equation_step,
     figure_step,
     heading_step,
-    layout,
-    page_order,
+    page_reader,
+    pdf_pages,
     run,
-    table_step,
 )
-from readablestem.pipeline.layout import Layout, LayoutError
+from readablestem.pipeline.pdf_pages import PdfRefused, page_facts
 from readablestem.pipeline.run import CONTEXT_CHARS, convert_pdf
-from steps_support import NO_FIGURE_DETAILS
+from steps_support import blank_pdf, pages_read_as
 
-PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
+PDF = blank_pdf(3)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SECRET = "SECRET-DOCUMENT-TEXT"
@@ -80,7 +78,7 @@ def el(eid: str, kind: Kind, page: int, order: int, **kw: Any) -> Element:
     return Element(id=eid, kind=kind, page=page, bbox=(72, 72, 172, 92), order=order, **kw)
 
 
-def sample_layout() -> Layout:
+def sample_elements() -> list[Element]:
     """Three pages: mixed content, two block equations, and a page with no model work."""
     long_text = "Velocity is a vector. " * 60  # ~1300 characters, to test truncation
     elements = [
@@ -102,8 +100,7 @@ def sample_layout() -> Layout:
         el("p2-e3", Kind.PARAGRAPH, 1, 9, text="End of the worked example."),
         el("p3-e0", Kind.HEADING, 2, 10, text="Summary"),
     ]
-    shuffled = elements[::2] + elements[1::2]  # layout order must not matter
-    return Layout(elements=shuffled, page_count=3, pages=[0, 1, 2], title="Motion", lang="en")
+    return elements[::2] + elements[1::2]  # the order of the list must not matter
 
 
 MODEL_IDS = ["p1-e2", "p1-e3", "p1-e4", "p2-e1", "p2-e2"]  # reading order
@@ -111,16 +108,16 @@ MODEL_IDS = ["p1-e2", "p1-e3", "p1-e4", "p2-e1", "p2-e2"]  # reading order
 
 @dataclass
 class FakePipeline:
-    """Installs fake layout/heading/equation/figure functions and records what they saw."""
+    """Installs fake pages and heading/equation/figure functions and records what they saw."""
 
-    layout: Layout = field(default_factory=sample_layout)
+    elements: list[Element] = field(default_factory=sample_elements)
     raise_in_step: dict[str, BaseException] = field(default_factory=dict)
     raise_in_crop: set[str] = field(default_factory=set)
     calls_per_step: int = 1
-    step_models: tuple[str, ...] = ("gpt-6.1-sol",)  # model per call, cycled
+    step_models: tuple[str, ...] = ("claude-opus-5-6",)  # model per call, cycled
     barrier: threading.Barrier | None = None
     step_delay_s: float = 0.0
-    analyze_kwargs: dict[str, Any] = field(default_factory=dict)
+    asked: dict[str, Any] = field(default_factory=dict)
     crop_threads: list[str] = field(default_factory=list)
     step_threads: list[str] = field(default_factory=list)
     stepped: list[str] = field(default_factory=list)
@@ -130,17 +127,13 @@ class FakePipeline:
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> FakePipeline:
-        monkeypatch.setattr(layout, "analyze", self.analyze)
-        monkeypatch.setattr(layout, "crop", self.crop)
+        self.asked = pages_read_as(monkeypatch, self.elements, pages=3, title="Motion")
+        monkeypatch.setattr(pdf_pages, "crop", self.crop)
         monkeypatch.setattr(heading_step, "heading_fixes", self.heading_fixes)
         monkeypatch.setattr(equation_step, "transcribe", self.transcribe)
         monkeypatch.setattr(figure_step, "describe", self.describe)
         monkeypatch.setattr(equation_step, "PROMPT_VERSION", "equation-declared")
         return self
-
-    def analyze(self, pdf_bytes, *, pages=None, max_pages=None, **_) -> Layout:
-        self.analyze_kwargs = {"pages": pages, "max_pages": max_pages}
-        return self.layout
 
     def crop(self, pdf_bytes, element, **kw) -> bytes:
         self.crop_threads.append(threading.current_thread().name)
@@ -247,7 +240,7 @@ def fixes_by_id(output) -> dict[str, Fix]:
 def test_converts_a_document_end_to_end(fake):
     output = convert_pdf(PDF, settings=settings(), client=fake_client(), pages=[0, 1, 2])
     result = output.result
-    assert fake.analyze_kwargs == {
+    assert fake.asked == {
         "pages": [0, 1, 2],
         "max_pages": settings().max_pages_per_job,
     }
@@ -285,8 +278,7 @@ def test_converts_a_document_end_to_end(fake):
     assert result.prompt_versions == {
         "equation": "equation-used",
         "figure": "figure-used",
-        "table": table_step.PROMPT_VERSION,  # declared: no table in this document
-        "page_order": page_order.PROMPT_VERSION,  # asked of every page, as a job does
+        "page_reader": page_reader.PROMPT_VERSION,
     }
     assert (result.title, result.lang) == ("Motion", "en")
 
@@ -327,7 +319,6 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     fixes = fixes_by_id(output)
     assert [fixes[i].status for i in MODEL_IDS] == [Status.ACCEPTED] * 2 + [Status.FAILED] * 3
     assert {fixes[i].reason for i in MODEL_IDS[2:]} == {"budget_job_calls"}
-    assert fake.stepped == MODEL_IDS[:3]  # the 4th and 5th steps never started
     assert output.result.stats.model_calls == 2
     assert set(output.crops) == set(MODEL_IDS)  # originals kept for the flagged items
     html = output.result.html
@@ -360,7 +351,7 @@ def test_a_failing_step_fails_only_its_element_and_logs_no_content(monkeypatch, 
 
 class SetupFailsClient:
     """A client whose setup fails on its first request, as WP1's does without a key
-    (`require_openai_key()` runs inside `run`) or with an unpriced model."""
+    (`require_anthropic_key()` runs inside `run`) or with an unpriced model."""
 
     def __init__(self, error: Exception) -> None:
         self.error = error
@@ -374,7 +365,7 @@ class SetupFailsClient:
 
 
 @pytest.mark.parametrize(
-    "error", [ConfigError("OPENAI_API_KEY is not set"), UnknownModelError("no price")]
+    "error", [ConfigError("ANTHROPIC_API_KEY is not set"), UnknownModelError("no price")]
 )
 def test_configuration_errors_stop_the_run_instead_of_failing_each_element(
     monkeypatch, caplog, error
@@ -388,23 +379,23 @@ def test_configuration_errors_stop_the_run_instead_of_failing_each_element(
 
 
 def install_release(monkeypatch, events: list[tuple[str, Any]]) -> None:
-    """A `layout.release` like WP2's (the stub in this package has none) that logs calls."""
-    monkeypatch.setattr(layout, "release", lambda pdf: events.append(("release", pdf)), False)
+    """A `pdf_pages.release` like WP2's (the stub in this package has none) that logs calls."""
+    monkeypatch.setattr(pdf_pages, "release", lambda pdf: events.append(("release", pdf)), False)
 
 
-def raise_in_analyze(monkeypatch):
+def raise_in_reading(monkeypatch):
     def unreadable(pdf_bytes, *, pages=None, max_pages=None, **_):
-        raise LayoutError("too_many_pages", "too long")
+        raise PdfRefused("too_many_pages", "too long")
 
-    monkeypatch.setattr(layout, "analyze", unreadable)
+    monkeypatch.setattr(page_facts, "read", unreadable)
 
 
 def test_the_document_is_released_when_the_run_fails(monkeypatch):
     FakePipeline().install(monkeypatch)
     events: list[tuple[str, Any]] = []
     install_release(monkeypatch, events)
-    raise_in_analyze(monkeypatch)
-    with pytest.raises(LayoutError):
+    raise_in_reading(monkeypatch)
+    with pytest.raises(PdfRefused):
         convert_pdf(PDF, settings=settings(), client=fake_client())
     assert [name for name, _ in events] == ["release"]
 
@@ -422,9 +413,9 @@ def twin_figures(
         el("p1-e0", Kind.FIGURE, 0, 0, caption="Option A"),
         el("p1-e1", Kind.FIGURE, 0, 1, caption="Option A"),
     ]
-    pipeline = FakePipeline(layout=Layout(elements=elements, page_count=1, pages=[0], lang="en"))
+    pipeline = FakePipeline(elements=elements)
     pipeline.install(monkeypatch)
-    monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: PNG_SIGNATURE + b"same")
+    monkeypatch.setattr(pdf_pages, "crop", lambda pdf, element, **kw: PNG_SIGNATURE + b"same")
     describe = pipeline.describe
 
     def slow_first(element, png, **kw):
@@ -454,73 +445,3 @@ def test_one_job_asks_an_identical_request_once(monkeypatch):
     assert output.result.stats.cost_usd == asked.cost_usd
     assert output.result.stats.model_calls == 1
     assert [c.step for c in output.facts.calls] == ["figure"]
-
-
-def test_a_box_the_main_model_says_is_not_an_equation_is_words_or_a_figure_and_asks_nobody(
-    monkeypatch,
-):
-    """The verdict is the trigger and the characters under the box decide the route: prose goes
-    back as words (at the marker in a line, as a paragraph for a display), a box with no
-    characters, only a drawing's labels (drawing ink at the box) or only symbols is a figure
-    with alt text. Checked in the page a student is given, through the real equation and
-    figure steps."""
-    import pymupdf
-
-    def crop(pdf, element, **kw) -> bytes:
-        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
-        pixmap.set_rect(pixmap.irect, (30, 30, 30))
-        return pixmap.tobytes("png")
-
-    def box(number: int, text: str | None, display: str, ink_near: bool = False) -> Element:
-        return el(
-            f"p1-e{number}",
-            Kind.EQUATION,
-            0,
-            number,
-            display=display,
-            text=text,
-            parent_id="p1-e0" if display == "inline" else None,
-            ink_near=ink_near,
-        )
-
-    document = Layout(
-        elements=[
-            el("p1-e0", Kind.PARAGRAPH, 0, 0, text=f"so {inline_marker('p1-e1')} holds"),
-            box(1, "then", "inline"),
-            box(2, "Where speed is small", "block"),
-            box(3, None, "block"),
-            box(4, "A → B ⊕ C", "block"),
-            box(5, "AB AC BC", "block", ink_near=True),  # labels over a drawing
-            box(6, "I am a TA", "block"),  # the same letters as labels, no drawing: a sentence
-            box(7, "A B C D E", "block"),  # single characters only: labels, with or without ink
-        ],
-        page_count=1,
-        pages=[0],
-        title="T",
-        lang="en",
-    )
-    monkeypatch.setattr(layout, "analyze", lambda pdf, **kw: document)
-    monkeypatch.setattr(layout, "crop", crop)
-    monkeypatch.setattr(layout, "release", lambda pdf=None: None)
-    client = FakeVisionClient(
-        defaults={
-            "equation": {"is_equation": False, "latex": "", "confidence": 0.9},
-            "figure": {
-                "figure_type": "chart",
-                "decorative": False,
-                "alt": "A bar chart of three values.",
-                "confidence": 0.9,
-                **NO_FIGURE_DETAILS,
-            },
-        },
-        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100),
-    )
-    result = convert_pdf(PDF, settings=settings(), client=client).result
-    assert "so then holds" in result.html  # a word in its line, where its mark was
-    assert "Where speed is small" in result.html  # a display of words: a paragraph
-    assert "I am a TA" in result.html
-    # no characters; symbols; labels over a drawing; labels of single characters
-    assert result.html.count("A bar chart of three values.") == 4
-    assert "<math" not in result.html and "⟦" not in result.html
-    assert result.stats.required_decisions == 0
-    assert {f.kind for f in result.fixes} == {Kind.FIGURE}

@@ -1,37 +1,30 @@
-"""One measured replay of the corpus: what each document took of the models and of the clock.
+"""One measured replay of the corpus: what each document asks of a reviewer and what its pages
+say.
 
-`readablestem eval cost` (`eval.cost`) and `readablestem eval speed` (`eval.speed`) are both
-made from it. Each upload of the corpus (`corpus.UPLOADS`) is converted the way the web
-worker converts a job: the production profile's behaviour settings (`ops.profile`), the job's
-caps (`web.worker.job_caps`), the conversion in a process of its own
-(`web.isolated_convert`), and the corpus's recorded answers in front of the model client, so
-nothing is sent and nothing is spent. A request the recording does not hold is refused and
-counted (`Converted.missed`); the conversion then goes on as it would after a refused call.
+`readablestem eval burden` (`eval.burden`) is made from it. Each upload of the corpus
+(`corpus.UPLOADS`) is converted the way the web worker converts a job: the production profile's
+behavior settings (`ops.profile`), the job's caps (`web.worker.job_caps`), the conversion in a
+process of its own (`web.isolated_convert`), and the corpus's recorded answers in front of the
+model client, so nothing is sent and nothing is spent. A request the recording does not hold is
+refused and counted (`Converted.missed`); the conversion then goes on as it would after a refused
+call.
 
-Every upload is measured in a fresh Python process (`python -m readablestem.eval.measure`),
-one at a time unless asked otherwise, so that
+Every upload is measured in a process of its own, so that one upload's caches cannot reach the
+next. With several at a time that process is forked from one that has done the imports and seen
+no upload. The conversion itself is started afresh either way.
 
-- the highest memory use read back is that upload's own (the operating system keeps one high
-  mark per process and one for all the children it waited for);
-- starting the conversion is in the time, as it is for a job;
-- one upload's caches cannot make the next one look faster.
-
-With several at a time the seconds mean nothing, so read only the results: each upload still has a
-process of its own, forked from one that has done the imports and seen no upload. The conversion
-itself is started afresh either way.
-
-What is measured is content-free: page kinds, step facts (`pipeline.step_facts`), seconds,
-megabytes and dollars, and a hash of each part of the result with its timing left out
-(`parts`). The one exception is what the student page says (`eval.content`), kept in words
-only for a file that may be in the repository.
+What is measured is content-free: page kinds, decisions, step facts (`pipeline.step_facts`)
+and a hash of each part of the result with its timing left out (`parts`). The one exception is
+what the student page says (`eval.content`), kept in words only for a file that may be in the
+repository.
 
 The same replay answers a second question: does a slower machine give the same document?
 `run(..., share=0.25)` holds every conversion back to a quarter of the time, and
 `unexplained` names what then came out different without a step saying it stopped early
 (tests/test_determinism.py).
 
-A page has one kind, the first of these that fits, so that the dollars and the seconds of
-the kinds add up to the document's:
+A page has one kind, the first of these that fits, so that the decisions of the kinds add up
+to the document's:
 
 - `scan`: a scanned or handwritten page (read from its picture when the upload asked for
   that, kept as its picture when it did not);
@@ -51,7 +44,6 @@ import json
 import multiprocessing
 import multiprocessing.connection
 import os
-import resource
 import signal
 import subprocess
 import sys
@@ -68,7 +60,6 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Kind, StepFacts
 from readablestem.eval import content, corpus
-from readablestem.pipeline import step_facts
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -76,8 +67,7 @@ if TYPE_CHECKING:
 
 KINDS = ("scan", "source", "slide", "dense_math", "table", "figure", "typical")
 # A page with this many equations is a page of a derivation or of a worked solution. On the
-# corpus 34 of 338 pages have that many (2026-11-11; `readablestem eval cost` prints the
-# count of pages of each kind).
+# corpus 34 of 338 pages have that many (2026-11-11).
 DENSE_MATH = 9
 _SCAN_PAGE = ("scan_no_text", "scan_ocr", "handwritten", "handwritten_ocr")
 # The largest corpus file is 39 pages and under 8 MB, and a replay spends nothing: the limits
@@ -90,10 +80,6 @@ ROOM: dict[str, Any] = {
 }
 # How long one upload's process may run before it is stopped and counted as failed.
 LIMIT_S = 1800.0
-# The error of a replay in which the table search stopped: a replay runs it with no time
-# limit (`replay_settings`), so a stop means the setting did not reach the conversion, and
-# the upload's figures would depend on the machine. It is counted as failed, not measured.
-TABLE_SEARCH_STOPPED = "table_search_stopped"
 
 
 # The fields of a result that say how long something took: "seconds", and every field whose name
@@ -124,15 +110,9 @@ class Converted:
     upload: str
     pages: int = 0
     kinds: list[str] = field(default_factory=list)  # one per page, in page order
-    facts: StepFacts = field(default_factory=StepFacts)  # with `start_up` first
-    usd: float = 0.0  # the result's dollars
-    calls: int = 0  # the result's call count
+    facts: StepFacts = field(default_factory=StepFacts)
     missed: int = 0  # requests the recording did not hold
     wall_s: float = 0.0  # the conversion call, start-up included
-    cpu_s: float = 0.0  # CPU seconds of the conversion process and of what it started
-    own_cpu_s: float = 0.0  # CPU seconds of the process that called it (the worker's part)
-    peak_mb: float = 0.0  # the most memory the conversion process held
-    own_peak_mb: float = 0.0  # the most the calling process held
     error: str = ""
     # A hash of each part of the result with its timing left out (`parts`).
     parts: dict[str, str] = field(default_factory=dict)
@@ -143,10 +123,6 @@ class Converted:
     # The elements whose fix is optional, not a decision (`core.triage.tier_for`): with the
     # decisions' bands, what `eval burden` reads to see a decision of band 1 or 2 become one.
     optional: list[str] | None = None
-    # The audit of the files built from the result (`eval.outputs.audit_document`): each
-    # wrong place, what each output held and the outputs that could not be built. None
-    # when the replay was not asked to build them.
-    outputs: dict[str, Any] | None = None
     # How many formulas the conversion accepted with nothing to hold them against, and why
     # (`held_against_nothing`). Counts only. None in a record made before this was kept.
     not_compared: dict[str, Any] | None = None
@@ -293,7 +269,6 @@ def replay_settings(answers: Path) -> Settings:
         model_answers_offline=True,
         # A replay sends nothing, so any key will do.
         anthropic_api_key="sk-ant-replay-sends-nothing",
-        table_search_unlimited=True,
         **ROOM,
     )
     return profile.load().apply(base).model_copy(update={"feature_second_look": False})
@@ -312,13 +287,9 @@ def answers_file(folder: Path) -> Path:
 
 def cannot_replay(entry_id: str) -> str:
     """Why this machine cannot replay the file's conversion, or "" when it can."""
-    from readablestem.pipeline import table_model
-
     entry = corpus.load_manifest()[entry_id]
     if not (entry.may_commit or corpus.KEPT_OUT.is_file()):
         return "answers_kept_out"  # its license keeps its answers out of the repository
-    if not table_model.model_path().is_file():
-        return "no_table_model"  # the answers were recorded with it: make table-model
     return ""
 
 
@@ -390,30 +361,17 @@ def result_of(upload: Upload, settings: Settings) -> tuple[bytes, DocumentResult
 
         # A file the reader refuses or cannot finish ends as a job's does: with its code.
         return error_code_for(exc)
-    if _table_search_stopped(output.facts):
-        return TABLE_SEARCH_STOPPED
     return job.pdf, output.result
 
 
-def _table_search_stopped(facts: StepFacts | None) -> bool:
-    stops = facts.not_finished if facts is not None else []
-    return any(
-        stop.step == step_facts.TABLE_SEARCH and stop.reason == "time_limit" for stop in stops
-    )
-
-
-def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Converted:
-    """Convert one upload in a conversion process, as a job is converted, and measure it.
-    `outputs`: also build every file a student is given and audit it (`eval.outputs`).
-    That comes after the measuring, so the seconds and the memory are the conversion's alone."""
+def convert(upload: Upload, settings: Settings) -> Converted:
+    """Convert one upload in a conversion process, as a job is converted, and measure it."""
     from readablestem.web.isolated_convert import convert_isolated
 
     job = _job(upload, settings)
     if isinstance(job, str):
         return Converted(upload.name, error=job)
     pdf, page_count, client, options = job.pdf, job.pages, job.client, job.options
-    before = resource.getrusage(resource.RUSAGE_CHILDREN)
-    own_before = time.process_time()
     started = time.monotonic()
     try:
         output = convert_isolated(
@@ -428,40 +386,18 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
 
         return Converted(upload.name, pages=page_count, error=error_code_for(exc))
     wall_s = time.monotonic() - started
-    after = resource.getrusage(resource.RUSAGE_CHILDREN)
     facts = output.facts or StepFacts()
-    facts = facts.model_copy(update={"stages": [step_facts.start_up(facts, wall_s), *facts.stages]})
     result = output.result
-    peak_mb = round(after.ru_maxrss / 1024, 1)
-    own_cpu_s = round(time.process_time() - own_before, 4)
-    own_peak_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
-    audit = None
-    if outputs:
-        from readablestem.eval.outputs import audit_document
-
-        audit = audit_document(result)
     return Converted(
         upload.name,
         pages=result.stats.pages,
         kinds=page_kinds(result, facts),
         facts=facts,
-        usd=result.stats.cost_usd,
-        calls=result.stats.model_calls,
         missed=sum(client.missed_because.values()),
         wall_s=round(wall_s, 4),
-        cpu_s=round(
-            after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
-            4,
-        ),
-        own_cpu_s=own_cpu_s,
-        # Linux counts both in KB.
-        peak_mb=peak_mb,
-        own_peak_mb=own_peak_mb,
         parts=parts(result),
         decisions=[asdict(decision) for decision in triage.decisions(result)],
         optional=sorted(f.element_id for f in result.fixes if triage.tier_for(f) == "optional"),
-        outputs=audit,
-        error=TABLE_SEARCH_STOPPED if _table_search_stopped(facts) else "",
         not_compared=held_against_nothing(result),
         content=content.pages_of(result, in_clear=corpus.load_manifest()[upload.entry].may_commit),
     )
@@ -595,22 +531,17 @@ def _in_a_process(
     upload: Upload,
     answers: Path,
     folder: Path,
-    cores: str | None,
     share: float | None,
-    outputs: bool = False,
     forked: bool = False,
 ) -> Converted:
     out = folder / f"{upload.name}.json"
     arguments = [upload.entry, "--answers", str(answers), "--out", str(out)]
     arguments += ["--image-pages"] if upload.image_pages else []
     arguments += ["--exam"] if upload.exam else []
-    arguments += ["--outputs"] if outputs else []
     command = [sys.executable, "-m", "readablestem.eval.measure", *arguments]
-    if cores:
-        command = ["taskset", "--cpu-list", cores, *command]
     quiet: Any = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     ended: int | None
-    if forked and share is None and not cores:
+    if forked and share is None:
         ended = _forked(arguments)
     elif share is None:
         try:
@@ -627,42 +558,27 @@ def _in_a_process(
     return Converted.from_dict(json.loads(out.read_text(encoding="utf-8")))
 
 
-class NoTableDetector(RuntimeError):
-    """A measure run on a machine without the table detector (`run`)."""
-
-
 def run(
     uploads: Sequence[Upload],
     *,
     at_once: int = 1,
-    cores: str | None = None,
     share: float | None = None,
     said: Callable[[Converted], None] | None = None,
-    outputs: bool = False,
 ) -> list[Converted]:
-    """Measure each upload in a process of its own, `at_once` of them at a time (1 for
-    seconds that mean anything), pinned to the CPU list `cores` when given. Several at a time
-    fork from one process that holds the imports and the environment of the first such run (a
-    script calling this needs its `__main__` guard), unless `cores` or `share` is given. `said` is
-    called as each one ends. `outputs`: each process also builds and audits the files a
-    student is given (`convert`).
+    """Measure each upload in a process of its own, `at_once` of them at a time. Several at a
+    time fork from one process that holds the imports and the environment of the first such run
+    (a script calling this needs its `__main__` guard), unless `share` is given. `said` is called
+    as each one ends.
 
     `share` (0.25 for a quarter) holds each conversion back to that share of the time, as
     a much slower machine would: its seconds then mean nothing, and its result must be the
-    one a quick machine gives (`unexplained`).
-
-    Refuses to start (`NoTableDetector`) on a machine that cannot load the table detector: its
-    searches are then not made, which no fact records, so its numbers would lack tables."""
-    from readablestem.pipeline import tables
-
-    if not tables.load_detector():
-        raise NoTableDetector("the table detector (pymupdf-layout) cannot be loaded here")
+    one a quick machine gives (`unexplained`)."""
     with tempfile.TemporaryDirectory(prefix="readablestem-measure-") as name:
         folder = Path(name)
         answers = answers_file(folder)
 
         def one(upload: Upload) -> Converted:
-            done = _in_a_process(upload, answers, folder, cores, share, outputs, at_once > 1)
+            done = _in_a_process(upload, answers, folder, share, at_once > 1)
             if said is not None:
                 said(done)
             return done
@@ -681,20 +597,6 @@ def table(head: Sequence[object], rows: Sequence[Sequence[object]]) -> list[str]
     ]
 
 
-def machine() -> dict[str, Any]:
-    """What the seconds were measured on: the CPU's model name and how many cores this
-    process may use. Two records compare only when both are the same."""
-    model = ""
-    try:
-        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
-            if line.startswith("model name"):
-                model = line.split(":", 1)[1].strip()
-                break
-    except OSError:
-        pass
-    return {"cpu": model, "cores": len(os.sched_getaffinity(0))}
-
-
 def record(
     measured: Iterable[Converted],
     settings: Settings,
@@ -703,14 +605,13 @@ def record(
     source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """A report of a measured replay: what it says about itself, then its figures under
-    `metrics`, the shape `readablestem eval bar` reads. `source`: the state of the source when
-    the run began (`run_record.source_state`)."""
+    `metrics`, the shape `eval.burden` prints and compares. `source`: the state of the source
+    when the run began (`run_record.source_state`)."""
     return stamps(measured, settings, source=source) | {"metrics": metrics}
 
 
 def header(record: dict[str, Any]) -> list[str]:
     """The lines a printed report says about itself."""
-    from readablestem.eval import split
     from readablestem.ops import profile
 
     chosen = record.get("split") or {}
@@ -735,11 +636,10 @@ def header(record: dict[str, Any]) -> list[str]:
             f"result depends on how busy the machine was: {places}. A baseline is a run "
             "with no step stopped at a time limit."
         )
-    if chosen.get("name") != split.HELD_OUT:
-        lines.append(
-            "Proof owed: a replay of held-out whole documents. No such recording exists, so "
-            "these figures meet no bar and set no public claim."
-        )
+    lines.append(
+        "The readers were built while looking at these documents, so the figures set no public "
+        "claim."
+    )
     return lines
 
 
@@ -749,27 +649,32 @@ def stamps(
     *,
     source: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
-    """What a report of a measured replay says about itself (`eval.split`): the documents and
-    their side, the settings, the code, and the steps that stopped before they were done
-    (a step stopped by a clock gives another result on a busier machine)."""
-    from readablestem.eval import run_record, split
+    """What a report of a measured replay says about itself: the documents, the settings, the
+    code, and the steps that stopped before they were done (a step stopped by a clock gives
+    another result on a busier machine)."""
+    from readablestem.eval import run_record
     from readablestem.ops import profile
     from readablestem.pipeline.run import PIPELINE_VERSION
 
     measured = list(measured)
     manifest = corpus.load_manifest()
     names = sorted({done.upload.split("+")[0] for done in measured})
-    hashes = {name: manifest[name].sha256 or manifest[name].builder for name in names}
-    # Every corpus file has been read while the readers were built.
-    chosen = split.Split(seed="corpus", development=tuple(names), held_out=(), hashes=hashes)
+    # Names the documents and their contents: it changes when one joins, leaves or is edited.
+    files = "".join(
+        f"{name}\0{manifest[name].sha256 or manifest[name].builder}\n" for name in names
+    )
     sha, dirty = source or run_record.source_state(corpus.REPO)
     return {
-        "split": chosen.stamp(split.DEVELOPMENT),
+        "split": {
+            "name": "development",  # every corpus file was read while the readers were built
+            "seed": "corpus",
+            "set_sha256": hashlib.sha256(files.encode()).hexdigest(),
+            "documents": len(names),
+        },
         "profile": profile.stamp(settings),
         "pipeline_version": PIPELINE_VERSION,
         "commit": sha + ("+changes" if dirty else ""),
         "provenance": run_record.provenance(corpus.REPO, source=(sha, dirty)),
-        "machine": machine(),
         "not_finished": [
             {"upload": done.upload, "step": stop.step, "page": stop.page, "reason": stop.reason}
             for done in sorted(measured, key=lambda done: done.upload)
@@ -786,10 +691,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exam", action="store_true")
     parser.add_argument("--answers", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--outputs", action="store_true")
     args = parser.parse_args(argv)
     upload = Upload(args.entry, image_pages=args.image_pages, exam=args.exam)
-    done = convert(upload, replay_settings(args.answers), outputs=args.outputs)
+    done = convert(upload, replay_settings(args.answers))
     args.out.write_text(json.dumps(done.as_dict()), encoding="utf-8")
     return 0
 

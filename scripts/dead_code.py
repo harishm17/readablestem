@@ -3,10 +3,12 @@
     uv run python scripts/dead_code.py
 
 Runs vulture over the package, with src/ and scripts/ counted as callers, and prints what
-is left. Tests are not callers: a name that only a test calls is code that exists for its test,
-so it is reported too, marked "only tests call it" (delete it and test through what production
-calls, or move it into tests/). Exit code 0: nothing is unused. 1: something is, and each is
-named with its file and line. CI runs it in the static job (`make lint` too).
+is left. The frozen scripts (`extend-exclude` of ruff in pyproject.toml) are not callers: they run
+at a tag and not here (scripts/README.md). Tests are not callers either: a name that only a test
+calls is code that exists for its test, so it is reported too, marked "only tests call it" (delete
+it and test through what production calls, or move it into tests/). Exit code 0: nothing is
+unused. 1: something is, and each is named with its file and line. CI runs it in the static job
+(`make lint` too).
 
 What it leaves out, and why:
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 from vulture import Vulture
@@ -108,7 +111,9 @@ def _words_in_text_files() -> set[str]:
 
 def _unused(folders: list[str]) -> list:
     finder = Vulture(ignore_decorators=REGISTERED)
-    finder.scavenge([str(REPO / folder) for folder in folders])
+    settings = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    frozen = [str(REPO / path) for path in settings["tool"]["ruff"]["extend-exclude"]]
+    finder.scavenge([str(REPO / folder) for folder in folders], exclude=frozen)
     return finder.get_unused_code(min_confidence=60)
 
 

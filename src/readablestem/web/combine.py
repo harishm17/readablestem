@@ -12,8 +12,9 @@ hold in `Job.part_label`. This module finds the parts a person may join:
 - only ones whose label names as many pages as the part has (otherwise a page cannot be put
   back where it was in the source).
 
-It reads, never writes: no retention clock is restarted, no row changes, so the route needs
-no CSRF token (it is a GET like the other downloads, for the owner only).
+It reads, never writes: no row changes here. The route counts it as a use of the parts, which
+keeps them longer, and needs no CSRF token (it is a GET like the other downloads, for the owner
+only).
 """
 
 from __future__ import annotations

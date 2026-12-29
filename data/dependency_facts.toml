@@ -33,10 +33,6 @@ allowed = [
 license = "Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License"
 why = "ADR 0003 (docs/decisions/0003-pdf-library-agpl.md): used under AGPL-3.0; the hosted app offers its complete source through the link in every page footer"
 
-[accepted.pymupdf-layout]
-license = "Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License"
-why = "ADR 0003 and its amendment of 2026-10-09: the same terms as PyMuPDF, for table proposals only"
-
 [accepted.psycopg]
 license = "LGPL-3.0-only"
 why = "used unmodified as a library installed from the index; LGPL-3.0 lets anyone replace it with another build (THIRD_PARTY_NOTICES.md)"
@@ -101,19 +97,7 @@ hostile = ["tests/test_steps_validate.py"]
 use = "escaping of text placed into HTML"
 
 [python.numpy]
-use = "image arrays for the table models; required by py3langid"
-
-[python.onnxruntime]
-use = "runs the layout models and SLANet-plus on the CPU"
-reads = "page pictures of an upload, as arrays; the model files are ours, checked by SHA-256"
-runs_in = "the conversion child, under its memory and time limits"
-hostile = ["tests/test_audit_uploads.py"]
-
-[python.openai]
-use = "the client for OpenAI models (models/openai_client.py)"
-reads = "a model's reply"
-runs_in = "the worker, under the spend guard; a reply is parsed by our own validators before it is used"
-hostile = ["tests/test_steps_validate.py"]
+use = "page pictures and ink as arrays; required by py3langid"
 
 [python.pillow]
 use = "page and figure pictures: decode, crop, encode"
@@ -140,13 +124,7 @@ use = "settings from the environment"
 use = "reads PDFs: text, pictures, structure; renders pages"
 reads = "every uploaded PDF"
 runs_in = "the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else; the probe bounds the annotations a page lists (`core/structure_bound.py`), and the upload moves the structure tree off the catalog so MuPDF never runs a page of a file that has one (`core/structure_move.py`). `pipeline/page_links.py` calls `Page.first_link`, `pymupdf.Link(raw)` and `utils.getLinkDict`, which PyMuPDF does not document as API, and `glyph_boxes.read_text` MuPDF's walk over a text page's blocks and their boxes: they are those of 1.28.2, the pin, and are checked again when it moves"
-hostile = ["tests/test_audit_uploads.py", "tests/workflows/test_wf49_hostile_input.py"]
-
-[python.pymupdf-layout]
-use = "table proposals only (pipeline/tables.py); ruled out for reading order and as a witness"
-reads = "pages of an uploaded PDF"
-runs_in = "the conversion child, behind the probe that guards the table step and a second child that makes the detector's own text reading first (`access.hunt_failures`)"
-hostile = ["tests/test_audit_uploads.py", "tests/test_tables_fuzz.py"]
+hostile = ["tests/test_audit_uploads.py", "tests/test_pdf_fuzz.py", "tests/workflows/test_wf49_hostile_input.py"]
 
 [python.python-multipart]
 use = "parses upload forms for the web app"

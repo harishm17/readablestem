@@ -19,7 +19,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from readablestem.core.types import INLINE_MARKER_RE, Element
-from readablestem.pipeline.layout import page_read_level
+from readablestem.pipeline.pdf_pages import page_read_level
 
 _NUMBERED = re.compile(
     r"\W*(?P<name>(?:[^\W\d_]+(?:[\s-]+|(?=[#♯№]))){0,6})"

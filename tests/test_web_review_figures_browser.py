@@ -18,8 +18,7 @@ from fixtures.web.review_doc import review_pdf
 from fixtures.web.support import WebEnv
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe
-from test_web_review_browser import unfold_everything
+from test_web_browser import describe, unfold_everything
 from test_web_review_figures import described_output
 from test_web_review_split_browser import DESKTOP, PHONE, open_page, strict_axe
 
@@ -90,7 +89,7 @@ def test_remove_the_data_table_without_javascript(site, browser, job):
     page.locator("summary", has_text="Change the description").click()
     page.get_by_label("Remove the data table (keep the descriptions)").check()
     page.get_by_role("button", name="Save changes (figure 1)").click()
-    page.wait_for_url(f"{url}?item=hg-p1-e3")
+    page.wait_for_url(f"{url}?item=p1-e3")
     context.close()
     result = site.job(job).result_json
     fix = next(f for f in result["fixes"] if f["element_id"] == "p1-e6")

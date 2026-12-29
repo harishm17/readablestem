@@ -6,7 +6,7 @@ the provider. The replay spends nothing.
 
 What is counted. A decision is what the review screen counts, the documents list shows and
 the review record totals: `core.triage.decisions`, the fixes the pipeline marked `required`,
-with a group of repeated headings as one decision. It is the count before anyone reviews, so
+with a group as one decision. It is the count before anyone reviews, so
 it says what a conversion asks for, not what is left. A decision is on the page of its first
 member. This module does not count: it adds up what `triage.decisions` returned.
 
@@ -20,7 +20,7 @@ Three figures, which answer different questions:
   and the load is in the pages with equations, figures and tables.
 
 Each decision carries the reasons it was asked (`triage.tier_reasons`: a failed check's
-code, the fix's own reason, a repeated heading, or `below_accept` when only the confidence
+code, the fix's own reason, or `below_accept` when only the confidence
 held it back). The report counts decisions by reason, which is where a flag comes from. A
 decision with two reasons is counted under both, so the reasons add up to more than the
 decisions.
@@ -92,17 +92,13 @@ def _spread(values: Sequence[float]) -> dict[str, float]:
     }
 
 
-# What stops a replay on a machine and says nothing of the code: files that are not there, and a
-# search for tables that a busy machine did not finish.
-NOT_ITS_FAULT = frozenset(
-    {"not_fetched", "answers_kept_out", "no_table_model", measure.TABLE_SEARCH_STOPPED}
-)
+# What stops a replay on a machine and says nothing of the code: files that are not there.
+NOT_ITS_FAULT = frozenset({"not_fetched", "answers_kept_out"})
 
 
 def report(measured: Sequence[Converted]) -> dict[str, Any]:
     """The figures of a measured replay, as plain data: the `metrics` of a burden record
-    (`measure.record`), which `render` prints and `readablestem eval bar` can hold a bar
-    against (`--measure per_page`)."""
+    (`measure.record`), which `render` prints."""
     failed = sorted(done.upload for done in measured if done.error or done.decisions is None)
     short = {done.upload: done.missed for done in measured if not done.error and done.missed}
     counted = [

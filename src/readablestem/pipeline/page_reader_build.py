@@ -1,11 +1,10 @@
 """The page reader's answer as one page of elements and fixes (`image_page.Built`).
 
-`page_reader_answer` gives the answer as nodes; this module lands them where an image page's
-blocks land today, through the same builder (`image_page._Builder`) and the same checks, so
-everything after it (the equation step reading each display equation's crop, the heading
-step, the review) is unchanged:
+`page_reader_answer` gives the answer as nodes; this module makes the page's elements and fixes
+of them, with the builder and the checks of `image_page`. After it come the heading step, the
+equation step (which reads the crop of a display equation that has no fix yet) and the review:
 
-- headings, paragraphs and list items become elements with the image-page tier
+- headings, paragraphs and list items become elements, with a decision only where one asks
   (`image_page._prose_fix`); a printed label (`data-label`) is read where the element that
   carries it is (`_Walker._label`): a list item's is its `list_marker` (also in a figure's
   long description), a paragraph's the start of its text or its display equation's number;
@@ -19,7 +18,7 @@ step, the review) is unchanged:
   is its own paragraphs (its label is in their text);
 - maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
   element in the text, `\\[ \\]` on its own is a display equation element (read again from its
-  crop like every image-page equation), `\\cancel` and `\\boxed` stay in the LaTeX;
+  crop on a page with no text of its own), `\\cancel` and `\\boxed` stay in the LaTeX;
 - a table is a grid through `table_step.grid_from_output` and its structure checks
   (`image_page._add_table`); a cell that is all maths or mixes words and maths keeps the maths
   as maths (a mixed cell is one LaTeX line with `\\text{}` around its words);
@@ -104,18 +103,20 @@ from readablestem.pipeline import (
     image_page,
     inline_text,
     language,
-    layout,
     page_reader_numbered,
+    pdf_pages,
     reading_alternatives,
     source_facts,
     table_html,
     table_step,
 )
-from readablestem.pipeline.image_page import Block, Built, _Builder
+from readablestem.pipeline.image_page import Built, _Builder
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
+from readablestem.pipeline.pdf_pages.furniture import MARGIN_PLACE_BAND
+from readablestem.pipeline.table_cells import TYPED_SIGN, TYPED_SIGNS, words_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 DOUBT_REASON = "page_reader_doubt"
@@ -123,6 +124,11 @@ DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
 # The same check where the doubt is no question for a person (`_doubt_check`): a note.
 DOUBT_NOTED_CODE = "doubt_noted"
+# A figure whose close-up was asked for and gave nothing: the first reading of it stands.
+FIRST_READING_CODE = "fallback_answer"
+_CLOSE_UP_LOST: Final = frozenset(
+    {"failed", "refused", "cut_off", "unparsed", "budget", "unaligned"}
+)
 # Writing inside a described picture that the reader said it could not read: a note.
 UNREAD_CHECK = "page_reader.unread"
 UNREAD_CODE = "unread_in_picture"
@@ -163,6 +169,10 @@ _FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody
 # The term of a glossary entry among the entry's words (`_Walker.definitions`): no tag of the
 # reader's.
 _TERM = "#term"
+# For a display cut out of a list item (`_item_split`): the words of the item around it (`_said`),
+# with `_HERE` between those before and those after.
+_ITEM = "#item"
+_HERE, _FORMULA = inline_marker("here"), inline_marker("other")
 # Elements that are blocks: where one stands in words read as one text (a cell, a heading, a
 # caption), its words are parted from the words around it (`_Walker._inline_node`, `plain`).
 _BLOCK_LEVEL = (
@@ -450,23 +460,42 @@ def _printed_words(lines: Sequence[LayerLine]) -> list[_Printed]:
     return words
 
 
-def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
-    """Inline equation id -> where the PDF prints it, for a block's `text` (with its markers)
+@dataclass(frozen=True)
+class _Place:
+    """Where the PDF prints a formula that stands in a block of words."""
+
+    box: BBox
+    # What it stores there, a line each; empty where something of the block's own may be in it:
+    # another formula, a lone letter, or a word that is not found on the lines.
+    stored: tuple[str, ...] = ()
+
+
+def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, _Place]:
+    """Equation id -> where the PDF prints it, for a block's `text` (with its markers)
     printed on `lines`: what stands between the words on either side of it, which the lines have
     too. Two formulas with no word between them have one place. None for an equation with no such
     word on either side, or on a line that does not run across the page."""
     printed = _printed_words(lines)
     said: list[str] = []
     before: dict[str, int] = {}  # each equation: how many words of the block are before it
-    for k, part in enumerate(INLINE_MARKER_RE.split(text)):
+    beside: dict[str, str] = {}  # and what is between it and the nearest word or end
+    parts_of = INLINE_MARKER_RE.split(text)
+    for k, part in enumerate(parts_of):
         if k % 2:
             before[part] = len(said)
+            left_of = "" if k == 1 else "x"
+            right_of = "" if k == len(parts_of) - 2 else "x"
+            beside[part] = (
+                _WORD.split(left_of + " " + parts_of[k - 1])[-1]
+                + _WORD.split(parts_of[k + 1] + " " + right_of)[0]
+            )
         else:
             said.extend(found.group().casefold() for found in _WORD.finditer(part))
     match = difflib.SequenceMatcher(None, said, [w.folded for w in printed], autojunk=False)
     same = [(b.a + k, b.b + k) for b in match.get_matching_blocks() for k in range(b.size)]
     worded = {printed[at].line for _, at in same}
-    places: dict[str, BBox] = {}
+    matched = {word for word, _ in same}
+    places: dict[str, _Place] = {}
     for equation, count in before.items():
         left = max((at for word, at in same if word < count), default=None)
         right = min((at for word, at in same if word >= count), default=None)
@@ -479,9 +508,11 @@ def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
             else (len(lines) - 1, len(lines[-1].glyphs))
         )
         parts: list[BBox] = []
+        stored: dict[int, str] = {}
         for at in range(first, last + 1):
             line = lines[at]
             stop = end if at == last else len(line.glyphs)
+            stored[at] = line.stored_part(start if at == first else 0, stop)
             found = [
                 across
                 for (_, char), across in zip(
@@ -505,7 +536,14 @@ def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
                 and min(box[3], y1) - max(box[1], y0) > 0
             ):
                 box = _around([box, line.bbox])
-        places[equation] = box
+                stored[at] = line.stored
+        own = (
+            not any(ch.isalnum() for ch in beside[equation])
+            and (count == 0 or count - 1 in matched)
+            and (count == len(said) or count in matched)
+        )
+        texts = (stored[at] for at in sorted(stored))
+        places[equation] = _Place(box, tuple(filter(None, texts)) if own else ())
     return places
 
 
@@ -541,6 +579,29 @@ RUNNING: Final = (
 _PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
+
+
+def _says_empty(piece: Piece, ink: image_page.Ink | None, frame: BBox) -> bool:
+    """The answer has no content because the page has none: its report names every line the page
+    stores as left out (a running head, a foot) and nothing it could not read, and between the
+    margins nothing is printed but those lines."""
+    report = piece.answer.report
+    out = {n for x in report.left_out for n in _cited_lines(x.get("where") or "")}
+    lines = piece.request.layer
+    if ink is None or not lines or report.unreadable or report.too_dense:
+        return False
+    if any(line.number not in out for line in lines):
+        return False
+    rest = ink.mask.copy()
+    margin = round(ink.height * MARGIN_PLACE_BAND)
+    rest[:margin] = rest[ink.height - margin :] = False
+    across, down = ink.width / (frame[2] - frame[0]), ink.height / (frame[3] - frame[1])
+    for line in lines:
+        x0, y0, x1, y1 = line.bbox
+        top, left = int((y0 - frame[1]) * down), int((x0 - frame[0]) * across)
+        bottom, right = round((y1 - frame[1]) * down) + 1, round((x1 - frame[0]) * across) + 1
+        rest[max(0, top) : max(0, bottom), max(0, left) : max(0, right)] = False
+    return not rest.any()
 
 
 def keep_head(piece: Piece, frame: BBox) -> None:
@@ -630,13 +691,15 @@ def _says(text: str, words: str) -> bool:
     return re.search(rf"(?<!\w){signs}(?!\w)", text.casefold()) is not None
 
 
-def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence[str]) -> str:
-    """What the PDF stores for a display formula: the lines its block cites, without the
-    formula's printed number (on its own line, or in brackets at the end of one)."""
-    if not src:
-        return ""
+def _stored_lines(src: str | None, layer: Sequence[LayerLine]) -> list[str]:
+    """What the PDF stores on the lines a block cites."""
     by_number = {line.number: line.stored for line in layer}
-    lines = [by_number[n] for n in _cited_lines(src) if n in by_number]
+    return [by_number[n] for n in _cited_lines(src or "") if n in by_number]
+
+
+def _without_number(lines: list[str], labels: Sequence[str]) -> str:
+    """What the PDF stores for a display formula (`lines`) without the formula's printed number
+    (on its own line, or in brackets at the end of one)."""
     for label in filter(None, (label.strip("() ") for label in labels)):
         own = [i for i, line in enumerate(lines) if line.strip("() ") == label]
         if own and len(lines) > 1:
@@ -674,16 +737,6 @@ def split_tags(latex: str) -> tuple[str, list[str]]:
     return _TAG.sub("", latex).strip(), [label for label in labels if label.strip("()")]
 
 
-# A sign typed in letters inside words, and what it is.
-_TYPED_SIGNS: Final = {
-    "<->": "\\leftrightarrow",
-    "->": "\\rightarrow",
-    "<-": "\\leftarrow",
-    "=>": "\\Rightarrow",
-    "<=": "\\le",
-    ">=": "\\ge",
-}
-_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|[<>]=|<-(?![\d.])|[<>])")
 _SIGN_IN_WORDS: Final = re.compile(
     r"\\(text(?:rm|bf|it|sf|tt|normal|up)?|mbox)\s*\{([^{}]*[<>][^{}]*)\}"
 )
@@ -696,8 +749,8 @@ def _signs_out(latex: str) -> str:
 
     def cut(found: re.Match[str]) -> str:
         return " ".join(
-            _TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
-            for at, piece in enumerate(_TYPED_SIGN.split(found[2]))
+            TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
+            for at, piece in enumerate(TYPED_SIGN.split(found[2]))
             if piece
         )
 
@@ -803,31 +856,6 @@ def _alternatives(
     named = [d for d in named if d.occurrence]
     result = reading_alternatives.resolve_doubts(stored, named, display)
     return result, (len(result.symbols) if result else 0)
-
-
-def _carrier(units: tuple[int, int, int, int] | None = None, **fields: object) -> Block:
-    """A `Block` used only to hand a box, a label and a grid to the image-page builder's own
-    functions (its schema is the model's output schema of the image-page path; nothing here
-    changes it)."""
-    x0, y0, x1, y1 = units or (0, 0, 0, 0)
-    base: dict[str, object] = {
-        "kind": "paragraph",
-        "x0": x0,
-        "y0": y0,
-        "x1": x1,
-        "y1": y1,
-        "confidence": "high",
-        "level": 0,
-        "marker": "",
-        "runs": [],
-        "latex": "",
-        "label": "",
-        "description": "",
-        "caption": "",
-        "rows": [],
-    }
-    base.update(fields)
-    return Block.model_validate(base)
 
 
 # ------------------------------------------------------------------------------ the text
@@ -940,6 +968,8 @@ class _Walker:
         # table-image, nothing of it kept in the figure), with their boxes and whether the box
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
+        # What stands for each figure whose close-up gave nothing (`note_first_readings`).
+        self.first_readings: list[Fix] = []
         # Pictures whose description stands for writing in them that could not be read: every
         # one but a picture of text or of a table, whose words are its content (`figure`).
         self.pictures: list[tuple[str, BBox]] = []
@@ -1084,7 +1114,7 @@ class _Walker:
             for doubt in doubts:
                 self._doubt(doubt.symbol, doubt.alt)
             return
-        element = image_page._inline_equation(clean, parent_id, box, self.builder, _carrier())
+        element = image_page._inline_equation(clean, parent_id, box, self.builder)
         if element is None:  # no formula to hold them: the words they stand in do
             out.invalid += 1
             out.unconverted += 1
@@ -1336,7 +1366,7 @@ class _Walker:
                 continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
                 parent, box, found_equations = marking
-                element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
+                element = image_page._inline_equation(clean, parent, box, self.builder)
                 if element is not None:
                     found_equations.append(element)
                     mark = _apart("".join(pieces), inline_marker(element.id), text[found.end :])
@@ -1382,10 +1412,7 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                words = table_html.text_latex(piece)
-                if words is None:
-                    return None  # (printed words `\text{}` cannot carry: the speech keeps them)
-                parts.append(words)
+                parts.append(table_html.text_latex(piece))
         return " ".join(parts)
 
     def _labelled(
@@ -1393,8 +1420,7 @@ class _Walker:
     ) -> tuple[str, str | None]:
         """A caption (and its LaTeX line) that starts with printed labels (`_lead`)."""
         if caption_latex is not None:
-            words = table_html.text_latex(labels)
-            caption_latex = None if words is None else f"{words} {caption_latex}"
+            caption_latex = f"{table_html.text_latex(labels)} {caption_latex}"
         return (f"{labels}{caption}" if caption else labels.strip()), caption_latex
 
     def _marked_caption(
@@ -1563,24 +1589,28 @@ class _Walker:
         hint = image_page._clean_literal(src)[:MAX_SOURCE_HINT] if src else None
         return box, usable, hint or None
 
-    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
-        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
-        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
-        the lines the block cites, or those inside the box it gives."""
-        if not out.equations or not src:
-            return
+    def _lines_of(self, src: str | None, box: BBox) -> list[LayerLine]:
+        """The PDF's lines a block cites, or those inside the box it gives."""
+        if not src:
+            return []
         cited = set(_cited_lines(src))
         boxed = _BOX.search(src) is not None
-        lines = [
+        return [
             line
             for line in self.piece.request.layer
             if line.number in cited or (boxed and _middle_in(line.bbox, box))
         ]
-        if not lines:
+
+    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
+        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
+        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
+        the lines the block cites, or those inside the box it gives."""
+        if not out.equations:
             return
-        boxes = printed_places(out.text, lines)
+        lines = self._lines_of(src, box)
+        places = printed_places(out.text, lines) if lines else {}
         out.equations = [
-            e.model_copy(update={"bbox": boxes[e.id]}) if e.id in boxes else e
+            e.model_copy(update={"bbox": places[e.id].box}) if e.id in places else e
             for e in out.equations
         ]
 
@@ -1639,7 +1669,7 @@ class _Walker:
         medium = out.medium or ctx.medium
         reasons = [image_page.IMAGE_PAGE_REASON]
         if kind is Kind.HEADING:
-            reasons.append(f"{layout.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
+            reasons.append(f"{pdf_pages.REASON_IMAGE_HEADING}{min(6, max(1, level or 1))}")
         fields: dict[str, object] = dict(extra or {})
         if out.term_end:
             fields["term_end"] = out.term_end
@@ -1676,7 +1706,7 @@ class _Walker:
         illegible = image_page.count_illegible(out.text)
         self.builder.illegible += illegible
         if kind is not Kind.HEADING:
-            fix = image_page._prose_fix(element, _carrier(), illegible, out.invalid)
+            fix = image_page._prose_fix(element, illegible, out.invalid)
             self.builder.fixes[element_id] = fix
         self._tally(out, medium)
         return element
@@ -1725,10 +1755,17 @@ class _Walker:
             if kind == "words"
             for c in value
         )
-        for kind, value in segments:
+        # (what is printed around each, `_ITEM` for the words of the item it stands in)
+        item = node.attrs.get(_ITEM)
+        alone = alone and item is None
+        around = [_said(v) if isinstance(v, list) else _FORMULA for _, v in segments]
+        before, _, after = (item or f"{'x ' if ctx.footnote else ''}{_HERE}").partition(_HERE)
+        for at, (kind, value) in enumerate(segments):
             if kind == "display":
                 assert isinstance(value, str)
-                if self.display(value, node, ctx, label, alone=alone) and label:
+                said = [before, *around[:at], _HERE, *around[at + 1 :], after]
+                words_around = None if alone else "".join(said)
+                if self.display(value, node, ctx, label, around=words_around) and label:
                     self._label(node, field=True)  # (its equation's number)
                 label = ""
             elif any(c.strip() if isinstance(c, str) else True for c in value):
@@ -1738,16 +1775,17 @@ class _Walker:
                 self.text_block(part, Kind.PARAGRAPH, ctx)
                 own.pop("data-label", None)
 
-    def display(
-        self, latex: str, node: Node, ctx: _Ctx, label: str, *, alone: bool = False
-    ) -> bool:
+    def display(self, latex: str, node: Node, ctx: _Ctx, label: str, *, around: str | None) -> bool:
         """A display formula. Its own `\\tag{n}` is its printed number (`Element.equation_label`),
         as `data-label` is: when both are there and differ, the page's label stands and the
         reviewer decides which is right. False when it had nothing to write.
 
-        `alone`: the block holds this display and nothing else, so the lines it cites are the
-        PDF's own text for it (`Element.text`), which the screens read beside the reading; not
-        when another block cites one of them too (two formulas on one printed line)."""
+        What the PDF prints for it is kept (`Element.text`), which the screens read beside the
+        reading. `around` is None where the block holds this display and nothing else: the
+        lines it cites are the formula's, unless another block cites one of them too (two
+        formulas on one printed line). Else it is the block's words with `_HERE` in the
+        display's place, and what the lines have between those words is the formula's, and its
+        place (`printed_places`)."""
         latex, tags = split_tags(latex)
         clean, doubts = strip_unsure(latex)
         units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
@@ -1762,11 +1800,7 @@ class _Walker:
         self.counts["maths_tags_several"] += several
         request = self.piece.request
         typed = request is not None and request.text_layer_lines > 0  # (a scan has no layer)
-        image_page._add_equation(
-            _carrier(units, kind="equation", latex=clean, label=label or tagged),
-            self.builder,
-            mode="typed" if typed else "untyped",
-        )
+        image_page._add_equation(clean, label or tagged, units, self.builder, typed=typed)
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):
             self.counts["maths_tags_disagree"] += 1
@@ -1785,8 +1819,17 @@ class _Walker:
         self.counts["display_maths"] += 1
         update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint, "doubts": held}
         fix = self.builder.fixes.get(element.id)  # (None: its crop is read by the equation step)
-        if typed and alone and fix is not None and not self._lines_shared(src):
-            update["text"] = _text_of_lines(src, self.piece.request.layer, tags or [label]) or None
+        stored: list[str] = []
+        if typed and fix is not None and around is not None:
+            lines = self._lines_of(src, element.bbox)
+            place_of = printed_places(around, lines).get("here") if lines else None
+            if place_of is not None:
+                update["bbox"] = place_of.box
+                stored = list(place_of.stored)
+        elif typed and fix is not None and not self._lines_shared(src):
+            stored = _stored_lines(src, self.piece.request.layer)
+        if fix is not None and (text := _without_number(stored, tags or [label])):
+            update["text"] = text
             mathml = fix.equation.mathml if fix.equation is not None else ""
             # (a row, and what stands after a line break, is a line of its own on the page)
             rows = mathml.count("<mtr") > 1 or 'linebreak="newline"' in mathml
@@ -1864,7 +1907,7 @@ class _Walker:
             taken = False
             if begun and not head and child is items[0]:
                 index += 1
-                self.blocks(items[0].children, ctx)
+                self.blocks(_as_paragraph(items[0]).children, ctx)
             elif isinstance(child, Node) and child.tag == "li":
                 index = _whole(child.attrs.get("value"), index + 1)
                 # (answer choices with no printed letter are given none)
@@ -2060,7 +2103,7 @@ class _Walker:
         self.builder.add(element)
         for equation in out.equations:
             self.builder.add(equation.model_copy(update={"medium": medium}))
-        fix = image_page._prose_fix(element, _carrier(), 0, out.invalid)
+        fix = image_page._prose_fix(element, 0, out.invalid)
         self.builder.fixes[element_id] = fix
         self.counts["code_blocks"] += 1
         self.counts[f"code_{kind}"] += 1
@@ -2270,9 +2313,9 @@ class _Walker:
             whole = part is parts[0]  # (it carries what is the whole table's)
             at = len(self.builder.elements)
             image_page._add_table(
-                _carrier(
-                    units, kind="table", caption=caption or "" if whole else "", rows=part.rows
-                ),
+                part.rows,
+                caption or "" if whole else "",
+                units,
                 self.builder,
                 caption_latex=caption_latex if whole else None,
             )
@@ -2590,6 +2633,7 @@ class _Walker:
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
         self.counts["figure_tables_lifted"] += len(tables)
+        first = len(self.builder.elements)
         for at, child in enumerate(tables):
             outer = (
                 (node, caption, held, doubts, look.calls if look is not None else [])
@@ -2597,6 +2641,16 @@ class _Walker:
                 else None
             )
             self.table(child, ctx, outer=outer)
+        self._first_reading_stands(look, self._first_fix(first))
+
+    def _first_fix(self, start: int) -> Fix | None:
+        """The first fix of the elements built from `start` on."""
+        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[start:])
+        return next((fix for fix in fixes if fix is not None), None)
+
+    def _first_reading_stands(self, look: Look | None, fix: Fix | None) -> None:
+        if look is not None and look.outcome in _CLOSE_UP_LOST and fix is not None:
+            self.first_readings.append(fix)
 
     def _as_blocks(self, node: Node, ctx: _Ctx) -> None:
         """A figure that is only writing (code, an algorithm, lines of text) is built as that
@@ -2616,8 +2670,8 @@ class _Walker:
         look = self.piece.looks.get(id(node))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
-        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[first:])
-        if fix := next((f for f in fixes if f is not None), None):
+        if fix := self._first_fix(first):
+            self._first_reading_stands(look, fix)
             fix.calls = [*fix.calls, *(look.calls if look is not None else [])]
             if node.attrs.get("data-enough") == "no":
                 _not_enough(fix)
@@ -2732,7 +2786,7 @@ class _Walker:
         checks = check_alt(
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
-        tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
+        tier, required = image_page._tier_checks(Kind.FIGURE, illegible)
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
@@ -2764,6 +2818,8 @@ class _Walker:
         if fix.review != "required" and fix.status is Status.ACCEPTED:
             fix.review = "optional"
         self.builder.fixes[element_id] = fix
+        if not figure.decorative:
+            self._first_reading_stands(look, fix)
         self.counts["figures"] += 1
         if not enough:
             self.counts["figures_not_enough"] += 1
@@ -2878,6 +2934,20 @@ def _cited_as(node: Node, src: str | None) -> Node:
     return replace(node, children=kept)
 
 
+def _as_paragraph(item: Node) -> Node:
+    """`item` with the words it starts with in a paragraph, its blocks citing the lines it does."""
+    at = next(
+        (i for i, c in enumerate(item.children) if isinstance(c, Node) and c.tag not in INLINE),
+        len(item.children),
+    )
+    words = item.children[:at]
+    if any(isinstance(c, Node) or c.strip() for c in words):
+        words = [Node("p", {}, children=words)]
+    return _cited_as(
+        replace(item, children=[*words, *item.children[at:]]), item.attrs.get("data-src")
+    )
+
+
 def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
     """What a list item or a definition starts with, and what stands in it after that: the node
     its own words are written in (itself, or the paragraph it starts with), those words, and the
@@ -2910,9 +2980,28 @@ def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
         alone = not any(isinstance(c, Node) or c.strip() for c in beside)
         if alone and not any(isinstance(c, Node) or c.strip() for c in rest):
             break
-        src = {k: v for k, v in first.attrs.items() if k == "data-src"}
-        return first, before, [Node("p", src, children=tail), *rest]
+        attrs = {k: v for k, v in first.attrs.items() if k == "data-src"}
+        # ("x": the item's marker is printed before its words)
+        attrs[_ITEM] = f"x {_said(before)}{_HERE}{_said(rest) if first is node else ''}"
+        return first, before, [Node("p", attrs, children=tail), *rest]
     return first, words, rest
+
+
+def _said(children: Sequence[Node | str]) -> str:
+    """The words of a block with a marker for each formula, as `printed_places` reads them. A
+    printed label, or the place of an item's marker, is a letter: no word of the block."""
+    out: list[str] = []
+    for child in children:
+        if isinstance(child, str):
+            at = 0
+            for found in formulas(child):
+                out += [child[at : found.start], _FORMULA]
+                at = found.end
+            out.append(child[at:])
+        else:
+            label = "x " if child.tag == "li" or "data-label" in child.attrs else ""
+            out.append(f" {label}{_said(child.children)} ")
+    return "".join(out)
 
 
 def _starts_with_display(children: Sequence[Node | str]) -> bool:
@@ -3080,10 +3169,9 @@ def _cell_parts(text: str, maths: Sequence[str], runs: Sequence[Run]) -> list[Ce
         if at in held:
             piece = held[at][1]
         elif worded:
-            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
             before = " " if words[0].isspace() and parts else ""
             after = " " if words[-1].isspace() else ""
-            piece = _signs_out(f"\\text{{{before}{escaped}{after}}}")
+            piece = words_latex(f"{before}{_lines(line[at:end])}{after}")
         elif not parts or not rest:
             continue
         elif "\n" in line[at:end]:
@@ -3183,9 +3271,7 @@ def _parts_of_table(
     made = [
         image_page.Row(
             cells=[
-                c.model_copy(update={"header": "col"})
-                if at in columns and c.header != "none"
-                else c
+                replace(c, header="col") if at in columns and c.header != "none" else c
                 for c in row.cells
             ]
         )
@@ -3559,8 +3645,7 @@ def build_page(
     model: str | None,
 ) -> Built | None:
     """The page the answer makes, or None when nothing on it was usable. `png` is the page's
-    picture the first request sent (it trims the boxes to the ink as the image-page path
-    does)."""
+    picture the first request sent (it trims the boxes to the ink)."""
     try:
         ink = image_page.Ink(png) if png else None
     except Exception:  # an unreadable picture only costs the trimming
@@ -3626,6 +3711,7 @@ def build_page(
         image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
+    note_first_readings(walker.first_readings)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -3643,7 +3729,7 @@ def build_page(
             continue
         by_kind[element.kind.value] += 1
     blocks = sum(by_kind.values())
-    if blocks == 0:
+    if blocks == 0 and not _says_empty(piece, ink, box):
         return None
     required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
@@ -3673,6 +3759,15 @@ def build_page(
 # writing of a picture of writing or of a table, and the reader that wrote the picture's text out
 # as paragraphs of the page wrote more than that.
 HELD_WRITING_MIN_WORDS = 30
+
+
+def note_first_readings(fixes: Sequence[Fix]) -> None:
+    """One note for the figures of a page whose close-up gave nothing (`fixes`): on the figure, or
+    on the first of several, for all of them."""
+    if fixes:
+        name = "figure.close_up" if len(fixes) == 1 else "page_reader.close_ups"
+        check = Check(name=name, passed=False, severity="warning", code=FIRST_READING_CODE)
+        _put_check(fixes[0], check)
 
 
 def ask_for_lost_writing(

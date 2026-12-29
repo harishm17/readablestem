@@ -7,7 +7,6 @@ auto-generated one, none)."""
 from __future__ import annotations
 
 import hashlib
-import itertools
 import random
 import re
 from pathlib import Path
@@ -16,19 +15,17 @@ import pymupdf
 import pytest
 
 from readablestem.core import structure_move
-from readablestem.core.types import Kind, Status
+from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import figure_step, page_links, source_facts, tagged, text_pass
-from readablestem.pipeline.layout import analyze, heading_levels, stated, tagged_level
+from readablestem.pipeline.pdf_pages import heading_levels, stated, tagged_level
 from readablestem.web import pdf_probe
-from steps_support import figure_element, make_settings
+from steps_support import converted, figure_element, make_settings
 from tagged_support import (
     alternating,
     no_pages_until_loaded,
     pattern_cell_pdf,
-    pattern_table_pdf,
     runnable_page,
-    table_file,
     walled_file,
 )
 from work_support import cpu_limit
@@ -42,15 +39,9 @@ def pdf() -> bytes:
     return FIXTURE.read_bytes()
 
 
-@pytest.fixture(scope="module")
-def layout(pdf):
-    return analyze(pdf)
-
-
-def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf, layout):
-    before = {e.text: e for e in layout.elements if e.text}
-    assert before["Practical tips"].kind is Kind.PARAGRAPH  # layout alone misses it
-    elements = tagged.apply(layout.elements, tagged.read(pdf, [0]))
+def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf):
+    # The offline reader gives every line back as a paragraph: the headings are the tags'.
+    elements = converted(pdf).elements
     by_text = {e.text: e for e in elements if e.text}
     assert by_text["Practical tips"].kind is Kind.HEADING
     assert [tagged_level(e) for e in elements if e.kind is Kind.HEADING] == [1, 2, 3]
@@ -61,9 +52,14 @@ def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf, layout):
     }
 
 
-def test_only_alt_text_that_says_something_is_kept(pdf, layout):
-    elements = tagged.apply(layout.elements, tagged.read(pdf, [0]))
-    figures = [e for e in elements if e.kind is Kind.FIGURE]
+def test_only_alt_text_that_says_something_is_kept(pdf):
+    page = pymupdf.open(stream=pdf)[0]
+    boxes = sorted((info["bbox"] for info in page.get_image_info()), key=lambda box: box[1])
+    pictures = [
+        Element(id=f"p1-e{n}", kind=Kind.FIGURE, page=0, bbox=box, order=n)
+        for n, box in enumerate(boxes)
+    ]
+    figures = tagged.apply(pictures, tagged.read(pdf, [0]))
     # The first picture's alt text; Word's own sentence and the missing one are dropped.
     assert [f.source_alt for f in figures] == [ALT, None, None]
     assert tagged.read(pdf, [0]).alt_cut == 0
@@ -168,7 +164,7 @@ def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree()
     assert [f.alt for f in stated.tags(page).figures] == ["A neutral figure"]
 
     # a role named in Latin-1, not UTF-8 ("Titre" with an accent), is mapped as any other, and
-    # costs the page none of its stated figures, headings or tables
+    # costs the page none of its stated figures and headings
     def titled(f):
         heading = f"/T << /MCID 2 >> BDC BT /{f} 11 Tf 72 720 Td (Heading words) Tj ET EMC\n"
         return heading + content(f)
@@ -177,8 +173,6 @@ def test_an_element_below_a_type_the_file_does_not_define_is_still_in_the_tree()
     found = stated.tags(_marked_page(titled, kids, roles="/Titre#E9 /H1"))
     assert [f.alt for f in found.figures] == ["A neutral figure"]
     assert found.headings == ((1, "Heading words"),)
-    latin = re.sub(rb"/S/P(?=[^A-Za-z])", b"/S/Titre#E9", table_file([_FIRST]))
-    assert [_grid(t) for t in _tables(latin)] == [_FIRST[4]]
 
 
 def test_a_page_whose_tree_cannot_be_read_gives_no_figures_and_never_raises():
@@ -603,12 +597,6 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     found = tagged.read(pattern_cell_pdf("Figure"), [0])
     assert found.alt_count == 1
     assert len(stated.tags(runnable_page(pattern_cell_pdf("Figure"))).figures) == 1
-    # a Table drawn only so is built from its stated grid too, whether the pattern is in the
-    # page's own resources or in those of a form the page paints
-    for through in ("page", "form"):
-        (grid,) = _tables(pattern_table_pdf(through))
-        assert "stated table grid" in grid.reasons[-1]
-        assert _grid(grid)[1] == ["alpha", "12", "3"]
 
     # MuPDF's own walk of the tree costs it 15 s for a page that alternates between two Figures
     # 10,000 times behind 100,000 listings of one small element, and as much inside a tiling cell
@@ -818,162 +806,6 @@ def test_an_element_whose_kids_are_all_on_cut_pages_does_not_claim_a_kept_pages_
     ]
     assert len(kids) == 1
     assert not re.search(r"(?<![\w/])0(?![\w])", re.sub(r"<<.*?>>", "", kids[0], flags=re.S))
-
-
-# ----------------------------------------------------------------- the tables the file states
-
-_FIRST = (72, 100, [80, 80, 80], 18, [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]])
-_SECOND = (72, 164, [120, 120], 18, [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]])
-
-
-def _tables(data):
-    return [e for e in analyze(data).elements if e.kind is Kind.TABLE]
-
-
-def _grid(element):
-    cells = element.table.cells
-    return [[c.text for c in cells if c.row == r] for r in range(element.table.rows)]
-
-
-def test_two_tables_the_file_states_stay_two_tables_each_to_its_own_rules():
-    # The structure tree is off the reader the table detector uses, so the tables are the file's
-    # to state: where the cells are, and where the grid ends.
-    # (the file lists a row's shading beside its cells, as a `Span` that owns no character)
-    first, second = _tables(table_file([_FIRST, _SECOND], shaded_row=(0, 1)))
-    assert _grid(first) == [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]]
-    assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
-    assert first.table.header_rows == 1
-    # a first row the file states as the header that holds a value ("20") reads as data, as it
-    # does in any table (a calendar's first entry is not what the columns are called)
-    dates = [["March", "20", "Monday"], ["April", "3", "Friday"], ["May", "9", "Sunday"]]
-    (calendar,) = _tables(table_file([(72, 100, [80, 80, 80], 18, dates)]))
-    assert _grid(calendar) == dates and calendar.table.header_rows == 0
-    # a grid whose cell borders are drawn one cell at a time, with a gap between the rows, has
-    # its empty middle column on those borders
-    widths = [60, 150, 60]
-    borders = "0.6 w " + " ".join(
-        f"{72 + sum(widths[:c])} {727 - 18 * r} {w} 15 re S"
-        for r in range(3)
-        for c, w in enumerate(widths)
-    )
-    rows = [["a", "", "c"], ["1", "", "3"], ["4", "", "6"]]
-    (gapped,) = _tables(table_file([(72, 100, widths, 18, rows, False)], drawn=borders))
-    (middle,) = [c for c in gapped.table.cells if (c.row, c.col) == (0, 1)]
-    assert (middle.bbox[0], middle.bbox[2]) == (pytest.approx(132.0), pytest.approx(282.0))
-    # each ends at its own outer rule, though the text of the second stops well short of it
-    assert (first.bbox[2], second.bbox[2]) == (pytest.approx(312.0), pytest.approx(312.0))
-    assert first.bbox[3] < second.bbox[1]
-    # the page has no other text of the cells: it is in the tables, and the sentence is left
-    elements = analyze(table_file([_FIRST, _SECOND])).elements
-    assert [e.text for e in elements if e.kind is Kind.PARAGRAPH] == ["Results of the trial"]
-    # and each character of the page is one element's: the tables hold their cells' glyphs only
-    held = sorted(r for e in elements for r in e.owned_glyphs)
-    assert all(a[0] != b[0] or a[2] <= b[1] for a, b in itertools.pairwise(held))
-
-
-def test_a_stated_table_keeps_the_cells_that_cover_more_than_one_row_or_column():
-    rows = [
-        [("site", 2, 1), ("yield", 1, 2)],
-        ["dry", "wet"],
-        ["north", "12", "15"],
-        [("south", 2, 1), "9", "11"],
-        ["8", "10"],
-    ]
-    (table,) = _tables(table_file([(72, 100, [80, 80, 80], 18, rows)]))
-    assert "stated table grid" in table.reasons[-1]
-    spans = {c.text: (c.row, c.col, c.row_span, c.col_span) for c in table.table.cells}
-    assert spans["site"] == (0, 0, 2, 1) and spans["yield"] == (0, 1, 1, 2)
-    assert spans["south"] == (3, 0, 2, 1) and spans["10"] == (4, 2, 1, 1)
-    assert len(spans) == len(table.table.cells) == 12
-    # a file whose spans do not make a grid (a cell said to be one row high that the page paints
-    # over two) states none
-    rows[0][0] = ("site", 1, 1)
-    assert not any(
-        "stated table grid" in r
-        for t in _tables(table_file([(72, 100, [80, 80, 80], 18, rows)]))
-        for r in t.reasons
-    )
-
-
-def test_a_drawing_in_a_cell_of_a_stated_table_stays_a_drawing():
-    rows = [["h1", "h2"], ["one", "two"], ["three", "four"]]
-    data = table_file([(72, 100, [120, 120], 30, rows)], figure_in_cell=(0, 2, 1))
-    (table,) = _tables(data)
-    assert _grid(table) == rows
-    figures = [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
-    assert len(figures) == 1 and figures[0].bbox[1] >= table.bbox[1]
-
-
-def test_a_stated_tables_frame_is_all_its_own_and_stays_on_the_page():
-    # A table the page cannot show (its cells stand at the corners of the page) is no obstacle to
-    # the table among them: this one is built to the whole of its ruled frame, which leaves no
-    # drawing behind over it.
-    corners = (20, 30, [540, 20], 365, [["w00", "w01"], ["w10", "w11"]], False)
-    inner = (72, 500, [80, 80, 80], 18, [["a", "b", "c"], ["1", "", "3"], ["4", "5", "6"]])
-    data = table_file([corners, inner], ragged=0)
-    (table,) = _tables(data)
-    assert table.bbox[2] == pytest.approx(312.0)
-    assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
-    # a drawing that lies close under the table (a bar chart 2 points below) is not its frame
-    bars = "0.8 w 72 236 240 50 re S 0 g " + " ".join(
-        f"{82 + 40 * k} 236 24 {10 + 8 * k} re f" for k in range(5)
-    )
-    chart = analyze(table_file([inner], drawn=bars)).elements
-    (figure,) = [e for e in chart if e.kind is Kind.FIGURE]
-    assert figure.bbox[1] >= 554 and figure.bbox[3] == pytest.approx(606)
-    # a frame that runs on past the edge of the page is not followed past it
-    edge = (515, 100, [40, 40], 18, [["x", "y"], ["7", "8"]])
-    (table,) = _tables(table_file([edge], drawn="0.6 w 595 82 40 18 re S"))
-    assert table.bbox[2] <= 595
-    # a column with no text at an edge is the table's, its rules too, though the text of the next
-    # column sits flush against the rule between them: no drawing is left of them over the table
-    empty = [["", "b", "c"], ["", "1", "3"], ["", "5", "6"]]
-    for rows in (empty, [row[::-1] for row in empty]):
-        data = table_file([(72, 300, [80, 80, 80], 18, rows)], inset=2)
-        (table,) = _tables(data)
-        edges = {round(x) for c in table.table.cells for x in (c.bbox[0], c.bbox[2])}
-        assert edges == {72, 152, 232, 312} and table.bbox[0] == 72 and table.bbox[2] == 312
-        assert not [e for e in analyze(data).elements if e.kind is Kind.FIGURE]
-
-
-def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbour():
-    # The tree gives the first table's last row one cell fewer than the page paints: not a table
-    # the page can show, so its text stays text, in order, and the second table is as before.
-    elements = analyze(table_file([_FIRST, _SECOND], ragged=0)).elements
-    (second,) = [e for e in elements if e.kind is Kind.TABLE]
-    assert _grid(second) == [["x", "y"], ["7", "8"], ["9", "10"], ["11", "12"]]
-    text = [e.text for e in elements if e.kind is Kind.PARAGRAPH]
-    assert text[0] == "Results of the trial"
-    assert text[1:] == ["a", "b", "c", "1", "3", "4", "5", "6"]
-    # a file that says nothing of its structure is read as it was: no stated table
-    assert not _tables(table_file([_FIRST, _SECOND], tree="none"))
-    # A stated table of "name | formula" is what the page's own path reads as a paragraph and a
-    # display equation for each pair, so that is what the student gets; a table of values stays one
-    pairs = [["Cost", "f(x) = x^2 + 1"], ["Total", "g(x) = 2x + 3"]]
-    elements = analyze(table_file([(72, 100, [120, 200], 18, pairs, False)])).elements
-    assert not [e for e in elements if e.kind is Kind.TABLE]
-    equations = [e.text for e in elements if e.kind is Kind.EQUATION]
-    assert equations == ["f(x) = x^2 + 1", "g(x) = 2x + 3"]
-    values = [["Cost", "12 kg"], ["Total", "7 kg"], ["Mass", "5 kg"]]
-    (kept,) = _tables(table_file([(72, 100, [120, 200], 18, values, False)]))
-    assert _grid(kept) == values
-    # One cell the page's path writes as an equation does not make a table of data one: a
-    # function-value table with negative numbers (a lone "-2" is a paragraph there), ruled or not
-    signed = [["x", "f(x)"], ["-2", "4"], ["-1", "1"], ["0", "0"]]
-    for ruled in (False, True):
-        (kept,) = _tables(table_file([(72, 100, [120, 200], 20, signed, ruled)]))
-        assert _grid(kept) == signed
-
-
-def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
-    with cpu_limit(15):
-        tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
-    assert [t.table.rows for t in tables] == [3, 4]
-    # A cell of thousands of Figures and rules all over the table: each rule has to be told from
-    # the Figures near it, which is not a question for every Figure.
-    with cpu_limit(30):
-        tables = _tables(table_file([_FIRST, _SECOND], crowd=(3000, 3000)))
-    assert [t.table.rows for t in tables] == [3, 4]
 
 
 # ----------------------------------------------------------------- the figure step

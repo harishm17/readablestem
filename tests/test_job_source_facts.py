@@ -12,7 +12,7 @@ import pymupdf
 import pytest
 
 from readablestem.pipeline import tagged
-from readablestem.pipeline.layout import stated
+from readablestem.pipeline.pdf_pages import stated
 from readablestem.pipeline.source_facts import measure, structure_parts
 from tagged_support import runnable_page
 

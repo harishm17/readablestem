@@ -3,13 +3,13 @@
 A PDF exported from Word or PowerPoint with "tag" turned on carries a structure tree: each
 heading is an `H1` to `H6` element, each picture a `Figure` element with the author's
 `Alt` text and a `BBox`. `source_facts` counts them for the before/after card; this module
-uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
+uses them as proposals (T2-18, docs/pdf-pages.md "Tagged PDFs"):
 
 - a tagged heading is evidence for the line it covers (`REASON_TAGGED`, "tagged heading
   h2"): the line is a heading even in body-size regular type, and its level is the tag's.
   The tag is the author's own statement, so a heading with it is not an uncertain one
   (`heading_step`). Only a line whose text is the tag's text is touched; a tag over text
-  that layout split or joined differently is ignored.
+  that the page reader split or joined differently is ignored.
 - a picture's alt text goes onto the figure element (`Element.source_alt`) when it says
   something (`validate.check_alt` finds no error; Word's "A picture containing text,
   Description automatically generated" and "Picture 3" are placeholders that do not).
@@ -17,7 +17,7 @@ uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
   model gives no usable description. It never goes into the output on its own.
 
 Reading never fails a conversion: a PDF whose tags cannot be read gives none. Headings and
-figures come from the one reader of the structure tree (`layout.stated`): the file's tree is
+figures come from the one reader of the structure tree (`pdf_pages.stated`): the file's tree is
 read from the private key it was moved to (`core.structure_move`), never by MuPDF. A heading is an
 element whose standard type (the roles mapped) is `H1` to `H6`, with the characters its own marked
 sequences own, whatever level the rest of the page can be stated at (`stated.tags`). One whose own
@@ -37,8 +37,8 @@ import pymupdf
 
 from readablestem.core import structure_move
 from readablestem.core.types import BBox, Element, Kind
-from readablestem.pipeline import layout, validate
-from readablestem.pipeline.layout import REASON_TAGGED, stated
+from readablestem.pipeline import pdf_pages, validate
+from readablestem.pipeline.pdf_pages import REASON_TAGGED, stated
 
 log = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def read(pdf_bytes: bytes, pages: Iterable[int]) -> TaggedPdf:
     """The tagged headings and figure alt texts of the analysed `pages` (0-based); empty
     for an untagged PDF. Never raises. Holds layout's PyMuPDF lock."""
     wanted = set(pages)
-    with layout._LOCK:
+    with pdf_pages._LOCK:
         pymupdf.TOOLS.mupdf_display_errors(False)
         pymupdf.TOOLS.mupdf_display_warnings(False)
         try:

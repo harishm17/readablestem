@@ -119,11 +119,9 @@ class Profile:
     def apply(self, settings: Settings) -> Settings:
         """`settings` with every behaviour setting set to the profile's value; the rest
         (secrets, addresses, limits) kept."""
-        from readablestem.config import PROVIDER_LIMIT_DEFAULTS, Settings
+        from readablestem.config import Settings
 
-        # A provider default cap is left out, so the profile's provider brings its own.
-        unset = {n for n in PROVIDER_LIMIT_DEFAULTS["openai"] if n not in settings.model_fields_set}
-        values = settings.model_dump(exclude=unset)
+        values: dict[str, Any] = settings.model_dump()
         values |= {name: (None if v == UNSET else v) for name, v in self.settings.items()}
         return Settings(**values)
 

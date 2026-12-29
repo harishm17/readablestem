@@ -13,10 +13,8 @@ import pytest
 from PIL import Image
 
 from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.eval.answers import CachedClient, answer_key
 from readablestem.models.fake import FakeVisionClient
-from readablestem.models.openai_client import OpenAIVisionClient
 from readablestem.pipeline import page_reader, page_reader_pass
 
 ANSWER = "<page_html><p>Hello</p></page_html><page_report>{}</page_report>"
@@ -64,14 +62,6 @@ def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_pat
     )
     read = page_reader.read_page(cut, pdf, 0, model="claude-sonnet-5-6")
     assert read.cut_off and read.text == "<page_html><p>Hel" and not read.finished
-
-    # OpenAI does not answer in free text: an outcome, nothing sent.
-    guard = InMemorySpendGuard(cap_usd=1.0)
-    openai_client = OpenAIVisionClient(
-        settings(), JobBudget(guard=guard, max_usd=1.0, max_calls=10)
-    )
-    nothing, skipped = openai_client.run_text(built.request)
-    assert nothing is None and skipped.outcome == "skipped" and skipped.cost_usd == 0.0
 
 
 def test_a_picture_the_provider_would_shrink_is_sent_once_more_at_the_size_it_names(

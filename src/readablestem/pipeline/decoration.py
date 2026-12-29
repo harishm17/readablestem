@@ -4,8 +4,7 @@
 when something other than the figure model's word says it is decoration:
 
 - `REPEATED`: the same picture (the same crop, pixel for pixel) on at least half of the
-  document's pages, and on two or more: a logo or a banner, the rule layout uses for what
-  repeats on the pages (`layout._MarginFilter`), here for pictures in the body;
+  document's pages, and on two or more: a logo or a banner;
 - `SHAPE`: a rule, a band at least `RULE_RATIO` times as long as it is thick and at most
   `RULE_MAX_PT` thick;
 - `PERSON`: a person marked it as decoration on the review screen ("Decorative"), or

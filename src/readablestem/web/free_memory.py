@@ -12,7 +12,7 @@ from pathlib import Path
 from readablestem.core import sandbox
 
 # Two documents at their peak took 3.6 GB in all: 100 photographed pages, and 20 beside them, with
-# their finished pages made at the same moment (docs/deploy-railway.md, "Memory"). About 0.25 GB of
+# their finished pages made at the same moment (docs/deploy-railway.md, "Sizing"). About 0.25 GB of
 # that is the web process at rest, in use already, and 0.9 GB two uploads of 81 MB. Every place for
 # uploads taken by the largest and heaviest files measured is 2.4 GB: 900 MB in the web process
 # and three checks of 483 MB. In all 4.9 GB.

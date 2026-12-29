@@ -24,10 +24,10 @@ BOLD_V, BOLD_X, BOLD_Y = "\U0001d42f", "\U0001d431", "\U0001d432"  # MATHEMATICA
 DOUBLE_R = "\u211d"  # DOUBLE-STRUCK CAPITAL R, the reals
 
 
-def equation(text: str | None, latex: str, *, regular: str | None = None, display="inline"):
+def equation(text: str | None, latex: str, *, display="inline"):
     element = Element(
         id="p1-e1", kind=Kind.EQUATION, page=0, bbox=(100, 100, 130, 112), order=1,
-        text=text, font_size=10, display=display, regular_letters=regular,
+        text=text, font_size=10, display=display,
     )  # fmt: skip
     fix = Fix(
         element_id="p1-e1",
@@ -42,15 +42,15 @@ def equation(text: str | None, latex: str, *, regular: str | None = None, displa
 
 
 @pytest.mark.parametrize(
-    ("text", "latex", "regular", "label", "fixed"),
+    ("text", "latex", "label", "fixed"),
     [
-        ("𝛚", r"\omega", None, "Use bold ω", r"\boldsymbol{\omega}"),
-        (f"{BOLD_V} = 3", r"v = 3", None, "Use bold v", r"\mathbf{v} = 3"),
-        (DOUBLE_R, "R", None, "Use double-struck R", r"\mathbb{R}"),
+        ("𝛚", r"\omega", "Use bold ω", r"\boldsymbol{\omega}"),
+        (f"{BOLD_V} = 3", r"v = 3", "Use bold v", r"\mathbf{v} = 3"),
+        (DOUBLE_R, "R", "Use double-struck R", r"\mathbb{R}"),
     ],
 )
-def test_a_meaning_level_style_difference_gets_a_one_click_fix(text, latex, regular, label, fixed):
-    element, fix = equation(text, latex, regular=regular)
+def test_a_meaning_level_style_difference_gets_a_one_click_fix(text, latex, label, fixed):
+    element, fix = equation(text, latex)
     c = compare_equation(element, fix)
     assert c.meaning
     suggestion = suggest_fix(element, fix, c)

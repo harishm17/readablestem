@@ -54,9 +54,6 @@ def test_deleting_does_not_promise_more_than_it_does(tmp_path):
     assert "Anthropic deletes inputs and outputs within 30 days, or later for content" in text
     assert "hash of your address is kept until tomorrow" in text
     assert 'href="/privacy">privacy notice</a>' in text
-    other = WebEnv(tmp_path / "b", signup_mode="open", model_provider="openai")
-    _, text = account_pages(other, ALICE)
-    assert "See OpenAI's API data policies" in text and "Anthropic" not in text
 
 
 def test_the_privacy_notice_names_what_deletion_does_not_reach(tmp_path):

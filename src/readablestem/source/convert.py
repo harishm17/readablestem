@@ -91,29 +91,15 @@ class _SourceRun(pipeline._Run):
         self.crops[element.id] = png
         if element.id in self.fixes:
             return
-        if self.stop.scope is not None:
-            self.fixes[element.id] = pipeline._failed(element, self.stop.reason())
-            self.step_done(element)
-            return
-        if self.cache is not None:
-            key = pipeline.step_key(
-                element, png, self.contexts.get(element.id), self.options, self.settings
-            )
-            if (kept := self.cache.lookup(element, key)) is not None:
-                self.fixes[element.id] = kept
-                self.step_done(element)
-                return
-            self.keys[element.id] = key
         import contextvars
         from functools import partial
 
         work = partial(
             pipeline._run_step,
-            pipeline._Task(element, png, self.contexts.get(element.id), None),
+            pipeline._Task(element, png, self.contexts.get(element.id)),
             client=self.client,
             settings=self.settings,
             stop=self.stop,
-            observer=self.observer,
         )
         context = contextvars.copy_context()
         self.futures[self.pool.submit(lambda: context.run(work))] = element
@@ -403,22 +389,21 @@ def _finish(
     page_list = [0]
     counts = Counter(e.kind.value for e in elements)
     pipeline._send(stage_progress, "layout", 1, 1, dict(counts))
+    stop = pipeline._Stop()
+    sending = pipeline._Sending(client, call_observer, stop)
     run = _SourceRun(
         pdf_bytes=b"",
         settings=settings,
-        options=options,
         stage_progress=stage_progress,
-        client=client,
+        client=pipeline._cached(sending, step_cache, settings),
         pages=pipeline._Pages(page_list, progress),
         contexts=pipeline.context_texts(elements),
         pool=ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="step"),
-        stop=pipeline._Stop(),
+        stop=stop,
         fixes=dict(reading.fixes),
         crops={},
         page_ms=Counter(),
         futures={},
-        cache=step_cache,
-        observer=call_observer,
         images=dict(reading.images),
     )
     watch.stage("steps")

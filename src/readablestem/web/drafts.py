@@ -1,4 +1,4 @@
-"""The page of a document (`routes.jobs`), kept for the next request of the same version.
+"""The page of a document (`routes.files`), kept for the next request of the same version.
 
 A draft is made from the stored result in the checker's words and never stored, and one review
 asks for it again and again: the frame beside each page of the PDF, the job page's preview, "view",
@@ -8,7 +8,7 @@ way while somebody turns its pages, which would otherwise read it from the datab
 
 - The caller names everything the page is made from (`made_from`); any difference is another page.
   Nothing has to be told of a write, so several web processes are each right on their own.
-- It sits behind the routes' access check (`routes.jobs.current_file`), which every request
+- It sits behind the routes' access check (`routes.files.current_file`), which every request
   passes before anything is looked up here.
 - At most `CACHE_BYTES` in all and `LARGEST` for one page: a bigger page is made again for each
   request. One page for each document: a new version takes the place of the one before.
@@ -54,7 +54,7 @@ _LOCKS_GUARD = threading.Lock()
 @contextlib.contextmanager
 def alone(session: Session, job_id: str) -> Generator[None]:
     """One request at a time for this document's page, a draft or the file that is stored
-    (`routes.jobs._remade`). The others wait for it with no connection, no longer than for a turn
+    (`routes.files._remade`). The others wait for it with no connection, no longer than for a turn
     (`drawing.wait_for`)."""
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault(job_id, threading.Lock())

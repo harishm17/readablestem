@@ -7,7 +7,7 @@ brackets and the pieces of built-up ones, so the text layer gives U+FFFD or one 
 private-use codes. The file still names each glyph, inside the embedded font program, and
 `glyph-names.tsv` (data/README.md) says which character each name is.
 
-`recover` is the second step of the ladder `layout._text_blocks` runs, for the glyphs the
+`recover` is the second step of the ladder `page_text._text_blocks` runs, for the glyphs the
 file's own table left undecoded (the first step is MuPDF's; a font whose slot names are not
 in the data file, the MathTime fonts, has its own names in `font_codes`, asked first);
 `font_codes.remap` is the third
@@ -181,18 +181,6 @@ def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
             text = _stroked(span, char) if name == _STROKE else name and character(name)
         if text:
             char["c"] = text
-
-
-def stroke_glyphs(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> set[int]:
-    """`id` of each undecoded character of `blocks` that `recover` reads as a stroke over the l or
-    L beside it: the file names its glyph `suppress` (`_STROKE`) and the font's table does not
-    read it otherwise. Nothing is changed; the plain text layer shows what layout does with them."""
-    missing = _missing(blocks)
-    return {
-        id(char)
-        for (span, char), found in zip(missing, _names_of(page, missing), strict=True)
-        if found == {_STROKE} and font_codes.named(_base(span["font"]), char["c"], found) is None
-    }
 
 
 def mark_gaps(blocks: list[dict[str, Any]]) -> None:

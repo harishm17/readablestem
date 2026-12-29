@@ -29,8 +29,8 @@ a document that keeps the processor busy, on a machine with one, it gets a third
 Two files read from their source never convert together: they take one lock (`sandbox.exclusive`),
 so the second would hold a place and wait. A Word file read from the file itself converts alone,
 like a long LaTeX file: its sandbox counts this service's threads against a limit worked out when
-it starts (docs/security.md, "Limits"), and the threads of a second document leave pandoc no room
-for its own (LaTeXML starts none, so nothing beside it can hold it up).
+it starts (docs/security.md, "Landlock backend"), and the threads of a second document leave pandoc
+no room for its own (LaTeXML starts none, so nothing beside it can hold it up).
 
 `replay` plays the same rule forward for the place and the wait the job page gives.
 """

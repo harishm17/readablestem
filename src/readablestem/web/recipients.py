@@ -1,8 +1,7 @@
 """Who receives what a person uploads: the one list the public pages are written from.
 
-`recipients(settings)` is built from the settings, so the privacy page, the account deletion
-notes and the launch checks (`ops.launch`) cannot disagree about it: the model provider
-(`MODEL_PROVIDER`) and the host.
+The privacy page, the account deletion notes and the launch checks (`ops.launch`) read
+`RECIPIENTS`, so they cannot disagree about it: the model provider and the host.
 `privacy_context` is what the /privacy route renders; `notice_text` renders that same page for
 the launch checks and strips it to text, so they test what a visitor would read.
 
@@ -43,7 +42,8 @@ from readablestem.web.retention import WEEK_DAYS
 if TYPE_CHECKING:
     from readablestem.config import Settings
 
-MODEL_COMPANIES = {"anthropic": "Anthropic", "openai": "OpenAI"}
+# The company that gets pictures of equations and figures.
+MODEL_COMPANY = "Anthropic"
 
 
 @dataclass(frozen=True)
@@ -61,18 +61,8 @@ class Recipient:
         return "model" in self.purposes
 
 
-def recipients(settings: Settings) -> list[Recipient]:
-    """Every recipient the settings turn on, model provider first, one entry per company."""
-    return [
-        Recipient(MODEL_COMPANIES[settings.model_provider], ("model",)),
-        Recipient("Railway", ("hosting",)),
-    ]
-
-
-def model_vendor(settings: Settings) -> str:
-    """The company that gets pictures of equations and figures: the recipient with the
-    "model" purpose, so a line that names it stays true if the provider changes."""
-    return next(r.name for r in recipients(settings) if "model" in r.purposes)
+# Every recipient, model provider first, one entry per company.
+RECIPIENTS = (Recipient(MODEL_COMPANY, ("model",)), Recipient("Railway", ("hosting",)))
 
 
 # ----------------------------------------------------------------------- what is sent
@@ -93,9 +83,8 @@ class Material:
     page lists it as a coming change with this day, and a production start that turns it on
     earlier is refused. `whole_pages`: it is a picture of a whole page, not
     of a part of one. `replaces`: the rows this one covers, not listed as sent while it is on
-    (the privacy page's dated list keeps them, `stated_material`); `rewords`: what other rows say
-    while it is on, as (key, fields), so that no two rows on one page contradict each other.
-    `to` is filled by `sent_material`."""
+    (the privacy page's dated list keeps them, `stated_material`). `to` is
+    filled by `sent_material`."""
 
     key: str
     switches: tuple[str, ...]
@@ -107,7 +96,6 @@ class Material:
     to: tuple[str, ...] = ()
     starts: date | None = None
     replaces: tuple[str, ...] = ()
-    rewords: tuple[tuple[str, dict[str, Any]], ...] = ()
 
     @property
     def stated_text(self) -> str:
@@ -122,11 +110,10 @@ class Material:
 # print them. Adding a kind is one row here: the privacy page, the offices page, its
 # summary and the launch check all read this list.
 # Senders (grep the callers of `VisionClient.run`): equation_step and figure_step send the
-# cut-outs; table_step the tables;
-# notation_memory adds to the equation request; image_page the scanned
-# pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
-# 400 dpi figure close-ups; second_look the same pages once more, with the page as built;
-# web.reread the regions and cells read from the review screen.
+# cut-outs; notation_memory adds to the equation request; page_reader and
+# page_reader_figures (`page_reader_pass`) the reader's pages and the 400 dpi figure close-ups;
+# second_look the same pages once more, with the page as built; web.reread the regions and cells
+# read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
         key="cutouts",
@@ -138,14 +125,6 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 10, 7),
     ),
     Material(
-        key="tables",
-        switches=(),
-        what="Pictures of the tables cut from your file, to rebuild them as tables.",
-        stored="The rebuilt table is kept with the document.",
-        label="Pictures of tables",
-        stated=date(2026, 10, 9),
-    ),
-    Material(
         key="notation",
         switches=(),
         what="For a document you upload for one of your courses, that course's notation (its "
@@ -155,28 +134,11 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 10, 9),
     ),
     Material(
-        key="reading_order",
-        switches=(),
-        what="A picture of each whole page, with its lines of text as a numbered list, so a "
-        "model can say which lines belong together and in what order to read them.",
-        stored="Only the grouping and the order that come back are used; the text of your "
-        "document stays the text of your file.",
-        label="Pictures of whole pages, with their lines of text, to group and order the text",
-        # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
-        # production (privacy.html, "Changes to this notice": before it takes effect).
-        # `stated` is the day (UTC) the page saying so went live in production (main
-        # f47e0ecc, deployed 2026-11-27).
-        stated=date(2026, 11, 27),
-        starts=date(2026, 11, 28),
-        whole_pages=True,
-    ),
-    Material(
         key="page_reader",
         switches=("feature_page_reader",),
         what="A picture of each typed page that holds math, with the page's own text, for "
         "ReadableSTEM to read the page, also when the page has handwriting or a picture on it; "
-        "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
-        "and handwritten pages are sent only when you ask for them to be converted.",
+        "and, for a figure that needs a closer look, a larger picture of that figure.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
@@ -193,8 +155,7 @@ MATERIALS: tuple[Material, ...] = (
         what="A picture of every page of a PDF, with the page's own text, for ReadableSTEM to read "
         "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
         "A file that is made into a PDF to be converted is sent the same way. "
-        "A page with nothing on it is not sent, and scanned and handwritten pages are sent only "
-        "when you ask for them to be converted.",
+        "A page with nothing on it is not sent.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
@@ -204,39 +165,15 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 12, 24),
         starts=date(2026, 12, 26),
         whole_pages=True,
-        # While it is on, the pages the row above names are among these, and the other rows say
-        # what they still send beside them.
-        replaces=("page_reader",),
-        rewords=(
-            (
-                "reading_order",
-                {
-                    "what": "For a page of a PDF that could not be read from its picture, that "
-                    "picture again, with the page's lines of text as a numbered list, so a model "
-                    "can say which lines belong together and in what order to read them.",
-                    "stored": "Only the grouping and the order that come back are used; the text "
-                    "of such a page stays the text of your file.",
-                },
-            ),
-            (
-                "page_reader_scans",
-                {
-                    "what": "If you check “Convert scanned or handwritten pages”, ReadableSTEM "
-                    "also takes each scanned or handwritten page, and each page of drawings with "
-                    "no text it can use: a picture of the whole page, with any text the file holds "
-                    "for it, and a larger picture of a figure that needs a closer look, to read "
-                    "it.",
-                },
-            ),
-        ),
+        # While it is on, the pages the row above names are among these.
+        replaces=("page_reader", "page_reader_scans"),
     ),
     Material(
         key="page_reader_scans",
         switches=("page_reader_scans",),
-        what="If you check “Convert scanned or handwritten pages”, ReadableSTEM also takes "
-        "each scanned or handwritten page and each typed page with something its text cannot "
-        "explain: a picture of the whole page, with the page's own text, and a larger picture "
-        "of a figure that needs a closer look, to read it.",
+        what="For each typed page with something its text cannot explain, a picture of the whole "
+        "page, with the page's own text, and a larger picture of a figure that needs a closer "
+        "look, to read it.",
         stored="The page as read is kept with the document, and what it read that needs your "
         "decision is shown to you to decide.",
         label="Pictures of scanned, handwritten and other pages converted when you ask for scans",
@@ -263,13 +200,30 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="scanned_pages",
         switches=("feature_image_pages",),
-        what="If you check “Convert scanned or handwritten pages”, a picture of each scanned "
-        "or handwritten page, and of parts of it that need a second look, to read it.",
+        what="If you ask for it, a picture of each scanned or handwritten page, to read it.",
         stored="The text read from the page is kept with the document, and what it read that needs "
         "your decision is shown to you to decide.",
         label="Pictures of scanned or handwritten pages you ask to have converted",
         stated=date(2026, 10, 21),
         whole_pages=True,
+    ),
+    Material(
+        key="every_scanned_page",
+        switches=("feature_image_pages",),
+        what="A picture of every scanned or handwritten page of a PDF, and of every page of "
+        "drawings with no text ReadableSTEM can use, with any text the file holds for it, to read "
+        "the page; and larger pictures of the parts of it that need a closer look.",
+        stored="The page as read is kept with the document, and what it read that needs your "
+        "decision is shown to you to decide.",
+        label="Pictures of every scanned or handwritten page, without a box to check",
+        # Sent only when asked for before. Stated in public as a coming change (privacy.html,
+        # "Changes to this notice") before the release that sends them starts: a production start
+        # is refused before `starts` (`ops.launch.sent_material_problems`).
+        stated=date(2026, 12, 29),
+        starts=date(2026, 12, 30),
+        whole_pages=True,
+        # The row for pages that were asked for; the dated list keeps it.
+        replaces=("scanned_pages",),
     ),
     Material(
         key="review_reads",
@@ -294,13 +248,11 @@ def material_on(material: Material, settings: Settings) -> bool:
 
 def sent_material(settings: Settings) -> list[Material]:
     """Every kind of material these settings send to a model, each with the company that
-    receives it (`to`): the model provider. A row that is on may cover others and say how the
-    rest read beside it (`Material.replaces`, `Material.rewords`)."""
-    vendor = model_vendor(settings)
+    receives it (`to`): the model provider. A row that is on may cover others
+    (`Material.replaces`)."""
     on = [m for m in MATERIALS if material_on(m, settings)]
     covered = {key for m in on for key in m.replaces}
-    said = {key: fields for m in on for key, fields in m.rewords}
-    return [replace(m, to=(vendor,), **said.get(m.key, {})) for m in on if m.key not in covered]
+    return [replace(m, to=(MODEL_COMPANY,)) for m in on if m.key not in covered]
 
 
 def stated_material(settings: Settings) -> list[Material]:
@@ -313,10 +265,8 @@ def coming_material(settings: Settings) -> list[Material]:
     """The kinds of material these settings do not send yet that the privacy page already
     states as coming: stated by today (UTC), with the first day they may start."""
     today = datetime.now(UTC).date()
-    vendor = model_vendor(settings)
-
     return [
-        replace(m, to=(vendor,))
+        replace(m, to=(MODEL_COMPANY,))
         for m in MATERIALS
         if not material_on(m, settings)
         and m.starts is not None
@@ -325,12 +275,11 @@ def coming_material(settings: Settings) -> list[Material]:
     ]
 
 
-def vendor_sentence(settings: Settings) -> str:
-    """Who processes a file, in one sentence, beside the upload button and on the landing page.
-    What is sent, kind by kind, is on the privacy page it links to (`sent_material`)."""
-    vendor = model_vendor(settings)
-    models = "Anthropic's Claude" if vendor == "Anthropic" else f"{vendor}'s models"
-    return f"Your files are processed by {models} and are not used to train AI models."
+# Who processes a file, in one sentence, beside the upload button and on the landing page.
+# What is sent, kind by kind, is on the privacy page it links to (`sent_material`).
+VENDOR_SENTENCE = (
+    "Your files are processed by Anthropic's Claude and are not used to train AI models."
+)
 
 
 def material_context(settings: Settings) -> dict[str, Any]:
@@ -341,10 +290,10 @@ def material_context(settings: Settings) -> dict[str, Any]:
         "sent_material": sent,
         "stated_material": stated_material(settings),
         "coming_material": coming_material(settings),
-        "vendor_sentence": vendor_sentence(settings),
+        "vendor_sentence": VENDOR_SENTENCE,
         "whole_pages_sent": any(m.whole_pages for m in sent),
         # A page is read from its picture (text comes back), not only put in order.
-        "pages_read": any(m.whole_pages and m.key != "reading_order" for m in sent),
+        "pages_read": any(m.whole_pages for m in sent),
     }
 
 
@@ -388,12 +337,11 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         # LaTeX source).
         "word_source": settings.feature_word_source,
         "week_days": WEEK_DAYS,
-        # A finished document keeps the model's answers about its pages from this day on
+        # A finished document keeps the model's answers from this day on
         # (`step_cache.forget`); until then the page lists it as a coming change.
         "answers_kept": step_cache.answers_kept(),
         "answers_kept_from": format_day(step_cache.ANSWERS_KEPT_FROM),
-        "answers_kept_stated": format_day(step_cache.ANSWERS_KEPT_STATED),
-        "answers_copied_stated": format_day(step_cache.ANSWERS_COPIED_STATED),
+        "answers_stated": format_day(step_cache.ANSWERS_STATED),
         # What the notice says of the sign-in cookie and the form tokens (`app.SESSION_MAX_AGE_S`)
         # and of Listen's places kept in the browser. The backups' days stay typed in the notice:
         # they are the host's schedule, checked against `offices.BACKUP_DAYS`.
@@ -404,7 +352,7 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         "outcome_min_documents": MIN_DOCUMENTS,
         "outcome_max_share": MAX_SHARE,
         # Which companies receive pictures and nearby text, and the rest of the page's list.
-        "recipients": recipients(settings),
+        "recipients": RECIPIENTS,
         # What each of them receives (the list above, `sent_material`).
         **material_context(settings),
     }
@@ -440,8 +388,8 @@ def html_text(page: str) -> str:
 
 def notice_text(settings: Settings, *, templates_dir: Path | None = None) -> str | None:
     """The privacy page as a visitor would read it with `settings`, as plain text; None when
-    the template does not exist. A provider that the page would not name is not named here
-    either. `templates_dir`: another folder of templates (a test's stand-in)."""
+    the template does not exist. `templates_dir`: another folder of templates (a test's
+    stand-in)."""
     return _page_text("privacy.html", settings, templates_dir=templates_dir)
 
 
@@ -465,7 +413,7 @@ def _page_text(name: str, settings: Settings, *, templates_dir: Path | None = No
     )
     context: dict[str, Any] = {
         **privacy_context(settings),
-        "model_vendor": model_vendor(settings),
+        "model_vendor": MODEL_COMPANY,
         "contact_email": settings.contact_email,
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,

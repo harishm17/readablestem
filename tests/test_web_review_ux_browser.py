@@ -1,6 +1,6 @@
 """The review screen fixes from the UX review in a real browser (Playwright Chromium), on
 the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega read plain,
-2 a figure, 3 the "Teacher Support" heading group).
+2 a figure, 3 the "Teacher Support" heading).
 
 - axe-core (WCAG 2.2 AA and best practice, moderate and above) at 1280 and 320 CSS px in
   each new state: the two readings with the differing symbol marked (BW12), the edit
@@ -23,13 +23,11 @@ import re
 
 import pytest
 
-from fixtures.web.review_doc import GROUP
 from fixtures.web.support import ALICE
 from readablestem.web.db import Job, session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, sign_in
-from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_browser import describe, sideways_overflow, sign_in, unfold_everything
 from test_web_review_split_browser import _wait_focus, open_page, strict_axe, wait_images
 from test_web_review_split_browser import job as job  # fixture, re-exported for pytest
 from test_web_review_split_browser import site as site  # fixture, re-exported for pytest
@@ -97,7 +95,7 @@ def walk(browser, site, job: str, page, check) -> None:
     other.goto(f"{url}?item=p1-e6")
     page.reload()  # the description's fold closed again: the answers give way to it
     page.get_by_role("button", name="Looks right (figure 1)").click()
-    page.wait_for_url(f"{url}?item={GROUP}")
+    page.wait_for_url(f"{url}?item=p1-e3")
     alt_field(other).fill("A car drives along a road from a house.")
     other.get_by_role("button", name="Save changes (figure 1)").click()
     other.locator(".stale-notice").wait_for()
@@ -251,7 +249,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     assert note.get_attribute("id") in (field.get_attribute("aria-describedby") or "")
     # Saved: the draft is forgotten.
     page.get_by_role("button", name="Save changes (figure 1)").click()
-    page.wait_for_url(re.compile(rf"item={GROUP}"))
+    page.wait_for_url(re.compile(r"item=p1-e3"))
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
     assert alt_field(page).input_value() == ALT

@@ -11,7 +11,6 @@ import pytest
 from readablestem.cli import main as cli_main
 from readablestem.proof import registry
 from readablestem.proof.errors import ProofError
-from test_eval_support import EQ_V, equation, heading, write_gold
 
 SHA = "a" * 64
 
@@ -41,9 +40,20 @@ def raw_set(**overrides) -> dict:
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch) -> Path:
     """A project root with one proof set, its gold set under `data/` and no recorded run."""
-    gold = write_gold(
-        tmp_path / "data", [equation("p-1", 0, EQ_V, "block"), heading("p-2", 0, 2, "Notes")]
-    )
+    gold = tmp_path / "data" / "gold"
+    pages = gold / "openstax" / "physics"
+    pages.mkdir(parents=True)
+    listed = []
+    for slug in ("p-1", "p-2"):
+        page = pages / f"{slug}.jsonl"
+        page.write_text(json.dumps({"book_slug": "physics", "page_slug": slug}) + "\n")
+        listed.append(
+            {
+                "path": page.relative_to(gold).as_posix(),
+                "sha256": hashlib.sha256(page.read_bytes()).hexdigest(),
+            }
+        )
+    (gold / "manifest.json").write_text(json.dumps({"files": listed}))
     data = raw_set()
     data["gold"]["manifest_sha256"] = hashlib.sha256(
         (gold / "manifest.json").read_bytes()

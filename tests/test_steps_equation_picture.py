@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.config import MAIN_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_images

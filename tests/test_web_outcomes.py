@@ -47,6 +47,7 @@ from readablestem.web.worker import (
     default_client_factory,
     error_code_for,
 )
+from steps_support import reader_client
 
 LAYOUT = Path(__file__).parent / "fixtures" / "layout"
 CAP = 1.0
@@ -154,23 +155,21 @@ def huge_image_pdf() -> bytes:
 
 def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env):
     """The audit's at-cap scenario: before, this ended "Finished. The accessible HTML is
-    ready." with error_code None and no hint that most of it was not converted. With the page
-    reader off: the job then has many small requests, so the cap falls among them."""
-    env.settings.feature_page_reader = False
+    ready." with error_code None and no hint that most of it was not converted."""
     job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
-    leave_under_cap(env, 0.2)  # more than one call's worth, so the job is claimed
-    assert real_worker(env, costly_client).run_once() == job_id
+    leave_under_cap(env, 0.2)  # one page's worth, so the job is claimed
+    read = lambda settings, budget: reader_client(  # noqa: E731
+        "<p>Kinematics.</p>", budget=budget, output_tokens=4000
+    )
+    assert real_worker(env, read).run_once() == job_id
 
     job = env.job(job_id)
     assert job.status == "done" and job.error_code == "budget_daily"
     assert job.result_json is not None and job.result_json["stopped_by"] == "budget_daily"
-    failed = [f for f in job.result_json["fixes"] if f.get("reason") == "budget_daily"]
-    model_fixes = [f for f in job.result_json["fixes"] if f["kind"] in {"equation", "figure"}]
-    assert failed
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
     assert "Stopped early" in text
-    assert f"{len(failed)} of {len(model_fixes)} equations and figures were not converted" in text
+    assert len(re.findall(r"Page [12]: Not converted yet", text)) == 1
     assert "After 00:00 UTC" in text and "Convert the missing items" in text
     assert "The accessible HTML is ready" not in text
     # The list says what is left to do, never that it is ready (F-033).
@@ -270,8 +269,8 @@ def test_a_document_waiting_for_the_model_service_says_so_and_no_other_starts(en
     """In an outage the requests wait and none ends, so nothing had failed yet to go by. The small
     question goes to the model that is out; its answer shows that it is not the service."""
     now = [0.0]
-    gate = base.RateGate(clock=lambda: now[0])
-    monkeypatch.setitem(base._GATES, "anthropic", gate)
+    gate = base.rate_gate()
+    monkeypatch.setattr(gate, "_clock", lambda: now[0])
     request = base.Sends(gate, model="the reader")
     asked: list[str] = []
 
@@ -462,7 +461,7 @@ def test_fake_models_answer_offline_and_are_refused_in_production(tmp_path):
 
 
 def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert error_code_for(ConfigError("no key")) == "model_not_configured"
     job_id = job_id_from(upload(env.browser, (LAYOUT / "worked_example.pdf").read_bytes()))
     worker = Worker(

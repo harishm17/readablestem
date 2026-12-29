@@ -21,12 +21,8 @@ from readablestem.web import documents, events, output, record, shares, states
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import AppContext, CurrentUser, UserDep, get_ctx, render
-from readablestem.web.routes.jobs import (
-    content_disposition,
-    current_file,
-    download_filename,
-    require_done,
-)
+from readablestem.web.routes.files import content_disposition, current_file, download_filename
+from readablestem.web.routes.job_access import require_done
 from readablestem.web.shares import REVIEW, VIEW
 from readablestem.web.views import audience_of
 
@@ -47,7 +43,7 @@ class Recorded(NamedTuple):
 
 def _record(request: Request, job_id: str, user: CurrentUser) -> Recorded:
     """The record of the file as it is now: the automatic checks it lists are that file's, so a
-    review write that left the file out of date has it made again (`jobs.current_file`). That
+    review write that left the file out of date has it made again (`files.current_file`). That
     is not a change to the document, so the deletion clock is not touched."""
     ctx = get_ctx(request)
 
@@ -67,19 +63,19 @@ def _record(request: Request, job_id: str, user: CurrentUser) -> Recorded:
 
 
 def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) -> Recorded:
-    """The record of `job`, whose file is up to date (read inside `jobs.current_file`)."""
+    """The record of `job`, whose file is up to date (read inside `files.current_file`)."""
     result = DocumentResult.model_validate(job.result_json or {})
     edits = list(session.scalars(select(ReviewEdit).where(ReviewEdit.job_id == job.id)))
     is_owner = job.user_id == user.id
     # Who made each edit: the owner, and anyone the document was shared with for review.
     # A person whose account is gone has no edits left (they go with it), so every
-    # edit's author is found. The same words name them on the review list
+    # edit's author is found. The same words name them on the review screen
     # (`shares.names_of`).
     people = {e.user_id for e in edits}
     who = shares.names_of(session, job, user, people)
     # The CSV is the downloader's own file: where the page says "you", it says who that is.
     # Only the owner's CSV has the column (`csv_actors`), and the owner already sees every
-    # person's address on the review list, so no address reaches anyone it would be new to.
+    # person's address on the review screen, so no address reaches anyone it would be new to.
     file_who = shares.names_of(session, job, user, people, you=user.email if is_owner else "you")
     # The one place an address is printed, and only to its owner.
     if is_owner:
@@ -118,7 +114,6 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
         ),
         summary=summary,
         state=state,
-        scans_offered=ctx.settings.feature_image_pages,
     )
     name = download_filename(job.filename, title, job.id).removesuffix(".html")
     return Recorded(made, f"review-record-{name}")

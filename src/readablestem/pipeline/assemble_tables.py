@@ -56,9 +56,9 @@ from readablestem.core.types import (
     grid_problems,
 )
 from readablestem.pipeline import inline_text, student_sheet
+from readablestem.pipeline.pdf_pages.shared import REASON_CONTINUED
 from readablestem.pipeline.safe_html import escape_text
 from readablestem.pipeline.table_html import caption_has_maths, render_table
-from readablestem.pipeline.tables import REASON_CONTINUED
 
 _NOT_ID = re.compile(r"[^A-Za-z0-9_.:\-]")
 
@@ -105,7 +105,7 @@ class RenderContext(Protocol):
         ...
 
 
-# Spacing accents a text layer may give for maths accents (as tables._ACCENTS).
+# Spacing accents a text layer may give for maths accents.
 _SPACING_ACCENTS = frozenset("\u02c6\u02dc\u00af\u02d9\u00a8\u02c7\u02d8")
 # A superscript character with a baseline digit right after it: the numerator of a
 # stacked fraction, raised, before its denominator (K = ¹2mv² for K = ½mv²).
@@ -167,7 +167,7 @@ def text_grid(fix: Fix | None) -> TableGrid | None:
 
 
 # A cell of a grid written as text is a term (a list item) when it is this many words or
-# fewer (as `tables.TERM_GRID_WORDS`).
+# fewer.
 TERM_WORDS = 4
 
 
@@ -270,6 +270,12 @@ def _row_said(grid: TableGrid, row: int) -> list[str]:
     return [" ".join(c.text.split()) for c in cells]
 
 
+def repeats_header(before: TableGrid, grid: TableGrid) -> bool:
+    """Do the first rows of `grid` say what the header rows of `before` say?"""
+    rows = range(min(before.header_rows, grid.rows))
+    return all(_row_said(before, r) == _row_said(grid, r) for r in rows)
+
+
 def _under_header(before: TableGrid, grid: TableGrid) -> TableGrid | None:
     """`grid` with the header rows of `before` above it, all of them; None when that would
     not make a valid grid of the same columns (a different number of columns, a header that
@@ -280,7 +286,7 @@ def _under_header(before: TableGrid, grid: TableGrid) -> TableGrid | None:
         return None
     if any(c.row + c.row_span > rows for c in top):
         return None  # a header cell that reaches into the body: all of it or none
-    if all(_row_said(before, r) == _row_said(grid, r) for r in range(min(rows, grid.rows))):
+    if repeats_header(before, grid):
         return None  # its own header again, not marked as one: a second would repeat it
     # What is carried is the text and meaning of the cells: not where they stood on the other
     # page, and not the equation element that reads one (it stays with the first part).

@@ -45,7 +45,7 @@ BACKLINK_TEXT = "Back to the text"
 # A contents list is generated from at least this many headings: with fewer, a list of
 # links costs the reader more than it saves.
 MIN_TOC_HEADINGS = 3
-# `Element.reasons` of an entry of the PDF's own contents page (`layout.CONTENTS_ENTRY`; a
+# `Element.reasons` of an entry of the PDF's own contents page (`headings.CONTENTS_ENTRY`; a
 # test keeps the two equal, since assembly does not import the PDF code).
 PRINTED_CONTENTS_REASON = "contents entry"
 # The width from which the contents list is shown open (and the same on paper). Under it the

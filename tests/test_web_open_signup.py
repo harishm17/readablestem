@@ -211,7 +211,7 @@ def test_a_read_refused_by_the_allowance_sends_nothing_to_the_model(reviewing):
 
 def reread(env, element_id: str):
     path = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, path), "action": "reread", "view": "list"}
+    data = {"csrf_token": token(env.browser, path), "action": "reread"}
     data["version"] = str(env.job(env.job_id).result_version or 0)
     return env.browser.post(f"/jobs/{env.job_id}/review/{element_id}", data=data)
 

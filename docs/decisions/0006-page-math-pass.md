@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Withdrawn 2026-12-13**: the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md; this and the other reports named here are in git: docs/history.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
+| Status | **Withdrawn 2026-12-13**, superseded by the page reader ([page-reader.md](../page-reader.md)): the code is deleted (it was off in production, and the page reader reads typed math pages instead). It was **Proposed**, behind `FEATURE_PAGE_MATH` (default off). Development sets: no effect on OpenStax (docs/eval-page-math.md; this and the other reports named here are in git: docs/history.md). Real LaTeX PDFs (arXiv): about +2 points of exact equations on the development papers and on a fresh registered split of 18 papers, but more wrong equations nobody is asked about (+1.1 per 100 on the fresh split, registered limit +0.5), so it is not on by default (docs/eval-realworld.md) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 
@@ -130,7 +130,7 @@ variant that only compares readings and never changes spans was not built or mea
 - **Not decided here.** Whether to turn it on for production; that waits for a held-out
   measurement. Handwriting and scanned pages are kept as images and never reach this pass.
 - **When to revisit.** If the page pass drops or moves more spans than it fixes on a fresh
-  set, or if layout's own rules close the gap (docs/layout.md), remove it.
+  set, or if layout's own rules close the gap (the older `docs/layout.md`), remove it.
 
 ## Update 2026-11-04: still not on
 

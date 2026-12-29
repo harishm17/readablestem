@@ -600,8 +600,8 @@ def run(
 
 # What a confined child may read beyond the system trees: `/proc` (Landlock still refuses the
 # `environ`, `mem` and `maps` of every process outside the child's own domain: the web process,
-# the launcher, pid 1), the processor and cgroup facts ONNX Runtime and LibreOffice read, the
-# font cache, and LibreOffice's own settings (Debian links its `main.xcd` there).
+# the launcher, pid 1), the processor and cgroup facts LibreOffice reads, the font
+# cache, and LibreOffice's own settings (Debian links its `main.xcd` there).
 _CONFINED_READS = (
     "/proc", "/sys/devices/system/cpu", "/sys/fs/cgroup", "/var/cache/fontconfig",
     "/etc/libreoffice",
@@ -637,7 +637,6 @@ def confined(
     command: list[str],
     env: dict[str, str],
     *,
-    read: tuple[Path, ...] = (),
     keep_fds: tuple[int, ...] = (),
     source: bool = False,
     sockets: tuple[str, ...] = (),
@@ -648,7 +647,7 @@ def confined(
     bug in MuPDF or LibreOffice cannot read the keys or reach the network.
 
     The child reads and executes the system trees and the interpreter's folders (`_python_trees`),
-    reads `read` and `_CONFINED_READS`, reads and executes `command[0]` and `programs` (files or
+    reads `_CONFINED_READS`, reads and executes `command[0]` and `programs` (files or
     folders: a configured LibreOffice), and writes only a private folder made for this run (its
     `TMPDIR` and working folder, removed when the block ends). It cannot read another process's
     environment or memory (Landlock: a process outside its domain), open a socket other than
@@ -694,7 +693,7 @@ def confined(
         "cwd": str(scratch),
         "exec": [*trees, *_python_trees(), str(scratch), str(Path(command[0]).resolve())]
         + [str(path) for path in programs],
-        "read": [*reads, *_CONFINED_READS, *(str(path) for path in read)],
+        "read": [*reads, *_CONFINED_READS],
         "write": write,
         "files_rw": files_rw,
         "files_read": [d for d in _CONFINED_DEVICES if Path(d).exists()],
@@ -725,11 +724,10 @@ def run_confined(
     data: bytes | Callable[[IO[bytes]], None],
     timeout_s: float,
     *,
-    read: tuple[Path, ...] = (),
     waiting: Callable[[], None] | None = None,
     max_output: int = MAX_CONFINED_OUTPUT,
 ) -> subprocess.CompletedProcess[bytes]:
-    """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
+    """`command` run to its end as a `confined` child, with `data` on its
     stdin (or what `data` writes there itself, from a thread, so a large input is not held twice)
     and its stdout captured. Its stderr is discarded: MuPDF's messages can quote the PDF. Raises
     what `subprocess.run` raises (`TimeoutExpired`, once `stop` has ended it, and `OSError`), and
@@ -737,7 +735,7 @@ def run_confined(
     a file has taken over, and what it writes is held here. `waiting` is called every
     `WAITING_POLL_SECONDS` while it runs; what it raises ends the child and is raised here."""
     with (
-        confined(command, env, read=read) as (argv, environment),
+        confined(command, env) as (argv, environment),
         subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,

@@ -62,8 +62,8 @@ holds the model API keys and the database address in its environment, in the sam
   packages, no TikZ: `\ce` and TikZ pictures become decisions, not conversions. Custom `.sty`
   files are not read (`--includestyles` is off): a document that depends on one may produce
   unknown-macro decisions.
-- A source job has no pages to show beside its decisions, so its review is the list view
-  (`/jobs/{id}/review/list`); the split view redirects there.
+- A source job has no pages to show beside its decisions, so its review was the list view
+  (`/jobs/{id}/review/list`). Since 2026-12-29 the review screen shows such a job without the page beside it.
 - Every refusal and failure is a content-free code with a plain message that says what to do.
 
 ## Update 2026-11-04

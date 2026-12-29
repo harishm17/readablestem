@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, token, upload
-from image_page_support import block, scan_pdf, text
+from image_page_support import scan_pdf
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Check, EquationFix, Status
@@ -102,7 +102,6 @@ def pick(env, latex: str, origin: str = WITNESS_ORIGIN):
         f"/jobs/{env.job_id}/review/{ID}",
         data={
             "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-            "view": "split",
             "version": version,
             "action": "edit",
             "origin": origin,
@@ -139,7 +138,6 @@ def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(other_r
                 other_reading_env.browser, f"/jobs/{other_reading_env.job_id}/review"
             ),
             "version": version,
-            "view": "split",
         },
     )
     assert undone.status_code in (200, 303)
@@ -176,14 +174,11 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         text_responders={"page_reader": lambda request: answer},
         responders={
             "equation": lambda request: CROP,
-            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]},
         },
     )  # fmt: skip
     config = {
         "model_provider": "anthropic",
         "feature_image_pages": True,
-        "feature_page_reader": True,
-        "page_reader_scans": True,  # (the page is a scan)
     }
     output = run.convert_pdf(scan_pdf(), settings=Settings(_env_file=None, **config), client=fake)  # type: ignore[call-arg]
     env = WebEnv(tmp_path, **config)
@@ -192,7 +187,7 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         env.allow(ALICE)
         login(client, ALICE)
         env.browser = client
-        env.job_id = job_id_from(upload(client, scan_pdf(), image_pages=True))
+        env.job_id = job_id_from(upload(client, scan_pdf()))
         env.run_worker()
         student = fetch(client, f"/jobs/{env.job_id}/download").text
         assert "<menclose" in student  # the reader's struck term, which the crop's reading lacks
@@ -207,7 +202,6 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
             f"/jobs/{env.job_id}/review/{fix.element_id}",
             data={
                 "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-                "view": "split",
                 "version": version,
                 "action": "edit",
                 "origin": WITNESS_ORIGIN,

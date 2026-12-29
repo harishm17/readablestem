@@ -42,6 +42,8 @@
     yet.</dd></div>
   <div><dt>Not tested yet</dt><dd>Listening with NVDA, JAWS or VoiceOver, use in a live course site, and an
     independent security test.</dd></div>
+  {% if signup_open %}<div><dt>Daily limit</dt><dd>A new account can convert {% include "_new_account_pages.html" %}.{% if contact_email %}
+    To ask for more, write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</dd></div>{% endif %}
   <div><dt>Support</dt><dd>ReadableSTEM is an independent open-source project in beta, without a contract or service-level
     agreement.</dd></div>
 </dl>

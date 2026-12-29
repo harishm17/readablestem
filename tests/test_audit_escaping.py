@@ -212,7 +212,7 @@ def test_the_review_screen_shows_hostile_alt_text_and_latex_as_text(tmp_path):
             f"/jobs/{job}/review/p1-e3",
             data={"csrf_token": csrf, "action": "edit", "latex": r"\href{javascript:alert(1)}{x}"},
         )
-        for path in (f"/jobs/{job}/review", f"/jobs/{job}/review/list", f"/jobs/{job}", "/app"):
+        for path in (f"/jobs/{job}/review", f"/jobs/{job}/review?list=1", f"/jobs/{job}", "/app"):
             page = client.get(path)
             assert "<script>alert" not in page.text, path
             assert (

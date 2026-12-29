@@ -144,7 +144,8 @@
 /* Upload form (app.html, UX review MF21). Says at once when a chosen file is not a PDF,
  * is empty or is larger than the limit, instead of after sending all of it (35 s at
  * 5 Mbit/s for a refusal the browser can make instantly). The form takes several files
- * (T3-4): too many, or more than the request may carry together, is said the same way.
+ * (T3-4): too many, or more than the request may carry together, is said the same way; one
+ * wrong file among good ones is named, and the others are sent.
  * While good files are sent, says so ("Uploading notes.pdf. Keep this tab open."); the one
  * submit rule below keeps a second click from sending them twice. The server checks
  * everything again; without this file the form works the same, only slower to say no.
@@ -207,40 +208,50 @@
     return "";
   }
 
-  function problems(files) {
-    if (!files || !files.length) return "";
-    // The same file chosen twice (from two folders, say) would be converted and counted twice.
-    var seen = {};
-    for (var d = 0; d < files.length; d++) {
-      if (seen[files[d].name]) {
-        return (
-          files[d].name + " is chosen twice. Choose the files again with each one once, or " +
-          "rename one of them if they are different files."
-        );
-      }
-      seen[files[d].name] = true;
-    }
+  // `stop`: nothing chosen can be sent, and why. `note`: the files the server will refuse, by
+  // name, while the others (`usable`) are sent: its answer names them again with the reason.
+  function check(files) {
+    var found = { stop: "", note: "", usable: [] };
+    if (!files || !files.length) return found;
     if (files.length > maxFiles) {
-      return (
+      found.stop =
         "You chose " + files.length + " files. Upload " + maxFiles +
-        (maxFiles === 1 ? " file" : " or fewer") + " at a time."
-      );
+        (maxFiles === 1 ? " file" : " or fewer") + " at a time.";
+      return found;
     }
     var total = 0;
-    for (var i = 0; i < files.length; i++) {
-      var message = problem(files[i]);
-      if (message) return message;
-      total += files[i].size;
+    var tooLarge = "";
+    var wrong = [];
+    Array.prototype.forEach.call(files, function (file) {
+      var message = problem(file);
+      total += file.size;
+      if (message) wrong.push(message);
+      else found.usable.push(file);
+      if (file.size > limitBytes) tooLarge = message;
+    });
+    if (!found.usable.length) {
+      found.stop = wrong.join(" ");
+    } else if (total > limitBytes) {
+      found.stop = tooLarge ||
+        "These files add up to more than " + limitMb + " MB. Upload fewer of them at a time.";
+    } else if (wrong.length) {
+      found.note = wrong.join(" ") + " " +
+        (found.usable.length === 1
+          ? "The other file will be uploaded."
+          : "The other " + found.usable.length + " files will be uploaded.");
     }
-    if (total > limitBytes) {
-      return "These files add up to more than " + limitMb + " MB. Upload fewer of them at a time.";
-    }
-    return "";
+    return found;
   }
 
   // The same markup as the server's field error (app.html), in a live region.
-  function show(message) {
+  function show(message, note) {
     box.textContent = "";
+    if (note) {
+      var said = document.createElement("p");
+      said.className = "hint";
+      said.textContent = note;
+      box.appendChild(said);
+    }
     if (!message) {
       input.setAttribute("aria-describedby", describedBy);
       if (!serverError) {
@@ -280,18 +291,18 @@
   }
 
   input.addEventListener("change", function () {
-    var message = problems(input.files);
+    var found = check(input.files);
     if (input.files.length) forgetRefusal();
-    show(message);
-    status.textContent = message ? "" : chosen(input.files);
+    show(found.stop, found.note);
+    status.textContent = found.stop ? "" : chosen(found.usable);
   });
 
   form.addEventListener("submit", function (event) {
     var files = input.files;
-    var message = problems(files);
-    if (message) {
+    var found = check(files);
+    if (found.stop) {
       event.preventDefault();
-      show(message);
+      show(found.stop);
       input.focus();
       return;
     }
@@ -299,9 +310,9 @@
     if (form.hasAttribute("data-submitting")) return; // already sending: the rule below
     // Said here, with the file's name; the one submit rule below then says nothing more.
     status.textContent =
-      files.length === 1
-        ? "Uploading " + files[0].name + ". Keep this tab open."
-        : "Uploading " + files.length + " files. Keep this tab open.";
+      found.usable.length === 1
+        ? "Uploading " + found.usable[0].name + ". Keep this tab open."
+        : "Uploading " + found.usable.length + " files. Keep this tab open.";
   });
 
   // Back to this page from the next one (the browser's page cache): ready again.
@@ -467,7 +478,7 @@
 })();
 
 /* The upload form's options (_upload_form.html): a <details> whose summary line says what is
- * set ("No course · Scanned pages kept as pictures"). The server writes that line for the
+ * set ("No course · Deleted after 24 hours"). The server writes that line for the
  * first view; this rewrites it as the boxes inside change, so the closed fold never states a
  * choice that is no longer the one made. Without this file the line stays as the page was
  * sent, and the form still submits what is ticked.
@@ -479,9 +490,6 @@
     var parts = [];
     group.querySelectorAll("select[data-none]").forEach(function (box) {
       parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
-    });
-    group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
-      parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
     });
     group.querySelectorAll("[data-text-default]").forEach(function (box) {
       var share = box.querySelector("#share");
@@ -683,7 +691,7 @@
   });
 })();
 
-/* Review screen (review_split.html), and the switch for its keys on the list view (review.html).
+/* Review screen (review_split.html).
  * Everything there works without this; it only:
  *
  * - scrolls the page image, inside its own region, so the selected item's mark is in the
@@ -695,7 +703,7 @@
  *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
  *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
- *   in the list view, where every question's last line leads (WCAG 2.1.4: single-key shortcuts
+ *   under any question, by "Keyboard shortcuts" in its last line (WCAG 2.1.4: single-key shortcuts
  *   must be possible to turn off; speech input can type letters by accident; the choice is
  *   remembered), and never act while focus is in a field.
  *   A key with nothing to act on says so in the status line (#decision-notice).
@@ -820,10 +828,8 @@
   // "Looks right" while nothing is changed, "Save changes" once something is, and back again
   // when the change is taken back. A form the server drew with a refused edit stays edited.
   function watchEdits() {
-    document.querySelectorAll(".decide-form, .review-form").forEach(function (form) {
-      // The bar outside the form, or the form itself when its buttons are in it (the list view).
+    document.querySelectorAll(".decide-form").forEach(function (form) {
       var bars = form.id ? document.querySelectorAll('[data-decide-form="' + form.id + '"]') : [];
-      if (form.classList.contains("review-form")) bars = [form];
       var drawnEdited = form.classList.contains("is-edited");
       bars.forEach(function (bar) { bar.classList.add("follows"); });
       form.classList.toggle("has-bar", bars.length > 0);
@@ -884,7 +890,7 @@
     if (!fold) return false;
     fold.open = true;
     var target = document.getElementById(hash.slice(1));
-    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button") : target;
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button, input:not([type=hidden])") : target;
     if (field) field.focus();
     return true;
   }
@@ -996,7 +1002,7 @@
     });
   }
 
-  // The switch, with the list of keys, in the list view.
+  // The switch, with the list of keys (a fold under the question).
   function shortcutsSwitch() {
     var box = document.getElementById("shortcuts");
     var toggle = document.getElementById("shortcuts-on");
@@ -1073,12 +1079,7 @@
     area.scrollIntoView({ block: "start", behavior: "instant" });
   }
 
-  if (!document.querySelector(".split")) {
-    if (document.querySelector(".review-form")) watchEdits();
-    watchImages();
-    shortcutsSwitch();
-    return;
-  }
+  if (!document.querySelector(".split")) return;
   landOnDecision();
   sizePane();
   bringMarkIntoView();
@@ -1086,11 +1087,12 @@
   watchImages();
   watchEdits();
   shortcuts();
+  shortcutsSwitch();
   shortcutsLink();
   if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
-/* Drafts of a decision's fields (UX review MF19), on the review screen and the list view.
+/* Drafts of a decision's fields (UX review MF19), on the review screen.
  *
  * A session can end while a reviewer is typing (signed out on another device, or after
  * seven days): the decision posted then is refused, and what was typed was lost. Now what
@@ -1471,34 +1473,9 @@
   if (narrow.addEventListener) narrow.addEventListener("change", sync);
 })();
 
-/* The review list's compact rows (review.html, more than three waiting): opening one editor
- * (its summary pressed or clicked) closes the others in its list, so the page stays one editor
- * long. Rows stay <details>, so the keyboard and a link to a decision work as before; opening
- * rows by a link or by script leaves the others alone, and without this file all can be open. */
-(function () {
-  "use strict";
-  document.addEventListener("click", function (event) {
-    var summary = event.target instanceof Element ? event.target.closest("details.compact-item > summary") : null;
-    if (!summary) return;
-    var row = summary.parentElement;
-    if (row.open) return; // it is being closed
-    var list = row.closest("ol");
-    if (!list) return;
-    list.querySelectorAll("details.compact-item[open]").forEach(function (other) {
-      if (other !== row) other.open = false;
-    });
-  });
-})();
-
 /* ==== ux2-lane-b: the review screens ======================================================
  * Everything here is an addition to markup that works without it.
  *
- * - Symbols (review_inventory.html): the button waits until a replacement is chosen and a place
- *   is checked, and a status line under it says, in words, how many places will change and to
- *   what. The line is a live region, so a screen reader hears the count change as places are
- *   checked or unchecked; before a replacement is chosen, a visually hidden status says the
- *   count when it changes. Without this file the button is always there and the server
- *   says what is missing.
  * - "Keep without a description" (figure card): its button waits for the box that says what
  *   it means for students. (The server refuses it without the box in any case.)
  * - "Enlarge": the picture in a dialog, for one tap on a phone. Without this file
@@ -1508,62 +1485,6 @@
  */
 (function () {
   "use strict";
-
-  document.querySelectorAll("form.symbol-form").forEach(function (form) {
-    var select = form.querySelector("[data-symbol-to]");
-    var line = form.querySelector("[data-symbol-affect]");
-    var button = form.querySelector('button[data-role="relabel"]');
-    if (!select || !line || !button) return;
-    var total = Number(form.getAttribute("data-total")) || 0;
-    var summary = form.querySelector(".symbol-places > summary");
-    var changeable = Number(form.getAttribute("data-changeable")) || 0;
-    var said = "";
-    // The count in the "Choose which places (n of m selected)" summary changes silently; this hidden status
-    // says it, politely, when it changes. With a replacement chosen the status line under it
-    // already says the count, so this one stays quiet then.
-    var counter = form.querySelector("[data-symbol-count]");
-    var counted = -1;
-
-    function ticked() { return form.querySelectorAll('input[name="include"]:checked').length; }
-
-    function say(text) {
-      if (text === said) return;
-      said = text;
-      line.textContent = text;
-    }
-
-    function update() {
-      var n = ticked();
-      var chosen = select.value !== "";
-      var target = chosen ? select.options[select.selectedIndex].text : "";
-      if (summary) summary.textContent = "Choose which places (" + n + " of " + changeable + " selected)";
-      if (counter && n !== counted) {
-        // The first call (counted is -1) only sets the count: nothing is announced on load.
-        var changed = counted !== -1;
-        counted = n;
-        counter.textContent = changed && !chosen
-          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " selected."
-          : "";
-      }
-      var ready = chosen && n > 0;
-      button.setAttribute("data-ready", ready ? "yes" : "no");
-      if (!chosen) say("");
-      else if (n === 0) say("Select at least one place.");
-      else say(n + " of " + total + (total === 1 ? " place changes to " : " places change to ") + target + ".");
-    }
-
-    select.addEventListener("change", update);
-    form.addEventListener("change", function (event) {
-      if (event.target && event.target.name === "include") update();
-    });
-    button.addEventListener("click", function (event) {
-      if (button.getAttribute("data-ready") === "yes") return;
-      event.preventDefault();
-      if (select.value === "") { say("Choose a symbol first."); select.focus(); }
-      else { var first = form.querySelector('input[name="include"]'); if (first) first.focus(); }
-    });
-    update();
-  });
 
   document.querySelectorAll("[data-needs-tick]").forEach(function (button) {
     var box = document.getElementById(button.getAttribute("data-needs-tick"));

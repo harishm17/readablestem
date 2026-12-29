@@ -5,7 +5,7 @@ instructions + images + optional untrusted context text) and call a `VisionClien
 returns a schema-validated object and a content-free `ModelCall` record.
 
 Implementations:
-- `models.openai_client.OpenAIVisionClient` - Responses API, structured outputs, retries,
+- `models.anthropic_client.AnthropicVisionClient` - Messages API, structured outputs, retries,
   timeouts, spend reservation, usage-based cost.
 - `models.fake.FakeVisionClient` - deterministic, offline; replays recorded outputs keyed by
   image hash, for tests and CI.
@@ -26,6 +26,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Final, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -53,7 +54,7 @@ class VisionRequest:
     # client's own setting for the model (`Settings.anthropic_effort_for`).
     effort: str | None = None
     # Seconds one send may take, when this step needs longer than `Settings.model_timeout_s`
-    # (the image page pass writes a whole page: ADR 0007). None: the client's own setting. A
+    # (the page reader writes a whole page). None: the client's own setting. A
     # send never gets less than its output room needs either (`send_timeout_s`). Not part of
     # the recorded request key.
     timeout_s: float | None = None
@@ -71,10 +72,17 @@ class VisionRequest:
     # error`) instead of shrinking it unseen; the refusal comes back as the outcome
     # "oversized_image" with the size it named. Not part of the recorded request key.
     strict_picture_size: bool = False
+    # Claude: keep everything up to the last picture in the provider's prompt cache, for a request
+    # soon after that starts with the same instructions, lead-in and pictures on the same model and
+    # effort (the second look after the page reader). Not part of the recorded request key.
+    cache_pictures: bool = False
     # Free-text mode: can the step read this answer? One it cannot is not kept for the next run
-    # of the document (`pipeline.run._PageAnswers`), so it is asked again then. A plain function;
+    # of the document (`pipeline.run._CachedClient`), so it is asked again then. A plain function;
     # not part of the recorded request key.
     usable: Callable[[str], bool] | None = None
+    # A request with an answer format: a line "Picture 1", "Picture 2" before each picture, for an
+    # answer that names them by number.
+    number_pictures: bool = False
 
 
 class VisionClient(Protocol):
@@ -123,7 +131,7 @@ class RateGate:
     into the same limit and each get a 429 of their own (and spend a retry). `pause` is
     called with the wait a refused request is about to make, `wait` before every send: a
     request that was not refused waits out the rest of the pause, the others carry on at
-    once. One gate per provider (`rate_gate`) because a limit belongs to an API key.
+    once. One gate for the process (`rate_gate`) because a limit belongs to an API key.
     Sleeps in slices of at most `MAX_WAIT_S` so a cancelled job is not held for long.
 
     An overloaded or failing service (a 5xx, or a connection that was never made) pauses
@@ -215,9 +223,9 @@ class RateGate:
                 return 0.0
             return now - since
 
-    def out_model(self) -> str:
-        with self._lock:
-            return self._out_model
+    def out_model(self) -> str | None:
+        """The model asked by the newest request that waits for the service (None: none waits)."""
+        return self._out_model if self.failing_for() else None
 
     def pause(self, seconds: float) -> None:
         """No request is sent for `seconds` (the longest pause already set stays)."""
@@ -265,37 +273,13 @@ def sleep_unless(stopped: Callable[[], bool], seconds: float) -> None:
         time.sleep(min(left, LOOK_UP_S))
 
 
-_GATES: dict[str, RateGate] = {}
-_GATES_LOCK = threading.Lock()
+@cache
+def rate_gate() -> RateGate:
+    """The process's gate."""
+    return RateGate()
 
 
-def rate_gate(provider: str) -> RateGate:
-    """The process's gate for one provider ("openai", "anthropic")."""
-    with _GATES_LOCK:
-        gate = _GATES.get(provider)
-        if gate is None:
-            gate = _GATES[provider] = RateGate()
-        return gate
-
-
-def failing_for() -> float:
-    """`RateGate.failing_for` of the provider this process has waited for longest."""
-    with _GATES_LOCK:
-        gates = list(_GATES.values())
-    return max((gate.failing_for() for gate in gates), default=0.0)
-
-
-def failing_model() -> str | None:
-    """The model asked by the newest request that waits for that provider (None: none waits)."""
-    with _GATES_LOCK:
-        gates = list(_GATES.values())
-    gate = max(gates, key=RateGate.failing_for, default=None)
-    return gate.out_model() if gate is not None and gate.failing_for() else None
-
-
-# Retries of a model request, shared by the SDK clients and the HTTP readers: kept here so the
-# readers need not load the SDKs.
-# Backoff between sends, as in the OpenAI SDK: 0.5 s doubling up to 8 s, minus 0-25% jitter.
+# Backoff between sends, as in the provider's SDK: 0.5 s doubling up to 8 s, minus 0-25% jitter.
 INITIAL_RETRY_DELAY_S: Final = 0.5
 MAX_RETRY_DELAY_S: Final = 8.0
 # While the service itself is failing (`RateGate.failed`) the waits are longer, about a minute in
@@ -342,7 +326,7 @@ STILL_ASKED_S: Final = CONNECT_LIMIT_S + 5.0
 
 @dataclass(frozen=True)
 class SendReply:
-    """How one send ended, for either client. Content-free."""
+    """How one send ended. Content-free."""
 
     outcome: Outcome
     error: str | None = None  # exception class name, or a body category, when it failed
@@ -510,11 +494,6 @@ def sent_context(
     if limit is None:
         return fence_untrusted(cleaned, notice=not notice_in_system)
     return fence_untrusted(cleaned, limit, notice=not notice_in_system)
-
-
-def fenced_context(text: str | None, limit: int | None = None) -> str | None:
-    """`sent_context` with the notice in the user message (the OpenAI clients)."""
-    return sent_context(text, limit)
 
 
 def sent_system(instructions: str, *, notice_in_system: bool = False) -> str:

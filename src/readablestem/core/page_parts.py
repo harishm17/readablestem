@@ -36,13 +36,11 @@ def piece(element: Element, start: int, stop: int) -> tuple[Element, Counter[str
             for page, a, b, box in _by_page(element)
             if max(a, start) < min(b, stop)
         ]
-        pages = {page for page, _, _ in mine}
         update |= {
             "page": mine[0][0],
             "bbox": mine[0][2],
             "last_page": mine[-1][0] if len(mine) > 1 else None,
             "later_parts": [LaterPart(page=p, at=at, bbox=box) for p, at, box in mine[1:]],
-            "owned_glyphs": [g for g in element.owned_glyphs if g[0] in pages],
         }
     if element.term_end is not None and not (start == 0 and element.term_end < stop):
         update["term_end"] = None

@@ -148,11 +148,13 @@ def admin_context(request: Request) -> dict[str, Any]:
         }
         # The queue in the words of every other page (F-213): how many jobs are in each
         # state of the table (`web.states`), in the table's order.
-        closed = (
+        spent = (
             snapshot.remaining_usd is not None and snapshot.remaining_usd <= ctx.min_headroom_usd
         )
         found = states.load(
-            session, session.scalars(select(Job.id)), context=states.Context(budget_closed=closed)
+            session,
+            session.scalars(select(Job.id)),
+            context=states.Context(budget_closed="daily" if spent else None),
         )
         order = list(states.TABLE)
         queue: dict[str, int] = {}

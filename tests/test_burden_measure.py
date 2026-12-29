@@ -77,8 +77,8 @@ def test_a_report_made_from_kept_records_is_stamped_with_the_state_they_were_mea
     tmp_path,
 ):
     """`--from` measures nothing, so the commit of the day is not the code that made the
-    decisions: the report takes the state the records carry (the eval guard counts it from that
-    commit), and records that carry none are stamped as made on a tree with changes."""
+    decisions: the report takes the state the records carry, and records that carry none
+    are stamped as made on a tree with changes."""
     sha = "ab" * 20
     kept, bare = tmp_path / "kept.json", tmp_path / "bare.json"
     assert burden("--from", records(tmp_path, "k", measured(), [sha, False]), "--out", kept) == 0

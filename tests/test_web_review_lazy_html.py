@@ -122,7 +122,7 @@ def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypa
     assert before.count("data:image/") >= 1
 
     figure_images.clear_cache()
-    review(site, decisions(site)[0], action="reject")
+    review(site, "p1-e4", action="reject")  # a heading
     assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
     assert encoded == []
     assert (site.job(site.job_id).html or "") != before
@@ -165,7 +165,7 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     site.browser.post(f"{job}/title", data={"csrf_token": token, "title": "Named later"})
     titled = site.browser.get(f"{job}/view").text
     assert "<title>Named later</title>" in titled
-    review(site, decisions(site)[0], action="reject")
+    review(site, "p1-e4", action="reject")  # a heading
     decided = site.browser.get(f"{job}/view").text
     assert decided != titled
     assert made.count(assemble.CHECKER) == 3

@@ -1,10 +1,9 @@
 """The batch page: what became of the files of one upload, live (`GET /app/batch/{id}`).
 
 An upload of several files is answered by a redirect to this page
-(`routes.jobs._results_redirect`; `/app/upload/{id}` is the old address and
-redirects here). The outcome of each file is stored for an hour under the person
-(`web.upload_result`); this page shows each document with its status as it is now, one row per
-file in the order they were sent:
+(`routes.uploads._results_redirect`). The outcome of each file is stored for an hour under the
+person (`web.upload_result`); this page shows each document with its status as it is now, one row
+per file in the order they were sent:
 
 - each document with its state (`web.states`): its label, badge and next step, as on My
   documents;
@@ -25,6 +24,7 @@ Owner only: someone else's id, a stale one and a malformed one all answer the sa
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from typing import Any
 
@@ -33,7 +33,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from readablestem.web import documents, pending, states, upload_result
+from readablestem.web import documents, states, upload_result
 from readablestem.web.database import as_utc
 from readablestem.web.dates import time_tag
 from readablestem.web.db import Job, session_scope, utcnow
@@ -49,15 +49,15 @@ from readablestem.web.deps import (
 from readablestem.web.documents import plural
 from readablestem.web.job_page import elapsed_words
 from readablestem.web.quota import next_day_start, part_read_today
+from readablestem.web.refusals import Placed, message
 from readablestem.web.routes.bundle import _zip_response
-from readablestem.web.routes.jobs import (
-    UPLOAD_RESULT_GONE,
-    Placed,
-    scans_note,
-    upload_error_message,
-)
 
 router = APIRouter()
+
+UPLOAD_RESULT_GONE = (
+    "This answer is no longer kept",
+    "The answer to an upload is kept for an hour. Your documents are on My documents.",
+)
 
 
 def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[str]]:
@@ -69,7 +69,8 @@ def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[s
         items = upload_result.load(session, user.id, result_id)
     if items is None:
         raise PageError(404, *UPLOAD_RESULT_GONE)
-    placed = [Placed(**item) for item in items]
+    known = {f.name for f in dataclasses.fields(Placed)}  # another version may have stored more
+    placed = [Placed(**{k: v for k, v in item.items() if k in known}) for item in items]
     return placed, [item.job_id for item in placed if item.job_id]
 
 
@@ -140,10 +141,17 @@ def _elapsed(minutes: int) -> str:
     return elapsed_words(minutes * 60)
 
 
-def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
-    """What to do next to finish the batch: wait (nothing yet), review the documents that
-    need decisions (the first one), look at the stopped ones, or download. `href` and `label`
-    are set when there is a link."""
+def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict[str, str]:
+    """What to do next to finish the batch: choose the pages of a large file (nothing of it
+    converts before that), wait (nothing yet), review the documents that need decisions (the
+    first one), look at the stopped ones, or download. `href` and `label` are set when there is a
+    link."""
+    if choose:
+        return {
+            "text": f"Nothing of {choose[0]['filename']} is converted until you choose its pages.",
+            "href": f"/uploads/{choose[0]['id']}",
+            "label": "Choose pages",
+        }
     states = [r["state"] for r in rows]
     going = any(s in {"waiting", "converting"} for s in states)
     decide = [r for r in rows if r["state"] == "decide"]
@@ -168,7 +176,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
     """Everything the page draws; None when the batch is unchanged since `?v=`."""
     ctx = get_ctx(request)
     placed, ids = _batch(request, result_id, user)
-    closed = conversions_closed(ctx, user) is not None
+    closed = conversions_closed(ctx, user)
     now = utcnow()
     seen = request.query_params.get("v", "")
     with session_scope(ctx.factory) as session:
@@ -208,46 +216,22 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
                 "badge": state.badge,
                 "state": _state(state),
                 "action": state.primary if row else None,
-                # Scanned and handwritten pages kept as pictures, and the price of reading them
-                "note": scans_note(ctx.settings, item),
             }
         )
     choose = [i for i in placed if i.pending_id]
-    refused = [
-        {
-            "message": upload_error_message(
-                i.code,
-                ctx,
-                i.filename,
-                i.pages or None,
-                i.left,
-                office=i.office,
-                estimated=i.estimated,
-                tier=user.access_tier,
-            )
-        }
-        for i in placed
-        if i.code
-    ]
+    refused = [{"message": message(i, ctx, user.access_tier)} for i in placed if i.code]
     unfinished = any(r["state"] in {"waiting", "converting"} for r in rows)
     ready = sum(r["state"] == "ready" for r in rows)
     # (of a document read before, or being read, some pages cost nothing more)
     waiting = [r for r in listing.rows if r.state is not None and r.state.key == "waiting"]
     unread = sum(r.pages for r in waiting if not r.begun)
+    waiting = [{"id": i.pending_id, "filename": i.filename, "pages": i.pages} for i in choose]
     return {
         "elapsed": _elapsed(minutes) if began else "",
-        "next_step": {"text": "", "href": "", "label": "", **_next_step(rows)},
+        "next_step": {"text": "", "href": "", "label": "", **_next_step(rows, waiting)},
         "result_id": result_id,
         "rows": rows,
-        "choose": [
-            {
-                "id": i.pending_id,
-                "filename": i.filename,
-                "pages": i.pages,
-                "scans": pending.waits_for_scans(ctx.settings, i.pages, i.scans),
-            }
-            for i in choose
-        ],
+        "choose": waiting,
         "refused": refused,
         "received": len(rows) + len(choose),  # a large file kept for its pages is uploaded
         "total": len(placed),

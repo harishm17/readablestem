@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from readablestem.config import Settings
 from readablestem.web import access, carry_snapshot, export_store
 from readablestem.web.db import Blob, Job, JobStatus, PendingUpload, StepRecord, User, utcnow
+from readablestem.web.uploads import UploadRejected
 
 MB = 1024 * 1024
 # How long a refusal for a full store asks a person to wait: purges run hourly, so room is
@@ -47,20 +48,19 @@ _HTML_BYTES = func.coalesce(func.octet_length(Job.html), 0)
 _RESULT_BYTES = func.coalesce(func.octet_length(cast(Job.result_json, Text)), 0)
 
 
-class StorageRefused(Exception):
-    """The upload would take the person over their stored-bytes cap. `used_mb` (rounded up)
-    and `limit_mb` are whole megabytes."""
+class StorageRefused(UploadRejected):
+    """The upload would take the person over their stored-bytes cap: what they store (rounded
+    up) and the cap, in whole megabytes."""
 
     def __init__(self, used_mb: int, limit_mb: int) -> None:
-        super().__init__("storage_user")
-        self.used_mb = used_mb
-        self.limit_mb = limit_mb
+        super().__init__("storage_user", used_mb, limit_mb)
 
 
-class StorageFull(Exception):
+class StorageFull(UploadRejected):
     """The service as a whole holds as much as it will until the purge frees space."""
 
-    code = "storage_full"
+    def __init__(self) -> None:
+        super().__init__("storage_full")
 
 
 def _mb_up(n: int) -> int:

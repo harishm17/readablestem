@@ -7,7 +7,7 @@ accessible HTML. `DocumentResult` is the whole thing, serialisable to JSON.
 
 Privacy rule for this module: `Check.code`, `Fix.reason`, `ModelCall.outcome`,
 `Fix.group_key`, `Notice`, `SourceFacts` and `ProgressEvent` are category
-codes, ids or numbers (e.g. "unknown_command", "hg-p3-e7"), never document text, so they
+codes, ids or numbers (e.g. "unknown_command", "sg-p3-e7"), never document text, so they
 can be logged and aggregated after the document itself is deleted.
 
 Every field added after the first release has a default, so results stored before it
@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -133,7 +133,7 @@ IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
 # A display equation of a page the page reader built whose page has no text layer and whose box
-# is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
+# is usable (`image_page._add_equation`, not `typed`): the reader's LaTeX (`page_latex`) is the
 # proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
 # Without this reason the crop is the proposal. Reading it again replaces it with the next one.
 IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
@@ -144,13 +144,9 @@ IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
 # Whose reading `EquationFix.other_latex` is: the crop's (the reader's reading is the proposal), or
 # the page reader's (the crop's reading is the proposal, once read again).
 OtherSource = Literal["crop", "page_reader"]
-# Every element read from an image page whose last reader was not the configured page model
-# (the router's fallback answered): nothing else read the page, so what was made of it asks
-# (`fallback_not_reread`).
-IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
-# A figure element standing for a stretch of the page's ink that no block of the reading
-# accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
-# decision that says the reading left something out.
+# A figure element standing for a part of the page the reading left out
+# (`image_page.add_omitted_region`): its region is cropped, and it is a required decision that
+# says so.
 IMAGE_PAGE_OMISSION_REASON = "image page omission"
 
 # `Fix.reason` of a heading fix that is not a heading: its text is the same as the heading
@@ -171,10 +167,10 @@ class Check(BaseModel):
 Step = Literal[
     "equation",
     "figure",
-    "judge",
     "table",
     "check",
     "page_order",
+    "page_turn",
     "image_page",
     "page_reader",
     "page_reader_figure",
@@ -219,8 +215,7 @@ class ModelCall(BaseModel):
     prompt_version: str
     input_tokens: int = 0  # the whole prompt, cached and cache-written tokens included
     cached_input_tokens: int = 0  # read from the provider's prompt cache
-    # Written to the prompt cache (Anthropic bills these above the input rate). Left out of
-    # the JSON when 0, so a record that never has any (OpenAI) is unchanged.
+    # Written to the prompt cache (billed above the input rate). Left out of the JSON when 0.
     cache_creation_input_tokens: int = Field(default=0, exclude_if=lambda v: v == 0)
     output_tokens: int = 0  # includes reasoning tokens, which are billed as output
     reasoning_tokens: int = 0
@@ -268,14 +263,6 @@ class ModelCall(BaseModel):
         return self.model_copy(update=nothing | {"shared": True})
 
 
-def answered_by(calls: Sequence[ModelCall]) -> str | None:
-    """The model that gave the answer of a request made with fallback: the last call that
-    answered, else the last call; None without calls."""
-    answered = [c for c in calls if c.outcome == "ok"]
-    last = answered[-1] if answered else (calls[-1] if calls else None)
-    return None if last is None else last.served_model
-
-
 class EquationFix(BaseModel):
     latex: str
     mathml: str  # presentation MathML, <math> root, display attribute set
@@ -295,10 +282,6 @@ class EquationFix(BaseModel):
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
-    # The model's reading before the equation step corrected it from
-    # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
-    # says which rule). `latex` is the corrected reading. None: nothing was corrected.
-    model_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 # --------------------------------------------------------------------------- tables
@@ -344,10 +327,8 @@ class TableCell(BaseModel):
     mathml: str | None = None
     header: Literal["col", "row"] | None = None
     bbox: BBox | None = None
-    # Layout found maths in this cell from its glyphs (`pipeline.layout._cell_maths`) and made it
-    # an inline equation element of the table: its id. The equation step reads the cell's crop
-    # like any inline equation, and the page writes what it read into the cell
-    # (`pipeline.table_math`).
+    # Stored results only: this cell is an inline equation element of the table, with its own fix:
+    # its id. The page writes the equation's reading into the cell (`pipeline.table_math`).
     equation_id: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `text` the source sets in bold, italic or a fixed-pitch face (a Word or LaTeX
     # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`), or that a page
@@ -391,11 +372,11 @@ class TableGrid(BaseModel):
     itself (`TableCell.header`). `caption` is the "Table N ..." text found beside the
     table, None when there was none (never invented). `is_data` is False for a layout
     table (text arranged in boxes), which is not written as a data table. `source`:
-    "local" when built from the PDF's own words and drawn lines, "model" when the table
-    step's model answer was used.
+    "local" when built from the PDF's own words and drawn lines, "model" when a model
+    read it.
 
-    `header_source` says where the header rows and columns came from: "model" (the table
-    step's model marked the header cells), "layout" (the header rows the reader of the PDF
+    `header_source` says where the header rows and columns came from: "model" (the model
+    that read the table marked the header cells), "layout" (the header rows the reader of the PDF
     found itself: a ruled line under the row, a gap, a header the table reader marked),
     "source" (the Word or LaTeX file marks them), "reviewer" (a person chose them on the
     table card) or "none" (no header cell and no evidence for one: a person decides). None in
@@ -421,7 +402,8 @@ class TableGrid(BaseModel):
     is_data: bool = True
     source: Literal["model", "local"] = "local"
     # Degrees clockwise to turn the picture of the table to read it: 90 or 270 for a table set
-    # sideways on an upright page (`pipeline.tables._page_turn`), 0 otherwise. Boxes stay in
+    # sideways on an upright page (results stored before
+    # pages were read from their pictures), 0 otherwise. Boxes stay in
     # the page frame.
     turned: Literal[0, 90, 270] = 0
     header_source: HeaderSource | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -746,7 +728,7 @@ class ScriptRun(_Span):
 # What a run of an element's text is marked as (`Run`). "deleted": text the page shows struck
 # through (a cancelled date), written as `<del>` with the words "deleted:" and "end deleted"
 # around it (`pipeline.inline_text`). "blank": a gap to fill in, written in text as underscores
-# (typed, or drawn under a gap: `layout._mark_blanks`), and "checkbox": a printed box
+# (typed, or read by the page reader from a rule under a gap), and "checkbox": a printed box
 # (U+2610 and its checked forms); both are written with words that say what they are.
 # "strong", "emphasis" and "code": words the page sets in bold, in italic or in a fixed-pitch
 # face inside a paragraph or list item (`<strong>`, `<em>`, `<code>`; `text_pass.style_runs`).
@@ -756,7 +738,7 @@ class ScriptRun(_Span):
 # there in `text`, written as `<br>` in its place (`pipeline.inline_text`). It moves with its
 # space when a reviewer edits the words and is dropped when the space goes, like every span.
 # "page": the page number an entry of a table of contents ends in, as the file printed it
-# (`<span class="page-number">`; `layout.elements`). The entry's `text` keeps it after a space.
+# (`<span class="page-number">`; `pdf_pages.headings`). The entry's `text` keeps it after a space.
 # Later kinds are new values here, not new fields.
 # "unsure": words the page reader marked doubtful (`Run.alt` is what else they may be, "" for
 # "unclear on the page"). No writer shows it: the doubt is the reviewer's (`Element.runs`).
@@ -935,106 +917,6 @@ class ReadingAlternatives(BaseModel):
         return sum(len(s.options) for s in self.symbols)
 
 
-# One character per letter style in `GlyphContext`: "-" is a glyph with no style to tell.
-GLYPH_STYLE_CODES = {
-    "italic": "i",
-    "upright": "u",
-    "bold": "b",
-    "bold-italic": "B",
-    "script": "s",
-    "double-struck": "d",
-    "fraktur": "f",
-}
-_GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
-
-
-class GlyphContext(BaseModel):
-    """What the PDF's glyphs say about an equation, kept with it so every check of a reading
-    (the equation step's, and the review screen's of an edit) compares with the same evidence.
-
-    Three runs of glyphs, each a string of character pairs: the glyph as `Element.text` writes it
-    (a bold letter as the Unicode bold letter) and the code of its letter style
-    (`GLYPH_STYLE_CODES`). `span`: the glyphs under the element's box. `before` and `after`: an
-    inline equation's neighbours on its row, left and right of the box, nearest first, the
-    glyphs a reading that reaches past the box may cover (`text_layer_compare.extend_text_layer`).
-    Written by `layout.line_glyphs`; None on an element nobody read the glyphs of."""
-
-    span: str = ""
-    before: str = ""
-    after: str = ""
-    # For the corrections from the glyphs (`pipeline.glyph_reconcile`): `tex`, the PDF is
-    # TeX-made and every non-ASCII glyph of the span is in a TeX font, so the text layer names
-    # its symbols exactly; `labels`, the equation numbers "(N)" printed at an edge of the box
-    # apart from the formula, space-separated; `scr`, the capitals drawn in an RSFS or EUSM
-    # script face (`\mathscr`, not CMSY's `\mathcal`). Empty or False when layout found none.
-    tex: bool = Field(default=False, exclude_if=lambda v: not v)
-    labels: str = Field(default="", exclude_if=lambda v: not v)
-    scr: str = Field(default="", exclude_if=lambda v: not v)
-    # The font of each pair of `span`, `before` and `after`, while the conversion runs
-    # (`text_layer_compare.stored_wrongly`): never stored with the element.
-    fonts: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] = Field(
-        default=((), (), ()), exclude=True, repr=False
-    )
-
-    @staticmethod
-    def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
-        return "".join(c[:1] + GLYPH_STYLE_CODES.get(style or "", "-") for c, style in glyphs if c)
-
-    @staticmethod
-    def decode(pairs: str) -> tuple[tuple[str, str | None], ...]:
-        return tuple(
-            (pairs[i], _GLYPH_STYLES.get(pairs[i + 1])) for i in range(0, len(pairs) - 1, 2)
-        )
-
-    @property
-    def span_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.span)
-
-    @property
-    def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.before)
-
-    @property
-    def after_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.after)
-
-
-# A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
-# `stop` (docs/layout.md "Glyph ownership"). A glyph is one inked character of the page's text
-# layer, numbered per page as layout first reads it (`layout.rows.number_glyphs`).
-GlyphRange = tuple[int, int, int]
-
-# Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
-# place that drops, and a glyph that is neither held by an element nor on the page's record with
-# one of these is a fault (scripts/glyph_ownership.py lists them).
-GLYPH_REASONS = (
-    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt
-    # painted over afterwards by an image or a filled shape; also white-on-white ("flat") text and
-    # clip text nothing was painted through (`page_type.TextStats.covered`)
-    "covered",
-    "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
-    "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
-    "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
-    "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
-    "image_page",  # read by the image page pass in place of what layout read (`pipeline.run`)
-    "page_kept",  # the page is kept whole as its picture: nothing on it is read
-    "page_failed",  # the page could not be read (a step raised on it)
-    "furniture",  # a running head or foot, a page number, a watermark (`furniture._MarginFilter`)
-    "repeated_header",  # a continued table's header rows (and caption) printed again, unsaid
-)
-
-
-class PageGlyphs(BaseModel):
-    """The glyphs of one analysed page and what layout let go of: how many glyphs the page has
-    and, for each reason in `GLYPH_REASONS`, the id ranges ([first, stop) pairs) dropped for it.
-    Every other glyph is held by an element (`Element.owned_glyphs`). Content-free: ids and
-    counts, never text."""
-
-    page: int = Field(ge=0)  # 0-based
-    glyphs: int = Field(ge=0)
-    left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
-
-
 class LaterPart(BaseModel):
     """Where the words of a further page begin in a text that goes on over page breaks."""
 
@@ -1089,19 +971,6 @@ class Element(BaseModel):
     # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
     # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # Equations: letters of `text` the PDF draws, not bold, in a font known to have a bold
-    # face (Computer Modern, Times, ...), sorted, no repeats. Such a letter is known to be
-    # plain, so a bold reading of it (a scalar read as a vector) is a real difference.
-    # None when layout did not record it (older results, equations built outside layout).
-    regular_letters: str | None = None
-    # Equations: the glyphs under the box and beside it, with each letter's style, for the
-    # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
-    glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
-    # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
-    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
-    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
-    # running text. False: none (and every element made before this field).
-    ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
     # reading, never output text), and "span" when it has one. ("layout" was written by the
     # page math pass, deleted 2026-12-13; stored results still carry it.) None: no reading.
@@ -1187,12 +1056,6 @@ class Element(BaseModel):
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
-    # The glyphs of the page's text layer this element holds (docs/layout.md "Glyph ownership"):
-    # ranges with the page of each (a paragraph joined across a page break holds glyphs of two
-    # pages). An inline equation holds its own glyphs and the paragraph around it the rest. Set by
-    # layout; empty on an element that holds none (a picture) and on every element of a result
-    # stored before it existed, and left out of the JSON then.
-    owned_glyphs: list[GlyphRange] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("lang")
     @classmethod
@@ -1223,7 +1086,7 @@ class Fix(BaseModel):
     # Fixes decided together share this id and the group's size, and the review screen asks
     # once for all of them: "sg-" + the first one's element id for the places of one page with
     # the same doubt and the same answer (`triage.join_places`), "pg-" for the pages kept as
-    # images for one reason, "hg-" for a stored result's repeated headings. None when on its own.
+    # images for one reason. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
     # The reviewer's description in words of an item kept as an image (an equation, a
@@ -1260,6 +1123,16 @@ class Fix(BaseModel):
         if isinstance(data, dict) and data.get("review") is None:
             return {**data, "review": default_review(data.get("status"))}
         return data
+
+    @model_validator(mode="after")
+    def _no_repeated_heading_group(self) -> Fix:
+        """Results stored before 2026-12-05 ask once for the headings that repeat ("hg-" keys).
+        Nothing asks that now: each is a heading on its own, as it was suggested or decided."""
+        if (self.group_key or "").startswith("hg-"):
+            self.group_key = self.group_size = None
+            if self.pending:
+                self.status, self.review, self.band = Status.ACCEPTED, "optional", None
+        return self
 
     @property
     def cost_usd(self) -> float:
@@ -1307,7 +1180,7 @@ class DocumentStats(BaseModel):
     by_kind: dict[str, int] = Field(default_factory=dict)  # fixes per Kind
     by_status: dict[str, int] = Field(default_factory=dict)  # fixes per Status
     # Fixes per review tier ("required", "optional", "none") as the pipeline left them,
-    # and the decisions the required ones make (a heading group counts once). Empty and
+    # and the decisions the required ones make (a group counts once). Empty and
     # None in results stored before tiers existed (`core.triage` recomputes them).
     by_review: dict[str, int] = Field(default_factory=dict)
     required_decisions: int | None = None
@@ -1462,36 +1335,6 @@ class LeftOutBlock(BaseModel):
 LangSource = Literal["pdf", "detected", "default", "user"]
 
 
-class PageOrderSummary(BaseModel):
-    """What the page order step did for one document (`pipeline.page_order`). Content-free:
-    counts and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
-
-    pages: int = 0  # pages the model was asked about
-    failed: int = 0  # pages with no usable answer: refused, invalid, or not verified
-    calls: int = 0
-    cost_usd: float = 0.0
-    unknown_number: int = 0  # answers dropped: a number that is no item of the page
-    repeated_number: int = 0  # answers dropped: a number named twice
-    no_numbers: int = 0  # answers dropped: no number named
-    too_much_furniture: int = 0  # answers dropped: furniture that holds too much of the text
-    unoffered_items: int = 0  # items of a long page left out of the list the model saw
-    applied_pages: int = 0  # pages the verified answer was laid over layout's rules
-    stale_pages: int = 0  # pages whose items changed between the two layout runs: rules kept
-    runs: int = 0  # runs the applied answers made
-    furniture: int = 0  # lines the answers named as furniture
-    # lines the answers did not name (kept, each behind the block before it in the rules' order)
-    left_out: int = 0
-    bad_join: int = 0  # blocks that mixed an equation, figure or table with other items
-    stopped_by: str | None = None  # a spend cap that ended the pass early
-    # The pages (0-based) the cap stopped the step before it answered: the rules read them
-    # (the notice `page_order_stopped`). Left out of the JSON when none.
-    stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The pages (0-based) whose answer failed its check, whose call failed or whose image could
-    # not be made: the rules read them too (the notice `page_order_unchecked`). Left out of the
-    # JSON when none.
-    unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-
-
 class SecondLookSummary(BaseModel):
     """What the second look did for one document (`pipeline.second_look`). Content-free: counts,
     pages and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
@@ -1504,10 +1347,12 @@ class SecondLookSummary(BaseModel):
     stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
     # pages (0-based) whose call failed or whose answer could not be read
     unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # pages whose answer named more errors than are shown
+    more_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ImagePageRecord(BaseModel):
-    """What the image page pass did for one page (ADR 0007). Content-free: a code, counts,
+    """What reading one page from its picture gave (ADR 0007). Content-free: a code, counts,
     cost. `outcome` is "converted" or why the page stayed an image: a `ModelCall.outcome`
     code ("refused", "invalid_output", "timeout", "api_error", "budget_exceeded"), "empty"
     (no usable block), "no_image" (the page could not be drawn) or "error"."""
@@ -1524,10 +1369,10 @@ class ImagePageRecord(BaseModel):
     # The blocks by kind ("paragraph": 4) as the model gave them, and what became of them.
     by_kind: dict[str, int] = Field(default_factory=dict)
     illegible: int = 0  # "[illegible]" markers in the page's text
-    low_confidence: int = 0  # blocks the model called medium or low
+    low_confidence: int = 0  # (older results) blocks the model called medium or low
     kept_as_image: int = 0  # blocks whose LaTeX, grid or box could not be used
     omitted: int = 0  # regions of ink the blocks leave out: each a required decision
-    recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
+    recovered: int = 0  # (older results) blocks read from a left-out region's picture
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
     # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
@@ -1562,21 +1407,17 @@ ReaderReason = Literal[
 
 
 class PageRoute(BaseModel):
-    """Which pages the page reader takes, and why (`pipeline.reader_route.reader_routes`): one
-    row per page it takes, nothing for a page that stays on today's path. Content-free: codes and
-    counts. Decided once, before layout joins paragraphs over page breaks, from what layout found,
-    whatever the setting says; the setting and the job's image-pages option say whether the reader
-    is asked.
+    """Which pages the page reader takes, and why (`pipeline.reader_route`): one row per page with
+    something on it. Content-free: codes and counts. Decided before any page is read
+    (`pipeline.pdf_pages.page_facts`), whether or not the job asks for the page.
 
-    - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
-      equation step would read) or "r3" (any other typed page: with a figure, a table or a
-      gap in its text layer, or with text alone);
-    - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
-    - `also`: the other reasons that hold. A typed page with an R1 reason has its maths
-      reason here, else its R3 reasons: it is the reader's even when the job's image-pages option
-      is off;
-    - `figures`: figure elements layout found on the page, an estimate of the figures the
-      reader will draw (a handwriting region and a page image are not counted)."""
+    - `route`: "r1" (visible content with no trustworthy reading) or "r3" (any other page). A
+      result stored before 2026-12-29 may also have "r2" (typed maths);
+    - `reason`: the first reason that holds, one code of `reader_route.ROUTES` (the others of the
+      list are in older results);
+    - `also`: the other reasons that hold. A typed page with an R1 reason has its R3 reason here:
+      it is read even when the job's image-pages option is off;
+    - `figures`: in older results, the figures found on the page before it was read."""
 
     page: int = Field(ge=0)  # 0-based
     route: ReaderRoute
@@ -1586,8 +1427,8 @@ class PageRoute(BaseModel):
 
 
 class ImagePagesSummary(BaseModel):
-    """The image page pass for a document (ADR 0007). Content-free; `cost_usd` is also in
-    `DocumentStats.cost_usd`."""
+    """The pages of a document read from their pictures (ADR 0007). Content-free;
+    `cost_usd` is also in `DocumentStats.cost_usd`."""
 
     pages: int = 0  # pages the model was asked about
     converted: int = 0
@@ -1713,9 +1554,6 @@ class DocumentResult(BaseModel):
     # One record per analysed page (`PageType`), in page order. Empty in results stored
     # before page types existed.
     page_types: list[PageType] = Field(default_factory=list)
-    # One record per analysed page of what layout let go of (`PageGlyphs`), in page order. Left
-    # out of the JSON when empty: every result stored before it existed reads the same.
-    page_glyphs: list[PageGlyphs] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Pages the reviewer left out (`OmittedPage`); empty for every result before the
     # option existed, and left out of the JSON then.
     omitted: list[OmittedPage] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -1739,11 +1577,9 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page order step (`pipeline.page_order`); None when the switch was off.
-    page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
+    # The pages read from their pictures (ADR 0007); None when none was, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The second look at the finished pages; None when the switch was off or no page was read
     # from its picture.
@@ -1883,18 +1719,21 @@ class StepFacts(BaseModel):
     stages: list[StageFact] = Field(default_factory=list)
     not_finished: list[NotFinished] = Field(default_factory=list)
     shadow: list[ShadowFact] = Field(default_factory=list)
-    # The page trace: where each page's time went. Kept in the run record of a measurement
-    # (`eval speed`) only: the web worker stores `calls`, `stages` and `not_finished`.
+    # The page trace: where each page's time went. The web worker stores `calls`, `stages` and
+    # `not_finished` only.
     page_steps: list[PageStageFact] = Field(default_factory=list)
 
 
 class ConversionOutput(BaseModel):
     """Return value of `pipeline.run.convert_pdf`: the result plus element crops (PNG), and
-    the conversion's own measurements when it made any."""
+    the conversion's own measurements when it made any. `turned_pdf`: the PDF the result was made
+    from, when scanned pages of the one given were turned upright (`pipeline.page_turn`): the
+    result's boxes and page sizes are in its pages."""
 
     result: DocumentResult
     crops: dict[str, bytes] = Field(default_factory=dict)  # element_id -> PNG bytes
     facts: StepFacts | None = None
+    turned_pdf: bytes | None = None
 
 
 # --------------------------------------------------------------------------- notation

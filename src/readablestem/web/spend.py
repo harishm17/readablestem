@@ -95,10 +95,11 @@ class PoolExhausted(BudgetExceeded):
 
 class PersonExhausted(BudgetExceeded):
     """This new account has used its own share of the pool for today (the pool and the day's
-    cap have room). Scope "daily", like `PoolExhausted`."""
+    cap have room). A scope of its own, so what a stopped document says names the account's limit
+    and not the service's."""
 
     def __init__(self, cap_usd: float) -> None:
-        super().__init__("daily", f"daily spend cap ${cap_usd:.2f} of a new account reached")
+        super().__init__("daily_share", f"daily spend cap ${cap_usd:.2f} of a new account reached")
 
 
 @dataclass(frozen=True)
@@ -315,15 +316,6 @@ class DbSpendGuard:
         )
         row = session.execute(select(func.coalesce(spent, 0.0), func.coalesce(held, 0.0))).one()
         return float(row[0]) + float(row[1])
-
-    def left_for_person(self, user_id: str) -> float | None:
-        """What the new account `user_id` can still use of its own share today (None: no such
-        limit). The pool and the day's cap may leave less (`SpendSnapshot.remaining_for`)."""
-        if self.open_user_cap_usd is None:
-            return None
-        with session_scope(self.factory) as session:
-            used = self._used_by(session, user_id, self._today())
-        return max(0.0, self.open_user_cap_usd - used)
 
     def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
         """For a query that joins `User`: the job's owner is not a new account that has
@@ -609,8 +601,8 @@ def largest_reservation_usd(settings: Settings) -> float:
 
     That is a crop plus its fenced neighbouring text, at the larger output limit of the
     two steps, on the dearer model (`ops.limits.largest_reservation_usd`, without the
-    optional steps: about $0.03 on gpt-6.1-sol and about $0.11 on claude-opus-5-6 at
-    2026-10 prices). With less than this left under the daily cap the first reservation
+    optional steps: about $0.11 on claude-opus-5-6 at 2026-10 prices). With less than this left
+    under the daily cap the first reservation
     of a typical document fails, so admitting an upload, or claiming a job, would only
     produce a document with everything flagged "not converted".
     """

@@ -45,7 +45,7 @@ from readablestem.web.deps import (
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
 from readablestem.web.quota import next_day_start, pages_left, rereads_used
-from readablestem.web.recipients import recipients
+from readablestem.web.recipients import RECIPIENTS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -91,7 +91,7 @@ def _context(request: Request, user: CurrentUser) -> dict[str, Any]:
         "documents": documents,
         "name": user.name or "",
         "is_admin": user.is_admin,
-        "recipients": recipients(s),
+        "recipients": RECIPIENTS,
         "signup_open": s.signup_open,
         "next_reset": next_day_start(now),
     }
@@ -112,7 +112,7 @@ def save_keep_default(
     request: Request, user: UserDep, keep_default: Annotated[str, Form()] = ""
 ) -> Response:
     """The "Keep new documents for 7 days by default" setting: remembered on the account, read
-    by the upload form (`routes/jobs.app_context`) as the starting state of its 7-day box.
+    by the upload form (`routes/uploads.app_context`) as the starting state of its 7-day box.
     It changes no document already uploaded."""
     on = keep_default == "on"
     with session_scope(get_ctx(request).factory) as session:
@@ -147,7 +147,7 @@ def _ready_documents(request: Request, user: CurrentUser) -> int:
     """How many of the person's documents "Download all" would put in a zip now (finished, no
     decision open), so the confirmation offers the download only when there is one."""
     with session_scope(get_ctx(request).factory) as session:
-        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=False)
+        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=None)
     return len(listing.group("ready").rows)
 
 

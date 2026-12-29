@@ -300,7 +300,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise SystemExit(f"fresh/{args.arm} was already recorded live: replay with --offline")
     report, items = out_dir / "report.json", out_dir / "items.jsonl"
     argv = [
-        "eval", "pipeline", "--task", "document", "--provider", "anthropic",
+        "eval", "pipeline", "--task", "document",
         "--answers", str(answers), "--items", str(items), "--out", str(report),
         "--section-workers", "1", "--cache", str(out_dir / "cache"),
         "--max-usd", str(args.max_usd),

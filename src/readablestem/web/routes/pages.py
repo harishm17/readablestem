@@ -287,8 +287,6 @@ def limits_context(request: Request) -> dict[str, object]:
         # What one person may keep stored at once (`web.storage`), by tier.
         "storage_mb": settings.storage_per_user_mb,
         "open_storage_mb": settings.storage_open_tier_mb,
-        # What reading scanned and handwritten pages costs: the upload form's words.
-        "scan_page_limit": outcome.scan_page_limit(settings),
     } | _features(request)
 
 

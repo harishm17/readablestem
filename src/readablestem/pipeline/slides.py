@@ -7,9 +7,9 @@ overlay step (`\\pause`, `\\item<2->`, `\\uncover`) that repeats the steps befor
 page by page that gives the same paragraph two or three times, frame titles dropped as running
 headers (they repeat on the pages of one frame), and a header bar of section names as figures.
 
-This module decides what a deck is and what in it is a frame (docs/layout.md, "Slide decks").
-It knows nothing about PyMuPDF: `layout` hands it a `PageView` of every page it read and gets
-back a `Deck`, and then applies it (`layout._analyze_document`). Deterministic, no model calls.
+This module decides what a deck is and what in it is a frame (docs/pdf-pages.md, "Slide decks").
+It knows nothing about PyMuPDF: its caller hands it a `PageView` of every page it read and gets
+back a `Deck`. Deterministic, no model calls.
 
 1. `detect`: a deck is a landscape file in a slide shape (4:3, 16:9 or 16:10; not a landscape
    letter or A4 sheet) that (a) says it is Beamer (`/Creator`), or (b) has consecutive pages
@@ -25,7 +25,7 @@ back a `Deck`, and then applies it (`layout._analyze_document`). Deterministic, 
    slide title, and at most `MAX_SUBTITLE_ROWS` other lines in its body) when the file's first
    page is one too. A deck that starts on a title slide has that slide's title as its title
    (`Deck.starts`). When the file holds more than one deck, or a deck has a title, each heading
-   on a deck's pages says which deck it is in (`DECK_REASON`), and `layout.heading_levels`
+   on a deck's pages says which deck it is in (`DECK_REASON`), and `pdf_pages.heading_levels`
    judges heading sizes deck by deck: a deck's title is level 1, each page's largest heading
    is its slide's title, one level for every slide whatever its size, and every other heading
    of the deck is under them, so the written outline is the document's title, then each deck's
@@ -41,7 +41,7 @@ back a `Deck`, and then applies it (`layout._analyze_document`). Deterministic, 
    the body; a line that is only a formula is no title), and always a heading; its lines are
    one title when they follow each other in one size. Slide numbers alone in the top or bottom
    band are dropped. What else stands above the title (section names, a drawn bar) goes only
-   when it repeats, as on any page (`layout.furniture._MarginFilter`).
+   when it repeats, as on any page.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from readablestem.core.tex_functions import FUNCTION_NAMES
-from readablestem.core.types import BBox, Element, Kind
+from readablestem.core.types import BBox
 
 # Slide shapes (width / height) with their tolerance: Beamer's 4:3 and 16:9, widescreen 16:10.
 SLIDE_ASPECTS = (4 / 3, 16 / 9, 16 / 10)
@@ -63,7 +63,6 @@ PAPER_SIZES = ((792.0, 612.0), (842.0, 595.0), (1008.0, 612.0), (1190.0, 842.0))
 PAPER_TOLERANCE = 6.0
 MIN_TITLE_RATIO = 1.15  # the frame title's font size over the body's
 TITLE_ZONE = 0.35  # the frame title is in this top share of the page
-BAR_HEIGHT = 0.18  # a drawn bar the title is printed on is at most this share of the page deep
 NUMBER_BAND = 0.12  # a slide number alone is in this top or bottom share
 # Most of a deck's pages have a title. The titled files among the 22 landscape ones of the corpus
 # (decks of 6 to 39 pages) have a title on 91 to 100 % of their pages; the files that are not
@@ -74,12 +73,9 @@ TITLED_SHARE = 0.7
 TITLE_SLIDE_RATIO = 1.25  # a title slide's title over an ordinary slide's title
 MAX_SUBTITLE_ROWS = 3  # lines on a title slide besides its title (subtitle, author, date)
 TITLE_LINE_GAP = 1.5  # a title's next line starts within this many times its size
-STEP_REASON = "slide_step"
-TITLE_REASON = "slide_title"
 DECK_REASON = "slide_deck"  # "slide_deck 2": the heading is on a page of the second deck
 DECK_TITLE_REASON = "slide_deck_title"  # the title of a deck that starts on a title slide
 _BEAMER = re.compile(r"\bbeamer\b", re.IGNORECASE)
-_SLIDE_NUMBER = re.compile(r"^\s*\d{1,3}(?:\s*/\s*\d{1,3})?\s*$")
 # A name of a function in a formula ("sin", "log"): not a word of text. The function names of
 # `core.tex_functions` less the ones that are words of English text (`dim`, `deg`, `ker`, `hom`),
 # and `Pr` (left out as before); plus `sech` and `csch`.
@@ -477,161 +473,3 @@ def _read_frame(deck: Deck, frame: Sequence[PageView], titles: dict[int, Title])
     for view in kept:
         if (title := titles.get(view.number)) is not None:
             deck.titles[view.number] = title
-
-
-def _inside(box: BBox, other: BBox) -> float:
-    """The share of `box` that lies inside `other`."""
-    w = min(box[2], other[2]) - max(box[0], other[0])
-    h = min(box[3], other[3]) - max(box[1], other[1])
-    area = max((box[2] - box[0]) * (box[3] - box[1]), 1e-6)
-    return max(0.0, w) * max(0.0, h) / area
-
-
-def _is_title(element: Element, title: Title) -> bool:
-    """The element is the frame title's own text: it holds the title's box and is no taller
-    than a few lines of it (a drawn bar that holds the title as a label is not)."""
-    tall = element.bbox[3] - element.bbox[1]
-    return _inside(title.bbox, element.bbox) >= 0.5 and tall <= 3 * title.height
-
-
-def _place(e: Element) -> tuple[int, int]:
-    """Where a number stands, to 6 pt: its left edge and whether it is in the top or the bottom."""
-    return round(e.bbox[0] / 6), round(e.bbox[1] / 6)
-
-
-def _number_places(
-    elements: list[Element], sizes: dict[int, tuple[float, float]]
-) -> dict[tuple[int, int], int]:
-    """How many pages have a bare number paragraph in each place near the top or bottom."""
-    pages: dict[tuple[int, int], set[int]] = {}
-    for e in elements:
-        height = sizes.get(e.page, (0.0, 0.0))[1]
-        if (
-            e.kind == Kind.PARAGRAPH
-            and height
-            and _SLIDE_NUMBER.match((e.text or "").strip())
-            and (e.bbox[3] <= NUMBER_BAND * height or e.bbox[1] >= (1 - NUMBER_BAND) * height)
-        ):
-            pages.setdefault(_place(e), set()).add(e.page)
-    return {place: len(found) for place, found in pages.items()}
-
-
-def _is_slide_number(
-    e: Element, deck: Deck, places: dict[tuple[int, int], int], total: int
-) -> bool:
-    """A bare number near an edge is furniture when it is the page's own number ("3" or "3 / 20"
-    on the slide labelled 3) or when most pages carry a number in that very place. Any other
-    number there ("2" over a figure's axis) is content."""
-    label = deck.labels.get(e.page)
-    first = re.match(r"\s*(\d+)", e.text or "")
-    if label and first and label.lstrip("0") == first.group(1).lstrip("0"):
-        return True
-    count = places.get(_place(e), 0)
-    return count >= 2 and 2 * count > total
-
-
-def finish(
-    elements: list[Element],
-    deck: Deck,
-    sizes: dict[int, tuple[float, float]],
-    title_reasons: Sequence[str] = (),
-) -> list[Element]:
-    """The elements with the slide numbers removed and each frame title a heading.
-
-    A slide number alone in the top or bottom band is dropped. What else a theme repeats from
-    slide to slide the margin filter has dropped already (`furniture._MarginFilter`); a line or
-    a picture above a title that no other slide shows is content, and stays. A title that layout
-    read as a paragraph, or that a drawn bar took as its label (the title is printed on it),
-    becomes a heading, with `title_reasons` (layout's own for a title by its size); a step's
-    heading says which step it is. `order` is renumbered."""
-    gone: set[str] = set()
-    updates: dict[str, dict] = {}
-    titled = {
-        e.page
-        for e in elements
-        if e.kind in (Kind.PARAGRAPH, Kind.HEADING)
-        and (t := deck.titles.get(e.page)) is not None
-        and _is_title(e, t)
-    }
-    numbered = _number_places(elements, sizes)
-    for e in elements:
-        title = deck.titles.get(e.page)
-        height = sizes.get(e.page, (0.0, 0.0))[1]
-        text = (e.text or "").strip()
-        if e.kind == Kind.PARAGRAPH and height and _SLIDE_NUMBER.match(text):
-            near = e.bbox[3] <= NUMBER_BAND * height or e.bbox[1] >= (1 - NUMBER_BAND) * height
-            if near and _is_slide_number(e, deck, numbered, len(sizes)):
-                gone.add(e.id)
-                continue
-        if title is None or e.kind not in (Kind.PARAGRAPH, Kind.FIGURE, Kind.HEADING):
-            continue
-        bar = e.kind == Kind.FIGURE and e.bbox[3] - e.bbox[1] <= BAR_HEIGHT * height
-        if e.kind != Kind.FIGURE and _is_title(e, title):
-            update: dict = {}
-            if e.kind == Kind.PARAGRAPH:
-                update = {
-                    "kind": Kind.HEADING,
-                    "reasons": [*e.reasons, TITLE_REASON, *title_reasons],
-                    "font_size": e.font_size or title.size,
-                }
-            _mark_step(update, e, deck)
-            if update:
-                updates[e.id] = update
-        elif bar and _inside(title.bbox, e.bbox) >= 0.5 and e.page not in titled:
-            # The bar holds the title as a label: the bar becomes the title's heading.
-            update = {
-                "kind": Kind.HEADING,
-                "text": title.text,
-                "bbox": title.bbox,
-                "font_size": title.size,
-                "caption": None,
-                "reasons": [TITLE_REASON, *title_reasons],
-            }
-            _mark_step(update, e, deck)
-            updates[e.id] = update
-            titled.add(e.page)
-    # An inline equation goes with its paragraph.
-    gone |= {e.id for e in elements if e.parent_id in gone}
-    # A deck that starts on a title slide: the element that is its title is a heading, the
-    # deck's.
-    deck_titles: set[str] = set()
-    for page, start in deck.starts.items():
-        found = next(
-            (
-                e
-                for e in elements
-                if e.page == page
-                and e.id not in gone
-                and e.kind in (Kind.PARAGRAPH, Kind.HEADING)
-                and _is_title(e, start)
-            ),
-            None,
-        )
-        if found is not None:
-            deck_titles.add(found.id)
-            if found.kind == Kind.PARAGRAPH and found.id not in updates:
-                updates[found.id] = {
-                    "kind": Kind.HEADING,
-                    "reasons": [*found.reasons, TITLE_REASON, *title_reasons],
-                    "font_size": found.font_size or start.size,
-                }
-    out = []
-    for e in elements:
-        if e.id in gone:
-            continue
-        e = e.model_copy(update=updates[e.id]) if e.id in updates else e
-        if e.kind == Kind.HEADING and (number := deck.numbers.get(e.page)) is not None:
-            reasons = [*e.reasons, f"{DECK_REASON} {number}"]
-            if e.id in deck_titles:
-                reasons.append(DECK_TITLE_REASON)
-            e = e.model_copy(update={"reasons": reasons})
-        out.append(e)
-    return [e if e.order == i else e.model_copy(update={"order": i}) for i, e in enumerate(out)]
-
-
-def _mark_step(update: dict, element: Element, deck: Deck) -> None:
-    """Say in the title's text which step of its frame the page is."""
-    if step := deck.steps.get(element.page):
-        text = update.get("text", element.text) or ""
-        update["text"] = f"{text} (step {step[0]} of {step[1]})"
-        update["reasons"] = [*update.get("reasons", element.reasons), STEP_REASON]

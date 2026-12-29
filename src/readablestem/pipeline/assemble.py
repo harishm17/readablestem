@@ -108,7 +108,7 @@ log = logging.getLogger(__name__)
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
 # (`RENDER_META`), and the web app makes a stored page again from its stored result when
-# the page has none or an older one (`web.routes.jobs.current_file`), so a fix reaches
+# the page has none or an older one (`web.routes.files.current_file`), so a fix reaches
 # documents converted before it, not only new ones and ones somebody edits again.
 # 4: the statement of what was reviewed and converted (SW7). 5: the note "About this version"
 # inside `<main>` (WS22.1); 5 on its own branch too: one H1, the title not said twice (SW6c), and
@@ -429,7 +429,7 @@ STORED_TEXT_NOTE = (
     "This page is not converted yet. The text below is only the words stored in the PDF: "
     "maths, tables and pictures may be missing or in the wrong order."
 )
-# Writing on a page converted from an image that the reading left out (`image_page_omission`).
+# Writing on a page read from an image that the reading left out (`image_page.add_omitted_region`).
 OMITTED_NOTE = "Writing on the page that is not in the text."
 # A page converted from an image of it (ADR 0007): the note at its start and the toggle that
 # shows the original. The notice is the author's wording; it assists, it does not say the
@@ -743,7 +743,8 @@ def _unit_scale(_element: Element) -> float:
 
 def _size_attrs(element: Element, png: bytes | None) -> str:
     """Display the crop at its printed size: the element's box, or the crop's own size when it
-    says the resolution it was cut at (cut clear of the text beside it, `layout.clear_region`)."""
+    says the resolution it was cut at (cut clear of the text beside it,
+    `pdf_pages.clear_region`)."""
     x0, y0, x1, y1 = element.bbox
     width, height = round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX)
     if png is not None and (size := equation_scale.display_size(png, 1.0, (width, height))):
@@ -2147,11 +2148,11 @@ _NO_SPANS: Final = {"links": [], "script_runs": [], "runs": [], "notes": [], "la
 def code_steps(body: str) -> list[tuple[int, str]]:
     """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. Each
     line is read on its own: its indent, an optional step marker (a number, or a letter, then
-    ":" "." or ")") and its words, which are never cut. Three producers write the text: layout
-    (`_Row.algo_level` as spaces after a right-aligned gutter of step numbers), the page reader
-    (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a person editing
-    the block in review (anything). A line's level is the rank of its position among the
-    distinct positions of the block, so the nesting is the page's own and not a count of
+    ":" "." or ")") and its words, which are never cut. Three producers wrote the text: stored
+    results of the older layout pass (spaces after a right-aligned gutter of step numbers), the
+    page reader (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a
+    person editing the block in review (anything). A line's level is the rank of its position
+    among the distinct positions of the block, so the nesting is the page's own and not a count of
     spaces. Numbers that rise down the block, on at least half of its lines, and stand in one
     column (all end in it, or all start in it) are a gutter: the position is where the words
     start (`_after_gutter`), and a line without a number is the rest of the line above it

@@ -3,14 +3,14 @@
 {# "Leave this page out of the HTML" on the card of pages kept as pictures
    (routes/review.py `PageGroupView.leave_out`): one button per page, each a form that posts
    to the page tools' omit route and then goes on to the next decision. Undo takes it back.
-   Import with context (csrf token, review version, job). `view` is "split" or "list". #}
-{% macro leave_out_forms(pg, view) %}
+   Import with context (csrf token, review version, job). #}
+{% macro leave_out_forms(pg) %}
 {% if pg.leave_out and pg.waiting %}
 {% for n in pg.leave_out %}
 {% set drops = pg.leave_drops.get(n, 0) %}
 <div class="way">
   {% call form("review.omit_page", "/jobs/" ~ job.id ~ "/pages/" ~ n ~ "/omit", {"class": "inline-form"}) %}
-    <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="after" value="review">{% if view == "list" and decision_filter.query %}<input type="hidden" name="flt" value="{{ decision_filter.query }}">{% endif %}
+    <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="after" value="review">
     <button type="submit" class="button-secondary" data-role="omit-page-card" aria-describedby="leave-count-{{ pg.key }}-{{ n }}">Leave page {{ n }} out</button>
   {% endcall %}
   <p class="hint" id="leave-count-{{ pg.key }}-{{ n }}">The student page says it is not there.{% if drops > 1 %} Its {{ drops }} open questions go with it.{% endif %} You can put it back.</p>

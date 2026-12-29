@@ -35,9 +35,8 @@ from readablestem.core.types import ConversionOutput
 from readablestem.web.db import Job, PendingUpload, QuotaDay, session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, sign_in
+from test_web_browser import describe, sideways_overflow, sign_in
 from test_web_carry import first_output, revised_output
-from test_web_review_browser import sideways_overflow
 from test_web_review_split_browser import open_page, strict_axe
 
 pytestmark = pytest.mark.browser
@@ -127,7 +126,7 @@ def test_the_card_of_a_revised_version_and_its_upload_form_pass_axe(
     client = site.api
     client.post(
         f"/jobs/{first}/review/p1-e3",
-        data={"csrf_token": token(client), "view": "list", "action": "accept"},
+        data={"csrf_token": token(client), "action": "accept"},
     )
     context, page = look(
         site, browser, axe_source, f"/app?revises={first}", viewport, "revise-form", "revision form"
@@ -274,9 +273,9 @@ def test_my_documents_offers_the_sample_first_and_it_opens_and_passes_axe(
     clean(page, axe_source, "the sample's job page")
     shoot(page, "sample-job", viewport)
     assert not sideways_overflow(page)
-    page.locator("#sample-note").get_by_role("link", name="try the review screen").click()
+    page.get_by_role("link", name="Compare with the PDF").first.click()
     page.wait_for_load_state("networkidle")
-    expect(page).to_have_url(re.compile(r"/review$"))
+    expect(page).to_have_url(re.compile(r"/review\b"))
     clean(page, axe_source, "the sample's review screen")
     shoot(page, "sample-review", viewport)
     context.close()

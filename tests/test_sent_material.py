@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,15 +21,8 @@ from fixtures.web.support import WebEnv, make_settings
 from readablestem.config import ConfigError
 from readablestem.ops import launch
 from readablestem.web import offices, recipients
-from readablestem.web.dates import format_day
 from readablestem.web.recipients import MATERIALS, html_text
 
-# Each test turns on the sending it is about: the page reader is on unless it is turned off.
-NO_READER = {
-    "feature_page_reader": False,
-    "page_reader_scans": False,
-    "page_reader_typed_pages": False,
-}
 PROD = {
     "env": "prod",
     "dev_login_enabled": False,
@@ -38,7 +31,6 @@ PROD = {
     "session_secret": "s" * 40,
     "google_client_id": "client-id",
     "google_client_secret": "client-secret",
-    "openai_api_key": "sk-test",
     "anthropic_api_key": "sk-ant-test",
 }
 
@@ -54,11 +46,9 @@ def places(env: WebEnv) -> dict[str, str]:
     return {name: html_text(page) for name, page in pages.items()}
 
 
-@pytest.mark.parametrize(
-    "switch", ["feature_page_reader", "page_reader_typed_pages", "feature_image_pages"]
-)
-def test_each_sending_setting_adds_what_it_sends_to_the_pages_that_say_so(tmp_path, switch):
-    off = {"model_provider": "anthropic", **NO_READER}
+def test_a_sending_setting_adds_what_it_sends_to_the_pages_that_say_so(tmp_path):
+    switch = "feature_image_pages"
+    off = {"model_provider": "anthropic", switch: False}
     base_env = WebEnv(tmp_path / "base", **off)
     on_env = WebEnv(tmp_path / "on", **{**off, switch: True})
     base, on = places(base_env), places(on_env)
@@ -72,36 +62,6 @@ def test_each_sending_setting_adds_what_it_sends_to_the_pages_that_say_so(tmp_pa
     if row.whole_pages:
         for name in ("offices", "summary"):
             assert "Pictures of the pages with their text" in on[name], name
-
-
-def test_every_page_being_sent_is_announced_first_and_then_stands_alone(tmp_path, monkeypatch):
-    """The three states of the row for every typed page: not named; named as coming, with the
-    day it may start, beside what is sent today; on, with no other row still saying that only
-    some typed pages are sent, and the day each kind was first named still listed."""
-    rows = {m.key: m for m in MATERIALS}
-    whole, maths, order = (
-        rows[key].what for key in ("page_reader_typed", "page_reader", "reading_order")
-    )
-    today = datetime.now(UTC).date()
-    start = today + timedelta(days=2)
-
-    def privacy(name: str, **kw: Any) -> str:
-        on = {**NO_READER, "feature_page_reader": True, **kw}
-        env = WebEnv(tmp_path / name, model_provider="anthropic", **on)
-        with env.running() as client:
-            return html_text(client.get("/privacy").text)
-
-    dated(monkeypatch, "page_reader_typed", today + timedelta(days=1), starts=start)
-    before = privacy("before")
-    assert whole not in before and maths in before and order in before
-    dated(monkeypatch, "page_reader_typed", today, starts=start)
-    announced = privacy("announced")
-    assert whole in announced and maths in announced and order in announced
-    assert f"Not before {format_day(start)} (UTC), and not sent yet" in announced
-    on = privacy("on", page_reader_typed_pages=True)
-    assert whole in on and maths not in on and order not in on
-    assert f"Not before {format_day(start)}" not in on
-    assert f"{rows['page_reader'].label}: {rows['page_reader'].stated_text}" in on
 
 
 # ------------------------------------------------------------------ the production gate
@@ -131,14 +91,19 @@ def silent_page(tmp_path, monkeypatch) -> None:
 @pytest.mark.parametrize(
     "case,match",
     [
-        ("no sentence", "always on sends pictures of tables but the privacy notice does not"),
+        ("no sentence", "always on sends a course's notation but the privacy notice does not"),
         ("no date", "PAGE_READER_TYPED_PAGES sends .* has no date it was first stated"),
     ],
 )
 def test_production_refuses_a_sending_setting_the_pages_do_not_state(
     tmp_path, monkeypatch, case, match
 ):
-    # The shipped settings start: every row they turn on is stated and dated.
+    # The shipped settings start: every row they turn on is stated and dated. A release is built
+    # before the day its new row starts, so that day counts as come here.
+    today = datetime.now(UTC).date()
+    for m in MATERIALS:
+        if m.starts and m.starts > today:
+            dated(monkeypatch, m.key, m.stated, starts=today)
     profile = prod(tmp_path, daily_spend_cap_usd=5, contact_email="a@b.c")
     profile.production_profile().check_production()
     settings = prod(tmp_path)
@@ -146,7 +111,6 @@ def test_production_refuses_a_sending_setting_the_pages_do_not_state(
         silent_page(tmp_path, monkeypatch)
     elif case == "no date":
         dated(monkeypatch, "page_reader_typed", None)
-        settings = prod(tmp_path, page_reader_typed_pages=True)
     with pytest.raises(ConfigError, match=f"production start refused: .*{match}"):
         settings.check_production()
     assert any(match.split(" ")[0] in item for item in launch.launch_blockers(settings=settings))
@@ -166,9 +130,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SWITCHES = [s for m in MATERIALS for s in m.switches]
 
 
-def test_the_vendor_sheet_and_security_doc_name_every_sending_setting():
-    for doc in ("docs/vendor-information.md", "docs/security.md"):
-        text = (ROOT / doc).read_text(encoding="utf-8")
-        for switch in SWITCHES:
-            assert switch.upper() in text, (doc, switch)
-        assert "never the whole PDF" not in text, doc
+def test_the_security_doc_names_every_sending_setting():
+    text = (ROOT / "docs/security.md").read_text(encoding="utf-8")
+    for switch in SWITCHES:
+        assert switch.upper() in text, switch

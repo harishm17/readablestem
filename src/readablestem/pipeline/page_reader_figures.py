@@ -33,7 +33,7 @@ import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Final, get_args
+from typing import TYPE_CHECKING, Any, Final
 
 from PIL import Image
 
@@ -45,13 +45,13 @@ from readablestem.models.pricing import UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import ask_text
 from readablestem.pipeline import page_reader
-from readablestem.pipeline.layout import access
 from readablestem.pipeline.page_reader_answer import (
     AnswerRefused,
     Node,
     page_html_of,
     parse_answer,
 )
+from readablestem.pipeline.pdf_pages import access
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +83,6 @@ _SRC: Final = re.compile(r'data-src="([^"]*)"')
 _BOX: Final = re.compile(
     r"box:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)"
 )
-OUTCOMES: Final = frozenset(get_args(CropOutcome))
 
 
 @dataclass

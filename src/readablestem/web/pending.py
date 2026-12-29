@@ -1,4 +1,4 @@
-"""Large files waiting for the instructor to choose which pages to convert (T3-3).
+"""Large files waiting for the instructor to choose which pages to convert.
 
 A PDF over the page or size limit (`MAX_PAGES_PER_JOB`, `MAX_UPLOAD_MB`) is not turned away.
 It is kept for a while as a `PendingUpload`, and the instructor chooses which pages to
@@ -32,11 +32,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
-from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import storage
 from readablestem.web.database import as_utc
 from readablestem.web.db import PendingUpload, utcnow
 from readablestem.web.page_images import RenderCache
+from readablestem.web.uploads import UploadRejected
 
 # A large file is up to `MAX_LARGE_UPLOAD_MB`, so only a few wait at once per person.
 MAX_PENDING_PER_USER = 2
@@ -48,13 +48,9 @@ def forget(upload_ids: Iterable[str]) -> None:
     OUTLINES.forget_job(upload_ids)
 
 
-class TooManyPending(Exception):
-    """The person already has `MAX_PENDING_PER_USER` large files waiting."""
-
-
 def size_text(size_bytes: int) -> str:
-    """A file's size for the pages: "84 KB" below 0.1 MB (it used to read "0.0 MB"), else
-    "2.4 MB". The one formatter for every place a size is shown."""
+    """A file's size for the pages: "84 KB" below 0.1 MB, else "2.4 MB". The one
+    formatter for every place a size is shown."""
     if size_bytes < 0.1 * 1024 * 1024:
         return f"{max(1, round(size_bytes / 1024))} KB"
     return f"{size_bytes / (1024 * 1024):.1f} MB"
@@ -89,13 +85,11 @@ def create(
     course_id: str | None,
     exam: bool,
     language: str | None = None,
-    image_pages: bool = False,
     office: dict | None = None,
-    scans: dict | None = None,
     now: datetime | None = None,
 ) -> PendingUpload:
-    """Keep a large file for the person to choose its pages. Raises `TooManyPending`, or
-    `storage.StorageRefused` / `storage.StorageFull` (`web.storage`)."""
+    """Keep a large file for the person to choose its pages. Raises
+    `UploadRejected` ("too_many_pending", or what `storage.check_room` says)."""
     moment = now or utcnow()
     waiting = session.scalar(
         select(func.count())
@@ -103,7 +97,7 @@ def create(
         .where(PendingUpload.user_id == user_id, PendingUpload.retain_until > moment)
     )
     if int(waiting or 0) >= MAX_PENDING_PER_USER:
-        raise TooManyPending
+        raise UploadRejected("too_many_pending", pages)
     storage.check_room(session, settings, user_id, len(data), moment)
     row = PendingUpload(
         user_id=user_id,
@@ -114,9 +108,7 @@ def create(
         course_id=course_id,
         exam_mode=exam,
         language=language,
-        image_pages=image_pages,
         office_json=office,
-        scans_json=scans,
         retention_mode=mode,
         done_pages=[],
         created_at=moment,
@@ -125,34 +117,6 @@ def create(
     session.add(row)
     session.flush()
     return row
-
-
-# The key of `scans_json` that says every page is a scan or handwriting: the probe's refusal
-# code (`pdf_probe.IMAGE_PAGE_REFUSALS`), kept with the count when such a file is held for the
-# person to ask for its pages to be read instead of being refused (ux-instructor row 7).
-ONLY_IMAGES = "only"
-
-
-def image_count(scans: dict | None) -> ImagePageCount:
-    """The count of scanned and handwritten pages kept with a held file (`scans_json`)."""
-    fields = {"scanned", "handwritten", "unread", "unanalysed"}
-    return ImagePageCount(**{k: int(v) for k, v in (scans or {}).items() if k in fields})
-
-
-def only_images(scans: dict | None) -> str | None:
-    """The refusal code of a held file whose every page is a scan or handwriting, else None."""
-    code = (scans or {}).get(ONLY_IMAGES)
-    return code if isinstance(code, str) else None
-
-
-def waits_for_scans(settings: Settings, pages: int, scans: dict | None) -> bool:
-    """A held file within the limits for one document waits for the person's choice about its
-    scanned and handwritten pages, not for parts: most of its pages are such pages (WS7.8), or
-    all of them were (`only_images`). The chooser page and the batch page both ask this."""
-    count = image_count(scans)
-    if not settings.feature_image_pages or not count.possible:
-        return False
-    return pages <= settings.max_pages_per_job and bool(only_images(scans) or count.mostly(pages))
 
 
 def is_expired(row: PendingUpload, now: datetime | None = None) -> bool:

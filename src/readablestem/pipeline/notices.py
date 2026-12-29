@@ -31,8 +31,9 @@ written by the steps (the figure and table work only set their fix fields):
   one line for the document with the first page and how many: words the reading had left out
   were put back from the page's own text, or a number, sign or unit differs from it; noted for
   the reviewer, never for the student;
-- `reader_noted` and `reader_noted_exam` (optional): the pages the page reader left a note to the
-  reviewer on (`from_reader_notes`), the notes about the "Exam or quiz" choice apart;
+- `reader_noted`, `reader_noted_estimate` and `reader_noted_exam` (`from_reader_notes`): the
+  pages the page reader left a note to the reviewer on. Only the last two ask for a look: values
+  it estimated from a chart, and, in a file with a described figure, the "Exam or quiz" choice;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -42,13 +43,12 @@ written by the steps (the figure and table work only set their fix fields):
   only; when the transcription was asked for and lost (`picture_writing_lost`, a required
   decision of the figure's own fix), the notice waits until the decision is answered.
 
-and two follow from layout's reasons on the text: `option_labels` and `rtl_text`
-(required), a paragraph or list item that holds several answer options, or right-to-left
-words in the order the PDF gives them. Each has a decision, the paragraph or list item's own
-fix (`text_decisions`, reason `text.option_labels` or `text.rtl_order`), and its notice is
-derived from that fix while the decision waits (`from_fixes`); a stored result from before
-the decision existed has only the element's reason, and `from_reasons` still lists it, with
-no decision behind it. And one follows from the text itself
+and two are kept for documents converted before 2027, whose elements can carry them as a
+reason: `option_labels` and `rtl_text` (required), a paragraph or list item that holds several
+answer options, or right-to-left words in the order the PDF gives them. The decision is the
+element's own fix (reason `text.option_labels` or `text.rtl_order`) and the notice is derived
+from it while it waits (`from_fixes`); an older result has only the element's reason, and
+`from_reasons` lists it with no decision behind it. And one follows from the text itself
 (`from_runs`): `struck_text` (optional), a paragraph,
 list item or heading with words the page strikes through, kept and marked as deleted
 (`Element.runs`). A reviewer's text edit that changes the struck words takes the mark off,
@@ -95,14 +95,17 @@ PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
 LAYER_WORDS_NOTED = "layer_words_noted"
 # The page reader's own notes to the reviewer (`DocumentResult.reader_notes`). Those that say the
-# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option") have their own line.
+# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option"), and those that say a
+# value is an estimate, have their own line.
 READER_NOTED, READER_NOTED_EXAM = "reader_noted", "reader_noted_exam"
+READER_NOTED_ESTIMATE = "reader_noted_estimate"
+_ESTIMATE = re.compile(r"\bestimated?\b", re.IGNORECASE)
 _EXAM_OPTION = re.compile(r"\bexam option\b[^.]*\boff\b", re.IGNORECASE)
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
-# Text decisions layout raises on a paragraph or list item (`Element.reasons`), WS2.4a and
-# SW54a: options run together in one block, and right-to-left words whose order the PDF's
-# text layer does not give reliably. Both are "required": not handled in this file.
+# On a paragraph or list item of a stored document (`Element.reasons`): options run together
+# in one block, and right-to-left words whose order the PDF's text layer does not give
+# reliably. No conversion raises them now.
 OPTION_LABELS = "option_labels"
 RTL_TEXT = "rtl_text"
 # Raised by the check of the finished page (`output_audit.text_off_page`), not by layout: an
@@ -183,6 +186,7 @@ DERIVED_CODES = frozenset(
         STRUCK_TEXT,
         LAYER_WORDS_NOTED,
         READER_NOTED,
+        READER_NOTED_ESTIMATE,
         READER_NOTED_EXAM,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
@@ -265,7 +269,9 @@ def _writing_not_transcribed(fix: Fix) -> bool:
 
 def from_fixes(elements: Iterable[Element], fixes: Iterable[Fix]) -> list[Notice]:
     """The notices that follow from these fixes, one per (code, element), in reading order."""
-    from readablestem.pipeline import assemble_tables  # (it imports the layout, which imports this)
+    from readablestem.pipeline import (
+        assemble_tables,  # (it imports `pdf_pages`, which imports this)
+    )
 
     elements = sorted(elements, key=lambda e: e.order)
     fixes = list(fixes)
@@ -351,7 +357,7 @@ def current(result: DocumentResult) -> list[Notice]:
         *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
-        *from_reader_notes(result.reader_notes),
+        *from_reader_notes(result),
         *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
@@ -402,24 +408,57 @@ def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]
 
 
-def reader_notes_by_kind(notes: dict[int, list[str]]) -> dict[str, list[tuple[int, str]]]:
-    """The page reader's notes under the code of the line that lists them, the exam choice
-    first: (0-based page, text), in page order."""
-    kinds: dict[str, list[tuple[int, str]]] = {READER_NOTED_EXAM: [], READER_NOTED: []}
-    for page, texts in sorted(notes.items()):
+def has_described_figure(fixes: Iterable[Fix]) -> bool:
+    """Does a figure of the file have words in place of its picture, which could give an exam's
+    answer away?"""
+    return any(
+        f.kind is Kind.FIGURE
+        and f.status not in KEPT_ORIGINAL_STATUSES
+        and f.figure is not None
+        and not f.figure.decorative
+        and bool(f.figure.alt.strip())
+        for f in fixes
+    )
+
+
+def reader_notes(result: DocumentResult) -> dict[int, list[str]]:
+    """The page reader's notes by 0-based page. Those on the "Exam or quiz" choice are there only
+    where the choice changes something: in a file with a described figure."""
+    described = has_described_figure(result.fixes)
+    kept = {
+        page: [text for text in texts if described or not _EXAM_OPTION.search(text)]
+        for page, texts in sorted(result.reader_notes.items())
+    }
+    return {page: texts for page, texts in kept.items() if texts}
+
+
+def reader_notes_by_kind(result: DocumentResult) -> dict[str, list[tuple[int, str]]]:
+    """`reader_notes` under the code of the line that lists them, the exam choice first:
+    (0-based page, text), in page order."""
+    kinds: dict[str, list[tuple[int, str]]] = {
+        READER_NOTED_EXAM: [],
+        READER_NOTED_ESTIMATE: [],
+        READER_NOTED: [],
+    }
+    for page, texts in reader_notes(result).items():
         for text in texts:
-            kinds[READER_NOTED_EXAM if _EXAM_OPTION.search(text) else READER_NOTED].append(
-                (page, text)
+            code = (
+                READER_NOTED_EXAM
+                if _EXAM_OPTION.search(text)
+                else READER_NOTED_ESTIMATE
+                if _ESTIMATE.search(text)
+                else READER_NOTED
             )
+            kinds[code].append((page, text))
     return {code: found for code, found in kinds.items() if found}
 
 
-def from_reader_notes(notes: dict[int, list[str]]) -> list[Notice]:
+def from_reader_notes(result: DocumentResult) -> list[Notice]:
     """One line for the document per kind of note the page reader left (`reader_notes_by_kind`),
-    with the first page and how many notes: "Worth a look", never a decision."""
+    with the first page and how many notes: never a decision."""
     return [
         make(code, page=found[0][0], count=len(found))
-        for code, found in reader_notes_by_kind(notes).items()
+        for code, found in reader_notes_by_kind(result).items()
     ]
 
 
@@ -476,39 +515,13 @@ def from_reasons(elements: Iterable[Element], fixes: Iterable[Fix] = ()) -> list
     ]
 
 
-def text_decisions(elements: Iterable[Element], fixes: Mapping[str, Fix]) -> list[Fix]:
-    """The decision on each paragraph or list item layout flagged (`option_labels`,
-    `rtl_text`) that has no fix yet: `Fix(status=NEEDS_REVIEW, review="required")` with the
-    reason `text.rtl_order` or `text.option_labels`. Its proposal is the element's own text
-    (it has no field of its own), so the person says the words are right, or changes them
-    with the page tools. One decision a block: when it has both flags the first of
-    `TEXT_REASONS` is its reason, and the other still has its notice."""
-    out: list[Fix] = []
-    for element in elements:
-        if element.kind not in TEXT_DECISION_KINDS or element.id in fixes:
-            continue
-        code = next((c for c in TEXT_REASONS if c in element.reasons), None)
-        if code is not None:
-            out.append(
-                Fix(
-                    element_id=element.id,
-                    kind=element.kind,
-                    status=Status.NEEDS_REVIEW,
-                    review=triage.required(TEXT_REASONS[code], element.kind, element_id=element.id),
-                    sources=["text"],
-                    reason=TEXT_REASONS[code],
-                )
-            )
-    return out
-
-
 def not_on_page_decisions(
     element_ids: Iterable[str], elements: Iterable[Element], fixes: Mapping[str, Fix]
 ) -> list[Fix]:
     """The decision on each element whose words the finished page lacks
     (`output_audit.text_off_page`), whatever its kind: every element `output_audit.held_words`
     holds is asked the same way, with the reason `text.not_on_page`. A paragraph's or list
-    item's proposal is its own text (the shape of `text_decisions`); a heading, a table or a
+    item's proposal is its own text; a heading, a table or a
     figure keeps its own proposal and card. The person reads the words the page lost and puts
     them back, or says they are not needed.
 

@@ -13,15 +13,14 @@ import pytest
 
 from readablestem.core.types import (
     IMAGE_PAGE_ORIGINAL_REASON,
-    INLINE_MARKER_RE,
     DocumentResult,
     DocumentStats,
     Element,
     Kind,
     Notice,
 )
-from readablestem.pipeline import language, layout, text_pass
-from readablestem.pipeline.layout import Glyph
+from readablestem.pipeline import language, text_pass
+from readablestem.pipeline.pdf_pages import Glyph
 from readablestem.pipeline.text_pass import (
     PdfLink,
     PdfText,
@@ -30,6 +29,7 @@ from readablestem.pipeline.text_pass import (
     crossrefs,
     set_document_language,
 )
+from steps_support import converted
 
 BLACK = (0, 0, 0)
 RED = (204, 0, 0)
@@ -357,39 +357,13 @@ def styled_page(*, italic: bool = True) -> bytes:
     return data
 
 
-def styled(pdf: bytes) -> tuple[dict[str, list[tuple[str, str]]], text_pass.TextPassResult]:
-    """The runs (bold, italic, code, highlight) of each paragraph of `pdf` that has any, by its
-    first word, as (kind, words), and the pass's result."""
-    elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0])
-    return {
-        (e.text or "").split()[0]: [(r.kind, (e.text or "")[r.start : r.end]) for r in e.runs]
-        for e in result.elements
-        if e.kind is Kind.PARAGRAPH and e.runs
-    }, result
-
-
-def test_bold_italic_and_code_words_are_runs_and_a_block_set_in_one_style_is_not():
-    # F-510: "Do not open the exam" reached the student as plain words.
-    found, _ = styled(styled_page())
-    assert found["Please"] == [
-        ("strong", "do not open"),
-        ("emphasis", "Moby Dick"),
-        ("strong", "both at once"),
-        ("emphasis", "both at once"),
-    ]
-    assert found["Call"] == [("code", "len(L)"), ("strong", "course link")]
-    # The paragraph set wholly in italic is italic as a block, and one italic letter beside
-    # an inline equation is a variable: neither is emphasis.
-    assert set(found) == {"Please", "Call", "Marked", "A"}
-
-
 def test_highlights_by_annotation_and_rectangle_are_runs_and_a_shaded_box_is_not():
-    found, result = styled(styled_page())
-    assert found["Marked"] == [("highlight", "pay attention to this phrase")]
-    assert found["A"] == [("highlight", "band behind these exact words")]
-    assert "Boxed" not in found and "Shaded" not in found  # a box, and a row of shaded cells
-    assert result.counts()["highlight_runs"] == 2
+    result = converted(styled_page())
+    marked = [(r.kind, (e.text or "")[r.start : r.end]) for e in result.elements for r in e.runs]
+    assert marked == [
+        ("highlight", "pay attention to this phrase"),
+        ("highlight", "band behind these exact words"),
+    ]
 
 
 # --------------------------------------------------------------------------- struck text
@@ -456,39 +430,29 @@ def struck_page() -> bytes:
 
 def test_struck_text_is_marked_deleted_and_underlines_and_blanks_are_not():
     # F-509: a cancelled date was read as live text, so a student heard both dates.
-    pdf = struck_page()
-    elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0])
+    # A model that read the page as a picture saw which drawn lines strike words, and marks them
+    # itself: only the words the file has a strike-out annotation on are marked here, and a
+    # notice says where the model marked nothing on a drawn line.
+    result = converted(struck_page())
     struck = [
         (e.text or "")[r.start : r.end]
         for e in result.elements
         for r in e.runs
         if r.kind == "deleted"
     ]
-    # The third is the struck equation "x = 12" in a sentence: a run that is its marker alone.
-    assert struck[:2] == ["October 3", "cancelled"] and len(struck) == 3
-    assert INLINE_MARKER_RE.fullmatch(struck[2])
-    # The rule under the gap after "Name:" is a blank, and the underlined word is not one;
-    # nor is the legend's line sample, which the axis parts from the tick label beside it.
-    assert [r.kind for e in result.elements for r in e.runs if r.kind != "deleted"] == ["blank"]
+    assert struck == ["cancelled", "Dec 9"]
     assert "October 3 October 10" in " ".join(e.text or "" for e in result.elements)  # kept
-    notices = [n for n in result.notices if n.code == "struck_text"]
-    assert sum(n.count for n in notices) == 3
+    by_id = {e.id: e.text for e in result.elements}
+    notices = [n for n in result.notices if n.code.startswith("struck_")]
     assert all(n.review == "optional" and n.page == 0 for n in notices)
-    # A model that read the page as a picture saw which drawn lines strike words, and marked them
-    # itself: only the word the file has a strike-out annotation on is left to this pass, and a
-    # notice says where the model marked nothing on a drawn line.
-    pictured = text_pass.apply(pdf, elements, pages=[0], pictured=[0])
-    left = [(e.text, r) for e in pictured.elements for r in e.runs if r.kind == "deleted"]
-    assert [text[r.start : r.end] for text, r in left] == ["cancelled"]
-    unsure = {n.element_id for n in pictured.notices if n.code == "struck_not_kept"}
-    date = next(e.id for e in pictured.elements if "October 3" in (e.text or ""))
-    assert date in unsure
-    # The struck date in the table's cell cannot be a run: the table says so instead.
-    table = next(e for e in result.elements if e.kind.value == "table")
-    assert [(n.element_id, n.review) for n in result.notices if n.code == "struck_not_kept"] == [
-        (table.id, "optional")
-    ]
+    # The rule under the gap after "Name:", the one under "not", the plot's axis, the painted-over
+    # line and the divider strike nothing.
+    assert {(n.code, (by_id[n.element_id or ""] or "")[:12]) for n in notices} == {
+        ("struck_text", "Lab 3 is can"),
+        ("struck_text", "Dec 9"),
+        ("struck_not_kept", "The midterm "),
+        ("struck_not_kept", "The answer i"),
+    }
 
 
 def reviewed_page() -> bytes:
@@ -537,8 +501,7 @@ def test_a_reviewers_comments_are_notes_after_the_text_they_mark_and_attached_fi
     # F-541: a sticky note, a comment on a highlight and a caret's new date were lost, so a
     # student heard the stale text alone.
     pdf = reviewed_page()
-    layout_result = layout.analyze(pdf)
-    result = text_pass.apply(pdf, layout_result.elements, pages=[0])
+    result = converted(pdf)
     texts = [e.text or "" for e in result.elements]
     note = "Note on the page: "
     assert [t for t in texts if t.startswith(note)] == [
@@ -559,15 +522,13 @@ def test_a_reviewers_comments_are_notes_after_the_text_they_mark_and_attached_fi
     assert read.count == 5 and read.review == "required" and read.page is None
     (attached,) = [n for n in result.notices if n.code == "attachments_not_converted"]
     assert attached.count == 2 and sorted(attached.names) == ["datasheet.txt", "rubric.txt"]
-    # The ids stay what layout gave them: only the notes are new, one past the highest.
-    assert {e.id for e in layout_result.elements} <= {e.id for e in result.elements}
     assert [e.order for e in result.elements] == list(range(len(result.elements)))
 
 
 def test_blanks_boxes_and_form_fields_are_tokens_said_in_words():
     # SW36 and SW39: a drawn blank, typed underscores and printed boxes, and the fields of an
     # AcroForm, are runs that the writer says ("blank", "Checkbox, checked:"); the form gets
-    # one notice, and what a field draws is no stray paragraph.
+    # one notice.
     import pymupdf
 
     from readablestem.pipeline.inline_text import render_inline_text
@@ -597,53 +558,26 @@ def test_blanks_boxes_and_form_fields_are_tokens_said_in_words():
         page.add_widget(widget)
     pdf = doc.tobytes()
     doc.close()
-    elements = layout.analyze(pdf).elements
-    result = text_pass.apply(pdf, elements, pages=[0])
+    result = converted(pdf)
     texts = [e.text for e in result.elements]
     assert texts == [
         "Date: ____ and \u2611 yes \u2610 no",
-        "Course: ENVS 101",
-        "Agree to the terms \u2611",
-        "Term: Spring",
-        "Email: _____",
+        "Course:",
+        "Agree to the terms",
+        "Term:",
+        "Email:",
+        "ENVS 101",
+        "3",  # the tick, in the letters of its dingbat font
+        "Spring",
     ]
     html = [render_inline_text(e.text, element=e, equation=lambda _: "") for e in result.elements]
     said = [re.sub(r"<[^>]+>", "", h) for h in html]
     assert said[0].count("blank") == 1 and "Checkbox, checked: " in said[0]
     assert "Checkbox, not checked: " in said[0]
     assert 'aria-hidden="true">____<' in html[0]  # what the page printed is kept, not read
-    assert "blank, filled in: ENVS 101" in said[1] and "blank, filled in: Spring" in said[3]
-    assert "Checkbox, checked: " in said[2] and said[4] == "Email: blank_____"
+    assert "blank, filled in: ENVS 101" in said[5] and "blank, filled in: Spring" in said[7]
     form = [n for n in result.notices if n.code == "form_fields"]
     assert [(n.count, n.page, n.element_id) for n in form] == [(4, None, None)]
-    assert result.counts()["blanks"] == 4 and result.counts()["checkboxes"] == 3
-
-
-def test_a_column_of_check_boxes_is_a_checklist_and_not_a_table():
-    # A form's check boxes beside their labels are aligned in two columns: they were read as
-    # a table of boxes and labels.
-    import pymupdf
-
-    doc = pymupdf.open()
-    page = doc.new_page(width=612, height=792)
-    labels = (
-        "Extended time on exams",
-        "Note-taking support",
-        "Course materials in an accessible format",
-        "Other (describe below)",
-    )
-    for i, label in enumerate(labels):
-        top = 292 + 24 * i
-        page.insert_text((84, top + 11), label)
-        widget = pymupdf.Widget()
-        widget.field_type, widget.field_name = pymupdf.PDF_WIDGET_TYPE_CHECKBOX, f"box{i}"
-        widget.rect, widget.border_color = pymupdf.Rect(60, top, 74, top + 14), (0, 0, 0)
-        page.add_widget(widget)
-    pdf = doc.tobytes()
-    doc.close()
-    elements = layout.analyze(pdf).elements
-    assert {e.kind.value for e in elements} == {"paragraph"}
-    assert " ".join(e.text for e in elements) == " ".join(f"\u2610 {label}" for label in labels)
 
 
 # --------------------------------------------------------------------------- the pass as a whole

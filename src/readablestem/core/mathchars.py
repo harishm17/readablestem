@@ -152,9 +152,9 @@ OVER_ACCENT: dict[str, str] = {
 # A name written as an operator token: a run of two or more letters (then letters, digits and
 # hyphens) that starts with letters (`Cov`, `det`, `max`, `SHA-256`). `\operatorname` and the
 # function commands that take limits (`\det`, `\max`, `\Pr`) are written `<mo>`; the normal form
-# writes the name as one `<mi>` (`pipeline/mathml_shape`), and so does the scorers' normaliser
-# (`eval/equations`), so a name compares equal whichever the key has. One letter is never a name
-# (`<mo>d</mo>`, `<mo>T</mo>`, `<mo>x</mo>` between numbers are operators or symbols and keep
+# writes the name as one `<mi>` (`pipeline/mathml_shape`), and so does the normaliser
+# (`pipeline/formula_tree`), so a name compares equal whichever it was. One letter is never a
+# name (`<mo>d</mo>`, `<mo>T</mo>`, `<mo>x</mo>` between numbers are operators or symbols and keep
 # their token). A word that joins two things stays an operator: what latex2mathml writes as `<mo>`
 # for `\bmod` and LaTeXML for `\bmod`, `\pmod`, `\mathbin{\mathrm{and}}` and
 # `\mathrel{\mathrm{iff}}` (`mod`, `and`, `iff`), and the connectives a reading may write the same

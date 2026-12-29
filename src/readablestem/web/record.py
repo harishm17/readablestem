@@ -43,6 +43,7 @@ from readablestem.pipeline import checked_words
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.pipeline.checked_words import plural
+from readablestem.pipeline.speech import CAP, in_full_words
 from readablestem.web import exam, job_page, outcome, strings
 from readablestem.web import failed_checks as check_lines
 from readablestem.web.database import as_utc
@@ -108,17 +109,19 @@ ACTION_WORDS = {
 CHOICE_WORDS = "Edited: chose another suggested reading for one symbol"
 WITNESS_WORDS = "Edited: chose the other reading of this equation"
 BULK_WORDS = "Accepted, together with the other clean tables, in one action"
-# The bulk accepts of equations and figures (web.bulk_accept) keep their kind under BULK_KEY.
+# The bulk accepts of equations and figures (no longer offered) keep their kind under BULK_KEY.
 BULK_KIND_WORDS = {
     "equations": "Accepted, together with the other equations whose checks passed, in one action",
     "figures": "Accepted, together with the other figures with generated alt text, in one action",
 }
-# One row for a symbol changed in many equations from the Symbols screen (web.inventory).
+# One row for a symbol changed in many equations at once (no longer offered, stored edits have it).
 RELABEL_WORDS = (
     "Changed {was} to {now} in {n} equations at once, from the list of symbols. Each equation "
     "stayed waiting for a decision."
 )
 MAX_NAMED_EQUATIONS = 6
+# The commands that could be written as another symbol and are not Greek letters.
+SIGNS = frozenset({"partial", "ell", "times", "mid", "vert", "circ", "cup", "vee"})
 MODEL_READ_WORDS = "Table cell read automatically at the person's request, then saved"
 # What a carried edit was (web.carry_edits.CARRIED_KEY).
 CARRIED_EDIT_WORDS = {
@@ -442,10 +445,28 @@ def change_detail(edit: Any) -> str:
 
 
 def _relabel_mark(edit: Any) -> dict[str, Any] | None:
-    """The `INVENTORY_KEY` mark of an edit made from the Symbols screen, or None."""
+    """The `INVENTORY_KEY` mark of a symbol changed in many equations at once, or None."""
     after = edit.after if isinstance(edit.after, dict) else {}
     mark = after.get(INVENTORY_KEY)
     return mark if isinstance(mark, dict) else None
+
+
+def _symbol_name(key: str) -> str:
+    """A LaTeX symbol in the words a person listening would use: "capital X", "small x",
+    "Greek rho", "the digit 1", "the times sign"."""
+    from readablestem.pipeline import equation_step
+
+    mathml, _ = equation_step._convert(key, "inline")
+    said = (equation_step._speech(mathml)[0] if mathml else "") or key
+    if key.startswith("\\"):
+        if key[1:] in SIGNS:
+            return said if key in {"\\ell", "\\partial"} else f"the {said} sign"
+        return f"Greek {said}"
+    if key.isdigit():
+        return f"the digit {key}"
+    if key.isalpha():
+        return in_full_words(said) if said.startswith(f"{CAP} ") else f"small {key}"
+    return said
 
 
 def _relabel_rows(
@@ -458,8 +479,6 @@ def _relabel_rows(
 ) -> list[DecisionRow]:
     """One row for each write that changed a symbol in many equations: the writes' edits
     (one per equation, what Undo needs) are one decision of the person."""
-    from readablestem.web import inventory
-
     writes: dict[Any, list[Any]] = {}
     for edit in edits:
         after = edit.after if isinstance(edit.after, dict) else {}
@@ -481,8 +500,8 @@ def _relabel_rows(
                 page=None,
                 tool_had=TOOL_STATUS_WORDS["needs_review"],
                 decision=RELABEL_WORDS.format(
-                    was=inventory.name_of(str(mark.get("from", ""))),
-                    now=inventory.name_of(str(mark.get("to", ""))),
+                    was=_symbol_name(str(mark.get("from", ""))),
+                    now=_symbol_name(str(mark.get("to", ""))),
                     n=len(group),
                 ),
                 by=who.get(first.user_id, owner),
@@ -654,7 +673,6 @@ def build(
     summary: CheckedSummary,
     downloaded_formats: list[str] | None = None,
     state: Any = None,
-    scans_offered: bool = False,
 ) -> Record:
     """The record from a finished job's parts. `edits` are its `ReviewEdit` rows (any
     order); `who` maps a user id to the name shown for them; `summary` is the
@@ -717,9 +735,7 @@ def build(
             item=labels.get(p.element_id)
             or KIND_LABELS.get(elements[p.element_id].kind, p.kind.title()),
             page=p.page if summary.origin == "pdf" else None,  # a source has no pages
-            why=explain_reason(
-                fix.reason, scans_offered=scans_offered, not_read=p.page - 1 in not_read
-            ).text
+            why=explain_reason(fix.reason, not_read=p.page - 1 in not_read).text
             if (fix := fixes.get(p.element_id)) is not None and fix.reason
             else "",
             ref=ref(

@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import readablestem
-from readablestem.cli.eval_cli import rerender_demo
+from readablestem.cli.demo import rerender_demo
 
 DEMO = Path(readablestem.__file__).parent / "web" / "demo"
 

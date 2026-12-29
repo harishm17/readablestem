@@ -1,7 +1,7 @@
 """Heading fixes. Deterministic: no model call.
 
 Turns `Kind.HEADING` elements into `Fix(kind=HEADING, heading=HeadingFix(level, text))`.
-Levels come from layout clustering (`layout.heading_levels`), with the headings of one numbered
+Levels come from `pdf_pages.heading_levels`, with the headings of one numbered
 series at one level (`heading_series.level_series`); this step repairs the outline
 so it never skips a level going down (h1 -> h3 becomes h1 -> h2) and the first heading is
 h1 or h2, and decides which headings need a person's decision.
@@ -11,8 +11,8 @@ step knows about it: a heading has evidence and no reading to check, and weak ev
 checked reason (`core.triage.REASONS`). The one thing the step says is whether the evidence is
 weak: the note `heading.weak_evidence`, review "optional". A heading has strong evidence when it
 is set larger than the body text, has a section number, is a heading in the PDF's own tags or
-bookmarks, or is the word "Abstract" alone on its line. At body size, layout only gives the
-"numbered section" reason for a real section shape (`layout.section_heading_number`: "2.3 Units
+bookmarks, or is the word "Abstract" alone on its line. At body size, the
+"numbered section" reason needs a real section shape (`headings.section_number`: "2.3 Units
 of Speed", "Chapter 2"; not "2 kg", "12 Metres", "0.5 s" or "10 October 2026"), so quantities and
 dates are never numbered headings. All capitals, few letters, a list-style number or a full stop at
 the end say nothing against a heading with strong evidence, and nothing more about one without it.
@@ -20,9 +20,9 @@ A stored result keeps its groups, its older notes and its words.
 
 Bold run-in labels ("Solution", "Discussion", "Procedure" in an OpenStax worked example)
 are not headings in OpenStax's gold outline. No geometric rule separated them from real
-box headings (docs/layout.md, "Run-in labels"), but a narrow one is used: a bold line at
+box headings, but a narrow one is used: a bold line at
 body size whose text is one of a few label words and which repeats in the document gets
-`layout.REASON_RUN_IN_LABEL` and is written as bold text (`run_in_labels`). Any other bold
+`pdf_pages.REASON_RUN_IN_LABEL` and is written as bold text (`run_in_labels`). Any other bold
 line is not guessed at: it is a heading with the note.
 """
 
@@ -43,7 +43,7 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline.heading_series import level_series
-from readablestem.pipeline.layout import (
+from readablestem.pipeline.pdf_pages import (
     REASON_ABSTRACT,
     REASON_LARGER_FONT,
     REASON_NUMBERED,
@@ -64,7 +64,7 @@ def heading_fixes(elements: list[Element]) -> list[Fix]:
     with content between the two copies is a real second heading and stays one.
 
     A bold run-in label that layout found repeating ("Solution" under every example,
-    `layout.REASON_RUN_IN_LABEL`) is written the same way: bold text, not a heading."""
+    `pdf_pages.REASON_RUN_IN_LABEL`) is written the same way: bold text, not a heading."""
     repeats = repeated_above(elements) | run_in_labels(elements)
     headings = sorted(
         (e for e in elements if e.kind == Kind.HEADING and e.id not in repeats),
@@ -100,7 +100,7 @@ def repeated_above(elements: Sequence[Element]) -> set[str]:
 
 
 def run_in_labels(elements: Sequence[Element]) -> set[str]:
-    """Ids of the headings that are bold run-in labels (`layout.REASON_RUN_IN_LABEL`).
+    """Ids of the headings that are bold run-in labels (`pdf_pages.REASON_RUN_IN_LABEL`).
 
     The PDF's own word wins: a label that the tags or the bookmarks call a heading
     (`tagged_level`) stays one."""

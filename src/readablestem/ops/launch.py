@@ -66,7 +66,7 @@ OPEN_SIGNUP_NOTICE = (
     ("Delete my account", "how to delete the account"),
 )
 # Written into a demo built with the offline client (`readablestem demo build --fake`);
-# the same string as eval.render.PLACEHOLDER_ATTR (kept here so this module stays light).
+# the same string as cli.demo.PLACEHOLDER_ATTR (kept here so this module stays light).
 FAKE_DEMO_MARKER = 'data-readablestem-demo="placeholder"'
 
 
@@ -80,21 +80,15 @@ def rendered_notice(settings: Settings) -> str | None:
     return notice_text(settings, templates_dir=TEMPLATES_DIR)
 
 
-def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
-    """(company, what it receives) for each company that gets pictures from a document with
-    these settings (the model provider; the list is `web.recipients.recipients`) that the
+def unnamed_recipients(settings: Settings) -> list[str] | None:
+    """The companies that get people's documents (`web.recipients.RECIPIENTS`) and that the
     rendered privacy notice does not name. None when the template is missing."""
-    from readablestem.web.recipients import recipients
+    from readablestem.web.recipients import RECIPIENTS
 
     text = rendered_notice(settings)
     if text is None:
         return None
-    found = []
-    for r in recipients(settings):
-        if not r.gets_documents or r.name in text:
-            continue
-        found.append((r.name, f"MODEL_PROVIDER={settings.model_provider} sends document images"))
-    return found
+    return [r.name for r in RECIPIENTS if r.gets_documents and r.name not in text]
 
 
 def sent_material_problems(settings: Settings, *, today: date | None = None) -> list[str]:
@@ -106,8 +100,8 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
     something new therefore cannot start in production before the page says so with its date
     (privacy.html, "Changes to this notice"). Empty when all is stated."""
     from readablestem.web.recipients import (
+        MODEL_COMPANY,
         html_text,
-        model_vendor,
         sent_material,
         vendor_line_text,
     )
@@ -120,10 +114,9 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
         return ["web/templates/_vendor_line.html is missing"]
     today = today or datetime.now(UTC).date()
     problems = []
-    if model_vendor(settings) not in vendor:
+    if MODEL_COMPANY not in vendor:
         problems.append(
-            f"web/templates/_vendor_line.html: MODEL_PROVIDER={settings.model_provider} but the "
-            "vendor line does not name the company"
+            f"web/templates/_vendor_line.html: the vendor line does not name {MODEL_COMPANY}"
         )
     for m in sent_material(settings):
         switches = [s.upper() for s in m.switches if getattr(settings, s)] or ["always on"]
@@ -216,20 +209,19 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         (
             True,
             "the Word export",
-            "web.routes.jobs (the Word download; export_docx makes and removes a folder)",
+            "web.routes.exports (the Word download; export_docx makes and removes a folder)",
         ),
-        # Word and PowerPoint: a file turned into a PDF is not kept, only the PDF
-        # (`routes.jobs._office_to_pdf`); a .docx the reader takes is kept as uploaded
-        # (`routes.jobs._place_word`).
+        # Word and PowerPoint: a file turned into a PDF is not kept, only the PDF; a .docx the
+        # reader takes is kept as uploaded (`routes.uploads._Placing`).
         (
             bool(office["office_on"]),
             f"the {office['office_files']} file itself is not kept",
-            "OFFICE_INPUT_ENABLED (routes.jobs: the stored upload is the PDF made from it)",
+            "OFFICE_INPUT_ENABLED (routes.uploads: the stored upload is the PDF made from it)",
         ),
         (
             settings.feature_word_source,
             "the Word .docx file",
-            "FEATURE_WORD_SOURCE (routes.jobs._place_word stores the file as uploaded)",
+            "FEATURE_WORD_SOURCE (routes.uploads._Placing stores the file as uploaded)",
         ),
         (
             settings.feature_word_source,
@@ -237,8 +229,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "FEATURE_WORD_SOURCE (source.pandoc: a temporary folder removed when the read ends)",
         ),
         # What the model's answers leave behind: the conversion result, kept with the document
-        # (`Job.result_json`), and the answers about whole pages that "Try again" and "Convert
-        # it again" reuse
+        # (`Job.result_json`), and the answers that "Try again" and "Convert it again" reuse
         # (`web.step_cache`: `StepRecord`, deleted with the document by `ops.retention`).
         (
             True,
@@ -302,9 +293,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     return problems
 
 
-def launch_blockers(
-    repo_root: Path | None = None, *, settings: Settings | None = None
-) -> list[str]:
+def launch_blockers(*, settings: Settings | None = None) -> list[str]:
     """Plain-language list of unfinished items, empty when the beta is ready to post."""
     items: list[str] = []
     if settings is not None:
@@ -317,10 +306,10 @@ def launch_blockers(
                 "web/templates/privacy.html: Microsoft sign-in is on (MS_CLIENT_ID) but the "
                 "privacy notice does not say so"
             )
-        for name, what in unnamed_recipients(settings) or []:
+        for name in unnamed_recipients(settings) or []:
             items.append(
-                f"web/templates/privacy.html: {what} to {name} but the privacy notice does "
-                f"not name {name}"
+                f"web/templates/privacy.html: {name} gets document images but the privacy notice "
+                "does not name it"
             )
         # What is sent (`web.recipients.MATERIALS`) and what is stored and deleted: each
         # statement checked against its source.
@@ -347,10 +336,6 @@ def launch_blockers(
         items.append("web/demo/index.html: no demo yet (readablestem demo build)")
     elif FAKE_DEMO_MARKER in DEMO_PAGE.read_text(encoding="utf-8"):
         items.append("web/demo/index.html: placeholder output from --fake; rebuild it")
-    if repo_root is not None:
-        eval_dir = repo_root / "data" / "eval"
-        if not list(eval_dir.glob("baseline-*.json")):
-            items.append("data/eval: no baseline-<task>.json committed; the CI eval gate skips")
     return items
 
 
