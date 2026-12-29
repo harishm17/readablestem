@@ -201,7 +201,7 @@ def _make_client(args: argparse.Namespace, settings: Any) -> tuple[Any, Any, str
     if not args.fake:
         from readablestem.ops.limits import run_cap_problem
 
-        if problem := run_cap_problem(settings, cap, settings.model_concurrency):
+        if problem := run_cap_problem(settings, cap):
             return f"--max-usd: {problem}"
     budget = JobBudget(InMemorySpendGuard(cap_usd=cap), max_usd=cap, max_calls=args.max_calls)
     if getattr(args, "batch", False):

@@ -297,8 +297,9 @@ Once a document is built, each page read from its picture is compared with that 
 (`pipeline/second_look.py`). The model gets the same 200 dpi picture (the one the reader sent, kept
 in memory until then, up to 32 MB a document; the last page, and any past that, is drawn again) and
 the finished page in two numbered lists that `pipeline/page_listing.py` writes from the file itself:
-`text`, what a sighted reader of the file sees, and `listen`, what Listen says. It is asked only for
-errors that would mislead a student. So it also sees what this program did after the reading (a
+`text`, what a sighted reader of the file sees, and `listen`, what Listen says, without the lines
+that say sign for sign what a line of `text` shows. It is asked only for errors that would mislead a
+student. So it also sees what this program did after the reading (a
 heading's level, a lost block, how a formula is spoken), which no check of the reading alone can.
 
 - **What a finding does.** It changes nothing on the page. The block it is about becomes a required
@@ -311,17 +312,22 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
 - **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
   spending cap leaves the page as it was built, with an optional note that it was not looked at
   twice.
-- **What it costs.** About $0.022 a page at list price. [deploy.md](deploy.md) has what the limits
+- **What it costs.** The request is the reader's own up to and including the picture, and the check's
+  instructions come after it. So the provider reads the picture from its prompt cache, at a tenth of
+  the price, when the check comes within five minutes of the reading: the last pages of a document
+  (`page_reader_pass.SHARED_PAGES`), which is every page of one of up to about 40. That needs the
+  same model and effort for both. [deploy.md](deploy.md) has what a page costs and what the limits
   then cover.
-- **What was measured (2026-12-26).** The pass mark was written down first: at least 25 found and at
+- **What was measured (2026-12-29).** The pass mark was written down first: at least 25 found and at
   most 3 false alarms. On 35 versions of pages in which graders had confirmed a serious error it
-  named that error on 26 (74%, 95% interval 57% to 88%); on 36 versions with no error reported it
-  raised a false alarm on 2 (6%, 1% to 19%). Four of the 35 stand in the set twice; of the 31
-  distinct ones it found the error on 22 (71%, 52% to 86%). The pages came from this program's own
+  named that error on 27 (77%, 95% interval 60% to 90%); on 36 versions with no error reported it
+  raised no false alarm (0%, 0% to 10%). Its first form, with instructions and a picture of its own
+  and the whole `listen` list, had found 26 with 2 false alarms on the same pages (2026-12-26). Four of the 35 stand in the set twice; of the 31
+  distinct ones the first form found the error on 22 (71%, 52% to 86%). The pages came from this program's own
   earlier tests, some of them written by a chatbot, and many of their errors have been fixed since.
   Among the errors it missed: a dropped title block, an instruction left out, formulas run together
   and a formula misread from handwriting.
-- **On ordinary pages (2026-12-26).** On 90 typed pages as they are built now it named 4 things on 4
+- **On ordinary pages (2026-12-26, in its first form).** On 90 typed pages as they were built then it named 4 things on 4
   pages. Two graders who did not know what they were looking at checked each: 3 were true, all
   minor, and 1 was not (1 page in 90 with a false alarm, 1.1%, 95% interval 0.03% to 6%). The rule
   written down first was to leave it off with a false alarm on more than 9 of the 90. What it missed

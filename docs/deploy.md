@@ -109,7 +109,7 @@ times). The limits stayed as they were, so they now bound the pages of a day:
 |---|---|
 | `DAILY_SPEND_CAP_USD` $10, the whole site | about 175 |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` $4, all new accounts together | about 70 |
-| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` $1, one new account | about 13 (a call needs $0.235 free, so reading stops at about $0.77) |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` $1, one new account | about 15 (a call holds up to $0.115, so reading stops at about $0.90) |
 | `MAX_USD_PER_JOB` $6, one document | about 105; at $0.110 a page (the 90th percentile) about 52 |
 
 **With the second look on** (`FEATURE_SECOND_LOOK=true`, [page-reader.md](page-reader.md), "The
@@ -137,7 +137,7 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 
 | Setting | Claude | OpenAI | Why |
 |---|---|---|---|
-| `MAX_USD_PER_PAGE` | **$1.00** | $0.30 | A job's cap is at most this times its pages, and holds count: a one-page job holds as many calls at once as its cap allows (seven at $0.14; four with long descriptions: "Concurrency"). $1.00 is also the most a runaway one-page job can spend |
+| `MAX_USD_PER_PAGE` | **$1.00** | $0.30 | A job's cap is at most this times its pages, and holds count ("Concurrency"). $1.00 is also the most a runaway one-page job can spend |
 | `MAX_USD_PER_JOB` | **$6.00** | $6.00 | With every typed page read, a 100-page document of average pages is about $5.70 (above); a dearer one stops part way and keeps layout's text for the rest. It was $3.00 and $2.00 when a job took 30 pages |
 | `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
 | `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | any | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
@@ -153,8 +153,8 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 **Large documents with every page read** (`PAGE_READER_TYPED_PAGES`; worked out 2026-12-23 from
 the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
 one page reader request a page and one close-up for each figure the reader describes: 100 to about
-250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. The dearest call holds $0.235, so eight at once
-hold $1.88.
+250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. A page holds $0.115, so eight at once
+hold $0.92.
 
 | Document | Cost a page | 100 pages | Against `MAX_USD_PER_JOB` $6 |
 |---|---:|---:|---|
@@ -205,13 +205,10 @@ is roughly 1/concurrency of the summed call latencies: with 82 calls of about 1.
 (offline client, simulated latency) a 12-page document took 35.3 s at 4 (the old default) and 19.3 s at 8, the
 model phase 32.0 s and 17.3 s. Three things keep 8 safe:
 
-- *Spend.* Every step holds its worst-case reservation while its request is out, and a
-  refused reservation stops all model work of the job. The worker therefore passes
-  `ops.limits.affordable_concurrency`: `MODEL_CONCURRENCY`, or fewer when the money left
-  for the job (its cap minus what earlier attempts spent) or for the day could not hold
-  that many reservations. A one-page job on Claude ($1.00 cap, $0.14 a call) runs seven;
-  one with long descriptions runs four. The caps themselves are unchanged. The convert
-  command does the same for `--max-usd`.
+- *Spend.* Every step holds what it may cost while its request is out
+  (`models.pricing.RESERVATIONS`). One whose hold does not fit under the job's or the day's cap
+  waits until another of the job settles, and only a hold that does not fit with nothing else
+  out stops the job's model work.
 - *Rate limits.* A 429 is sent again after the provider's `retry-after`, like a request to a
   failing service: two documents share the key's limit, so neither may lose its pages to it after
   `MODEL_MAX_RETRIES` tries. This goes on for about a minute after the last answer to any request
@@ -220,8 +217,9 @@ model phase 32.0 s and 17.3 s. Three things keep 8 safe:
   pauses every other request of the process for that long (`models.base.RateGate`, one per
   provider), so the steps do not each send into the same limit. Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
   lower, if the logs show `model_call_retry` with status 429 often.
-- *CPU and memory.* The steps only wait on the network; layout, cropping and assembly are
-  on one thread, so eight in flight add no CPU use to speak of.
+- *CPU and memory.* Layout, cropping and assembly are on one thread; drawing and packing the page
+  pictures is done beside it and is about half of a conversion's 2 to 3 CPU-seconds a page
+  (2026-12-29).
 
 ## Content features
 

@@ -308,6 +308,11 @@ RESERVATIONS: dict[tuple[str, str], float] = {
     ("image_page", "claude-opus-5-6"): 0.142,  # 14: $0.0707
     ("table", "claude-opus-5-6"): 0.12,  # 12: $0.060
     ("table", "claude-sonnet-5-6"): 0.06,
+    # The page steps are sized at what 99 of 100 calls stay under, not at twice the dearest: that
+    # is above their worst case. One call in a hundred costs more, by $0.11 at most.
+    ("page_reader", "claude-sonnet-5-6"): 0.115,  # 1,583: $0.114, the dearest $0.222
+    ("page_reader_figure", "claude-sonnet-5-6"): 0.105,  # 672: $0.102, the dearest $0.143
+    ("second_look", "claude-sonnet-5-6"): 0.055,  # 90: the dearest $0.054
 }
 
 

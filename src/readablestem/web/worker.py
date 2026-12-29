@@ -1135,10 +1135,8 @@ class Worker:
         if _accepts(self.converter, "tag_observer"):
             kwargs["tag_observer"] = lambda facts: setattr(attempt, "tags", facts)
 
-        # concurrency: `MODEL_CONCURRENCY` steps at once, fewer when what is left of the
-        # job's cap or of today's cap could not hold that many reservations.
         if _accepts(self.converter, "concurrency"):
-            kwargs["concurrency"] = self._concurrency(attempt)
+            kwargs["concurrency"] = self.settings.model_concurrency
 
         # cancelled, limit_s: a converter that runs in a child process (`web.isolated_convert`)
         # kills it as soon as the attempt is cancelled (deleted, taken over, shutdown or past
@@ -1154,29 +1152,6 @@ class Worker:
             kwargs["pictures_by_name"] = True
 
         return kwargs
-
-    def _concurrency(self, attempt: _Attempt) -> int:
-        """Steps this attempt may run at once (`ops.limits.affordable_concurrency`)."""
-        from readablestem.ops.limits import affordable_concurrency
-
-        daily_left: float | None = None
-        snapshot = getattr(self.guard, "snapshot", None)
-        if callable(snapshot):
-            try:
-                taken = snapshot()
-                daily_left = taken.remaining_for(attempt.pool)
-                own_left = getattr(self.guard, "left_for_person", None)
-                if attempt.pool and attempt.user_id and callable(own_left):
-                    own = own_left(attempt.user_id)
-                    daily_left = min((x for x in (daily_left, own) if x is not None), default=None)
-            except Exception as exc:  # the settings' number is the answer without a snapshot
-                log_exception(logger, "concurrency_snapshot_failed", exc)
-        return affordable_concurrency(
-            self.settings,
-            budget_usd=attempt.budget.max_usd,
-            daily_left_usd=daily_left,
-            largest_usd=self._largest_usd,
-        )
 
     # ------------------------------------------------------------------ live progress
 

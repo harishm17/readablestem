@@ -26,19 +26,6 @@ def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 
-def test_affordable_concurrency_follows_the_money_that_is_left():
-    claude = settings(model_provider="anthropic")
-    largest = limits.largest_reservation_usd(claude)
-    assert limits.affordable_concurrency(claude, budget_usd=None) == 8  # nothing to hold it to
-    assert limits.affordable_concurrency(claude, budget_usd=10.0, daily_left_usd=None) == 8
-    assert limits.affordable_concurrency(claude, budget_usd=10.0, daily_left_usd=3 * largest) == 3
-    assert limits.affordable_concurrency(claude, budget_usd=2.5 * largest) == 2
-    assert limits.affordable_concurrency(claude, budget_usd=0.01) == 1  # never fewer than one
-    assert limits.affordable_concurrency(claude, budget_usd=0.0) == 1
-    four = settings(model_provider="anthropic", model_concurrency=4)
-    assert limits.affordable_concurrency(four, budget_usd=10.0) == 4
-
-
 def test_openai_page_cap_on_claude_is_refused_in_production():
     s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_page": 0.02})
     with pytest.raises(ConfigError, match=r"spend limits: MAX_USD_PER_PAGE \$0.02"):
@@ -46,19 +33,19 @@ def test_openai_page_cap_on_claude_is_refused_in_production():
     settings(**{**PROD, "model_provider": "anthropic"}).check_production()
 
 
-def test_a_daily_cap_below_the_calls_held_at_once_is_refused_in_production():
-    s = settings(**{**PROD, "model_provider": "anthropic", "daily_spend_cap_usd": 0.2})
+def test_a_daily_cap_below_one_call_is_refused_in_production():
+    s = settings(**{**PROD, "model_provider": "anthropic", "daily_spend_cap_usd": 0.1})
     with pytest.raises(ConfigError, match="DAILY_SPEND_CAP_USD"):
         s.check_production()
     # the same cap is fine on OpenAI, whose reservations are a tenth of the size
     settings(**{**PROD, "model_provider": "openai", "daily_spend_cap_usd": 1.0}).check_production()
 
 
-def test_a_job_cap_below_one_reservation_for_each_step_at_once_is_refused_when_it_is_set():
-    s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_job": 0.2})
+def test_a_job_cap_below_one_call_is_refused_when_it_is_set():
+    s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_job": 0.1})
     with pytest.raises(ConfigError, match="MAX_USD_PER_JOB"):
         s.check_production()
     # the run cap of a command line is refused the same way, before anything is sent
     claude = settings(model_provider="anthropic")
-    assert limits.run_cap_problem(claude, 0.3, claude.model_concurrency)
-    assert limits.run_cap_problem(claude, 0.3, 1) is None
+    assert limits.run_cap_problem(claude, 0.05)
+    assert limits.run_cap_problem(claude, 0.3) is None

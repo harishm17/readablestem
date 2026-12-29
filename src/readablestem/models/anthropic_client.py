@@ -15,7 +15,8 @@ What is specific to Claude:
 - Official `anthropic` SDK only. Images are base64 `image` content blocks (PNG). The
   step's instructions go in `system` with `cache_control: ephemeral`, the stable prefix the
   prompt cache bills at the cache-read rate from the second request on; the images and the
-  fenced document text come after the breakpoint. `base.fence_untrusted` and
+  fenced document text come after the breakpoint (with `cache_pictures` a second one follows the
+  images). `base.fence_untrusted` and
   `defang_context` apply exactly as for OpenAI.
 - Structured output: `output_config.format` carries the step's Pydantic schema (through
   `anthropic.transform_schema` (`_request_schema`), the transformation `messages.parse`
@@ -869,6 +870,8 @@ def _user_content(request: VisionRequest, context: str | None) -> list[dict[str,
         if request.strict_picture_size:
             block["transformations"] = {"oversized_image": "error"}
         content.append(block)
+    if request.cache_pictures and request.images:
+        content[-1]["cache_control"] = {"type": "ephemeral"}
     if context:
         content.append({"type": "text", "text": context})
     return content

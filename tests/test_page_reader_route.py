@@ -1884,7 +1884,8 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
 
 
 def test_the_second_look_gets_the_very_picture_the_page_was_read_from():
-    """Each page is compared with its own picture, the one the reader was sent."""
+    """Each page is compared with its own picture, the one the reader was sent. The two requests are
+    the same up to the picture, and the provider is asked to keep it: it costs less that way."""
     names = ["Alpha", "Bravo", "Carol"]
     doc = pymupdf.open()
     for name in names:
@@ -1907,6 +1908,9 @@ def test_the_second_look_gets_the_very_picture_the_page_was_read_from():
         for step in ("page_reader", "second_look")
     }
     assert sorted(sent["second_look"]) == names and sent["second_look"] == sent["page_reader"]
+    asked = [r for r in fake.requests if r.step in sent]
+    assert len({(r.model, r.effort, r.instructions, r.lead_in) for r in asked}) == 1
+    assert all(r.cache_pictures for r in asked)
 
 
 # ------------------------------------------------------------- what each producer's page keeps

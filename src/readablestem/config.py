@@ -38,8 +38,7 @@ SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
 # $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
 # 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
-# held at once; a one-page job holds as many as its cap allows, four on Claude
-# (`ops.limits.affordable_concurrency`). Used for a cap
+# held at once; one that does not fit under the cap waits. Used for a cap
 # the environment does not set (`Settings._provider_limits`); the measurements and the
 # reasoning are in docs/deploy.md, "Spend limits".
 PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
@@ -119,8 +118,8 @@ class Settings(BaseSettings):
     # How many equation, figure and table steps of one conversion run at once (model calls
     # are I/O-bound; each holds a worst-case spend reservation while its request is out).
     # 8 shortens a dense document by about 40% against 4 (docs/deploy.md, "Concurrency").
-    # The web worker lowers it for a job whose caps could not hold that many reservations
-    # (`ops.limits.affordable_concurrency`), and a 429 pauses every request of the process
+    # A step whose reservation does not fit under a cap waits for another's to settle
+    # (`core.budget.JobBudget.reserve`), and a 429 pauses every request of the process
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
     model_concurrency: int = Field(default=8, ge=1, le=16)

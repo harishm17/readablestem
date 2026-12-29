@@ -322,11 +322,12 @@ def build_request(
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
     fit: tuple[int, int] | None = None,
+    cache_picture: bool = False,
 ) -> ReaderPage:
     """The reader's request for page `page` (0-based) of `pdf_bytes`. `exam`: the job's exam
     option. `notation`: the course's notation entries, sent as their own block only when
     there are some. `fit`: re-render the picture to fit inside this size instead (the size
-    the provider named when it refused the first one)."""
+    the provider named when it refused the first one). `cache_picture`: as in `read_page`."""
     from readablestem.pipeline import notation_memory
 
     picture = picture_of(pdf_bytes, page)
@@ -361,6 +362,7 @@ def build_request(
         free_text=True,
         lead_in=LEAD_IN,
         strict_picture_size=True,
+        cache_pictures=cache_picture,
         usable=_holds_page,
     )
     return ReaderPage(request, picture.size, len(lines), tuple(lines))
@@ -408,6 +410,7 @@ def read_page(
     model: str,
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
+    cache_picture: bool = False,
 ) -> PageRead:
     """Send the reader's request for one page (`router.ask_text`: a refused one goes once to
     another model). If the provider refuses the picture as larger
@@ -415,10 +418,13 @@ def read_page(
     at the size it named and sent once more; the resend's `ModelCall.picture_retries` is 1.
     The size sent already meets the documented limit (`fit_picture`), so when the refusal
     names none, the page goes again at nine tenths of the size sent. A second refusal is
-    returned as it is.
+    returned as it is. `cache_picture`: the second look is about to send the same picture
+    (`VisionRequest.cache_pictures`).
     `BudgetExceeded` from the first reservation propagates (nothing was sent); a later one
     is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`)."""
-    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation)
+    built = build_request(
+        pdf_bytes, page, model=model, exam=exam, notation=notation, cache_picture=cache_picture
+    )
     calls: list[ModelCall] = []
     try:
         text = ask_text(client, built.request, calls)

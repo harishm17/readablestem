@@ -42,6 +42,7 @@ from readablestem.pipeline import (
     page_reader_build,
     page_reader_figures,
     page_type,
+    second_look,
 )
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import access, rows
@@ -59,6 +60,7 @@ class ReaderOutcome:
     built: Built | None = None
     calls: list[ModelCall] = field(default_factory=list)
     png: bytes | None = None  # the whole page's picture the first request sent
+    cached: bool = False  # ... and the provider was asked to keep it (`SHARED_PAGES`)
     model: str = ""  # the model that answered, else the one asked
     outcome: str = "error"
     stopped: BudgetExceeded | None = None
@@ -77,20 +79,27 @@ class ReaderOutcome:
 # and a page past it is drawn again.
 MAX_PICTURES_KEPT = 32 * 1024 * 1024
 
+# The provider keeps a picture for five minutes, and keeping one costs a third of what is saved
+# when it is read again from there. The second look starts when the last page is read, so the
+# pages it still finds there are the last ones: this many for each request out at a time. A page
+# takes about 26 seconds, up to 45 with its close-ups, so these are read in the last minutes.
+SHARED_PAGES = 5
 
-def pictures_sent(outcomes: Mapping[int, ReaderOutcome]) -> dict[int, bytes]:
-    """The picture of each page that was built, for `second_look.look_at`, up to
-    MAX_PICTURES_KEPT in all. Not one the provider had asked for again in a smaller size."""
-    kept: dict[int, bytes] = {}
+
+def pictures_sent(outcomes: Mapping[int, ReaderOutcome]) -> dict[int, second_look.Picture]:
+    """The picture of each page that was built, for `second_look.look_at`: the bytes of up to
+    MAX_PICTURES_KEPT in all, and whether the provider was asked to keep it. Not one the provider
+    had asked for again in a smaller size."""
+    kept: dict[int, second_look.Picture] = {}
     size = 0
     for number, outcome in sorted(outcomes.items()):
         if outcome.built is None or outcome.png is None:
             continue
+        if any(call.picture_retries for call in outcome.calls):
+            continue
         size += len(outcome.png)
-        if size > MAX_PICTURES_KEPT:
-            break
-        if not any(call.picture_retries for call in outcome.calls):
-            kept[number] = outcome.png
+        png = outcome.png if size <= MAX_PICTURES_KEPT else None
+        kept[number] = second_look.Picture(png, outcome.cached)
     return kept
 
 
@@ -104,9 +113,10 @@ def _page(
     exam: bool,
     first: bool,
     concurrency: int,
+    cache_picture: bool,
 ) -> ReaderOutcome:
     model = settings.model_for("page_reader")
-    out = ReaderOutcome(number, model=model)
+    out = ReaderOutcome(number, model=model, cached=cache_picture)
     try:
         for asked in (model, REFUSED_TEXT_MODEL):
             _read(
@@ -119,6 +129,7 @@ def _page(
                 out=out,
                 first=first,
                 concurrency=concurrency,
+                cache_picture=cache_picture and asked == model,
             )
             tried = {asked, *(call.model for call in out.calls)}
             if out.outcome != "invalid_output" or REFUSED_TEXT_MODEL in tried:
@@ -146,9 +157,12 @@ def _read(
     out: ReaderOutcome,
     first: bool,
     concurrency: int,
+    cache_picture: bool,
 ) -> None:
     """Ask `model` for the page and build its answer, onto `out`."""
-    read = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
+    read = page_reader.read_page(
+        client, pdf_bytes, number, model=model, exam=exam, cache_picture=cache_picture
+    )
     out.calls += read.calls
     out.model = read.model
     if out.png is None and read.request is not None and read.request.request.images:
@@ -264,6 +278,8 @@ def read_pages(
     outcomes: dict[int, ReaderOutcome] = {}
     total = len(pages)
     at_once = max(1, concurrency)
+    shares = settings.feature_second_look and second_look.shares_with(settings)
+    shared = set(pages[-SHARED_PAGES * at_once :]) if shares else set[int]()
     gate = _Gate(client, at_once)
     pool = ThreadPoolExecutor(max_workers=at_once, thread_name_prefix="pagereader")
 
@@ -278,6 +294,7 @@ def read_pages(
                 exam=exam,
                 first=number == first,
                 concurrency=at_once,
+                cache_picture=number in shared,
             )
         except (ConfigError, UnknownModelError):
             raise

@@ -8,13 +8,9 @@ for this run, and `MAX_USD_PER_JOB` / `MAX_MODEL_CALLS_PER_JOB` cap the job. `--
 uses the offline fake model client instead (no API key, nothing billed); its answers are
 placeholders, so the HTML then opens with a note saying it is an offline test run.
 
-`--concurrency` is how many model steps run at once. Each one reserves its worst-case
-cost before its request is sent and settles to the real cost afterwards, so with a small
-`--max-usd` the concurrent reservations, not the spend, fill the cap: at 4 steps of about
-$0.02 worst case each, a $0.10 cap refused a call after $0.016 had been spent. Without the
-option the number is `MODEL_CONCURRENCY` (8), lowered to what the cap can hold
-(`ops.limits.affordable_concurrency`); given, it is used as it is (1 reserves one call at
-a time).
+`--concurrency` is how many model steps run at once (`MODEL_CONCURRENCY`, 8, without the
+option). Each one holds what it may cost before its request is sent and settles to the real
+cost afterwards; with a small `--max-usd` a step whose hold does not fit waits for another's.
 
 A real run checks its setup before converting anything: no API key for the provider
 (OPENAI_API_KEY, or ANTHROPIC_API_KEY with MODEL_PROVIDER=anthropic) or a model
@@ -411,17 +407,11 @@ def _convert(args: argparse.Namespace) -> int:
     cap_usd = settings.max_usd_per_job if args.fake else args.max_usd
     concurrency = args.concurrency
     if concurrency is None:
-        from readablestem.ops.limits import affordable_concurrency
-
-        concurrency = affordable_concurrency(
-            settings, budget_usd=min(cap_usd, settings.max_usd_per_job)
-        )
+        concurrency = settings.model_concurrency
     if not args.fake:
         from readablestem.ops.limits import run_cap_problem
 
-        if problem := run_cap_problem(
-            settings, min(cap_usd, settings.max_usd_per_job), concurrency
-        ):
+        if problem := run_cap_problem(settings, min(cap_usd, settings.max_usd_per_job)):
             raise _CliError(f"--max-usd: {problem}")
     guard = StoppableGuard(cap_usd=cap_usd)
     budget = JobBudget(

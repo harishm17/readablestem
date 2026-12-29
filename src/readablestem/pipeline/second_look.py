@@ -23,10 +23,10 @@ import logging
 import re
 import threading
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from typing import Final, Literal
+from typing import Final, Literal, NamedTuple
 
 from PIL import Image
 from pydantic import BaseModel, ValidationError, ValidationInfo, field_validator
@@ -59,8 +59,8 @@ STEP: Final = "second_look"
 PROMPT: Final = load_prompt("second_look")
 PROMPT_VERSION: Final = PROMPT.version
 # The (model, prompt version) pairs measured (docs/page-reader.md, "The second look").
-MEASURED: Final = frozenset({("claude-sonnet-5-6", "second_look-665ac073")})
-EFFORT: Final = "medium"
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "second_look-5cebd8b8")})
+EFFORT: Final = "medium"  # the page reader's: with another one no picture is shared
 MAX_OUTPUT_TOKENS: Final = 12000  # thinking and answer together, as measured
 TIMEOUT_S: Final = 150.0
 
@@ -76,6 +76,7 @@ _MAX_CHARS: Final = 400
 
 _ANSWER = re.compile(r"<answer>(.*?)</answer>", re.DOTALL)
 _WORD = re.compile(r"\w+|[^\w\s]")
+_MARKS = re.compile(r"^#+ |\*\*|^[-\u2022] ")
 
 
 class _Said(BaseModel):
@@ -121,28 +122,56 @@ class Look:
     stopped: BudgetExceeded | None = None
 
 
-def _numbered(lines: Sequence[Line], tag: str) -> str:
-    listed = "\n".join(f"{i} {line.text}" for i, line in enumerate(lines, 1))
+class Picture(NamedTuple):
+    """The picture a page was read from: its bytes (None: drawn again), and whether the provider was
+    asked to keep it (`page_reader_pass.SHARED_PAGES`)."""
+
+    png: bytes | None = None
+    cached: bool = False
+
+
+def shares_with(settings: Settings) -> bool:
+    """Whether the check can use a picture the provider keeps from the reader's request."""
+    return settings.model_for(STEP) == settings.model_for(page_reader.STEP)
+
+
+def _bare(text: str) -> str:
+    """A line as its words and signs: no heading or list mark, no bold, no spaces."""
+    return re.sub(r"\s+", "", _MARKS.sub("", text.strip())).casefold()
+
+
+def _numbered(lines: Sequence[Line], tag: str, shown: Collection[str] = ()) -> str:
+    """`lines` with their numbers, without those whose words are in `shown`."""
+    listed = "\n".join(
+        f"{i} {line.text}" for i, line in enumerate(lines, 1) if _bare(line.text) not in shown
+    )
     return f"<{tag}>\n{page_reader.defanged(listed, tag)}\n</{tag}>"
 
 
-def build_request(png: bytes, lines: PageLines, *, model: str) -> VisionRequest:
-    """The check's request for one page: its picture, then the finished page in its two lists.
-    The lists are the file's own words, i.e. untrusted: each stands in its own tag, whose name is
-    taken out of it."""
-    text, listen = _numbered(lines.text, "text"), _numbered(lines.listen, "listen")
+def build_request(
+    png: bytes, lines: PageLines, *, model: str, cached: bool = False
+) -> VisionRequest:
+    """The check's request for one page. Up to the picture it is the page reader's own request, so
+    the provider need not read the picture twice (`cached`); then come the check's instructions and
+    the finished page in its two lists. A spoken line that says, sign for sign, what a line of
+    `text` without maths shows is not sent again. The lists are the file's own words, i.e.
+    untrusted: each stands in its own tag, whose name is taken out of it."""
+    shown = {_bare(line.text) for line in lines.text if "$" not in line.text}
+    text, listen = _numbered(lines.text, "text"), _numbered(lines.listen, "listen", shown)
     return VisionRequest(
         step=STEP,
         model=model,
         prompt_version=PROMPT_VERSION,
-        instructions=PROMPT.text,
+        instructions=page_reader.PROMPT.text,
+        lead_in=page_reader.LEAD_IN,
         images=[png],
-        context_text=f"{text}\n\n{listen}\n\nCheck this page.",
+        context_text=f"{PROMPT.text}\n{text}\n\n{listen}\n\nCheck this page.",
         max_output_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
         timeout_s=TIMEOUT_S,
         free_text=True,
         strict_picture_size=True,
+        cache_pictures=cached,
         usable=_usable,
     )
 
@@ -178,17 +207,18 @@ def _look(
     pdf_bytes: bytes,
     page: int,
     lines: PageLines,
-    png: bytes | None,
+    picture: Picture,
 ) -> Look:
-    look, kept = Look(page), png is not None
+    look, png, kept = Look(page), picture.png, picture.png is not None
     try:
         if png is None:
             _, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
-        text = ask_text(client, build_request(png, lines, model=model), look.calls)
+        request = build_request(png, lines, model=model, cached=picture.cached)
+        text = ask_text(client, request, look.calls)
         if look.calls[-1].outcome == "oversized_image":  # (refused unread: nothing was billed)
-            with Image.open(io.BytesIO(png)) as picture:
-                smaller = picture.resize(
-                    (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
+            with Image.open(io.BytesIO(png)) as drawn:
+                smaller = drawn.resize(
+                    (drawn.width * 9 // 10, drawn.height * 9 // 10), Image.Resampling.LANCZOS
                 )
             out = io.BytesIO()
             smaller.save(out, "PNG")
@@ -213,7 +243,7 @@ def look_at(
     settings: Settings,
     pdf_bytes: bytes,
     pages: Mapping[int, PageLines],
-    pictures: dict[int, bytes],
+    pictures: dict[int, Picture],
     *,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
@@ -225,14 +255,17 @@ def look_at(
     out as its page is asked about; a page without one is drawn. So is the last page, and the one
     a reservation is refused for: a crop cut after this can depend on what MuPDF drew before it."""
     model = settings.model_for(STEP)
-    pictures.pop(max(pages, default=0), None)
+    last = max(pages, default=0)
+    if last in pictures:
+        pictures[last] = pictures[last]._replace(png=None)
     stopped = threading.Event()
     refusal: list[BudgetExceeded] = []
 
     def one(number: int) -> Look:
         if stopped.is_set():
             return Look(number, stopped=refusal[0])
-        look = _look(client, model, pdf_bytes, number, pages[number], pictures.pop(number, None))
+        picture = pictures.pop(number, Picture())
+        look = _look(client, model, pdf_bytes, number, pages[number], picture)
         if look.stopped is not None:
             refusal.append(look.stopped)
             stopped.set()

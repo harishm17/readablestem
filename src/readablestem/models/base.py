@@ -70,6 +70,10 @@ class VisionRequest:
     # error`) instead of shrinking it unseen; the refusal comes back as the outcome
     # "oversized_image" with the size it named. Not part of the recorded request key.
     strict_picture_size: bool = False
+    # Claude: keep everything up to the last picture in the provider's prompt cache, for a request
+    # soon after that starts with the same instructions, lead-in and pictures on the same model and
+    # effort (the second look after the page reader). Not part of the recorded request key.
+    cache_pictures: bool = False
     # Free-text mode: can the step read this answer? One it cannot is not kept for the next run
     # of the document (`pipeline.run._PageAnswers`), so it is asked again then. A plain function;
     # not part of the recorded request key.

@@ -1769,7 +1769,7 @@ def _image_pages_pass(
     concurrency: int,
     observer: Callable[[ModelCall], None] | None,
     measured: list[CallFact],
-    pictures: dict[int, bytes],
+    pictures: dict[int, second_look.Picture],
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
     exam: bool = False,
@@ -1970,7 +1970,9 @@ def _convert(
         elements = sorted(doc.elements, key=lambda e: e.order)
         kept: dict[int, str] = dict(doc.kept_pages)
         sizes = dict(zip(doc.pages, doc.page_sizes, strict=False))
-        pictures: dict[int, bytes] = {}  # (of pages the reader built, for the second look)
+        pictures: dict[
+            int, second_look.Picture
+        ] = {}  # (of pages the reader built, for the second look)
         image_built: dict[int, image_page.Built] = {}
         # The reader's pages it did not build, with the reason each is kept for
         unread: dict[int, str] = {}
