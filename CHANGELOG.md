@@ -30,6 +30,9 @@
   times faster, and a drawing of thousands of shapes over each other is laid out in seconds.
 - Several PDFs in one upload, or two people uploading at once, are checked about twice as fast, and each
   conversion takes about a second less: the image now carries Python's own library compiled.
+- When the AI service is away for minutes, a document waits for it, up to about ten minutes and never past its own
+  time limit, and its page says that the service is slow. It lost pages after one minute. No other document is started
+  meanwhile. `convert` waits too and says so on the terminal.
 - A page whose reading holds nothing is asked again, and no longer stops the whole document.
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again

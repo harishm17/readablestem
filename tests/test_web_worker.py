@@ -342,6 +342,23 @@ def test_the_shortest_job_outlasts_the_longest_call_of_its_page():
     assert worker_module.job_time_limit_s(1, settings) > call
 
 
+def test_waits_and_calls_end_before_the_job_does(env):
+    """An outage near the end of a job's time costs its pages, not the document."""
+    left: list[float] = []
+
+    def converter(pdf_bytes, /, *, settings, client, progress=None) -> ConversionOutput:
+        now, budget = time.monotonic(), client.budget
+        left.extend([budget.wait_until - now, budget.calls_until - now])
+        return fake_output()
+
+    worker = env.worker(max_job_s=967.0)
+    worker.converter = converter
+    queue_job(env)
+    worker.run_once()
+    waits, calls = left
+    assert 600 < waits < calls - 60 and calls < 967 - 60
+
+
 def test_a_conversion_past_its_time_limit_fails_and_the_queue_moves_on(env, caplog):
     caplog.set_level(logging.INFO)
     hung = queue_job(env, age_s=60)

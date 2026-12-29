@@ -62,7 +62,7 @@ import random
 import re
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal, cast
 
@@ -93,7 +93,6 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     rate_gate,
     resend_after_timeout,
     send_timeout_s,
-    sleep_unless,
 )
 from readablestem.models.pricing import cost_usd, estimate_max_cost_usd
 from readablestem.observability.logging import log_fields
@@ -215,9 +214,8 @@ class OpenAIVisionClient:
             max_output_tokens=request.max_output_tokens,
         )
         started = time.perf_counter()
-        sends = Sends(rate_gate("openai"), self._budget.wait_until)
-        # Refused or failing anywhere in this process: wait out the pause.
-        sends.gate.wait(self._budget.over)
+        sends = Sends(rate_gate("openai"))
+        sends.gate.wait()  # refused or failing anywhere in this process: wait out the pause
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
@@ -237,10 +235,6 @@ class OpenAIVisionClient:
             )
             if delay is None:
                 break
-            _log_retry(request, reply, sends=len(replies), delay_s=delay)
-            # The money is asked for after the wait: a long one must not keep it from others, and a
-            # job that was stopped meanwhile gets none, so nothing more is sent for it.
-            _sleep(delay, self._budget.over)
             try:
                 reservation = self._budget.reserve(estimate)
             except BudgetExceeded as exc:
@@ -255,6 +249,12 @@ class OpenAIVisionClient:
                     budget_scope=exc.scope,
                 )
                 break
+            _log_retry(request, reply, sends=len(replies), delay_s=delay)
+            try:
+                _sleep(delay)
+            except BaseException:
+                self._budget.settle(reservation, 0.0)
+                raise
         last = replies[-1]
         usage = _total(r.usage for r in replies)
         call = ModelCall(
@@ -298,9 +298,6 @@ class OpenAIVisionClient:
         estimate: float,
     ) -> tuple[_Reply, float]:
         """One HTTP exchange under `reservation`, settled before returning (with the charge)."""
-        if self._budget.over():
-            self._budget.settle(reservation, 0.0)
-            return _Reply("timeout", error="NoTimeLeft"), 0.0
         try:
             reply = self._exchange(sdk, request, schema, content)
         except BaseException:
@@ -336,12 +333,9 @@ class OpenAIVisionClient:
         # A send waits for the answer it may write (`send_timeout_s`); reasoning tokens are
         # inside `max_output_tokens` on this API.
         timeout_s = send_timeout_s(
-            self._settings.model_timeout_s,
-            request.max_output_tokens,
-            own_s=request.timeout_s,
-            left_s=self._budget.call_time_s(),
+            self._settings.model_timeout_s, request.max_output_tokens, own_s=request.timeout_s
         )
-        if timeout_s != self._settings.model_timeout_s:
+        if timeout_s > self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=_timeouts(timeout_s), max_retries=0)
         try:
             raw = sdk.responses.with_raw_response.parse(
@@ -511,9 +505,9 @@ def _retry_delay_s(sends: int, retry_after: float | None) -> float:
     return backoff * (1 - 0.25 * random.random())
 
 
-def _sleep(seconds: float, stopped: Callable[[], bool]) -> None:
+def _sleep(seconds: float) -> None:
     """The backoff wait. A module function so tests can skip the waiting."""
-    sleep_unless(stopped, seconds)
+    time.sleep(seconds)
 
 
 def _charge(model: str, reply: _Reply, estimate: float) -> float:

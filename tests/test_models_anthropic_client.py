@@ -157,7 +157,7 @@ def run(
 @pytest.fixture
 def no_backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     delays: list[float] = []
-    monkeypatch.setattr(anthropic_client, "_sleep", delays.append)
+    monkeypatch.setattr(anthropic_client, "_sleep", lambda s, _stopped: delays.append(s))
     return delays
 
 
@@ -321,6 +321,22 @@ def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_b
     gone = Wire(*(httpx2.Response(500, json=error_body("api_error")) for _ in range(20)))
     _, call = run(gone, settings=make_settings(model_max_retries=2))
     assert call.outcome == "api_error" and 30 < sum(no_backoff) <= 90
+
+
+def test_a_wait_holds_no_money_and_a_job_stopped_in_it_sends_nothing(monkeypatch):
+    guard, waits, at_send = InMemorySpendGuard(cap_usd=1.0), [], []
+    budget = JobBudget(guard=guard, max_usd=1.0, max_calls=100, stopped=lambda: len(waits) == 2)
+
+    class Overloaded(Wire):
+        def __call__(self, request: httpx2.Request) -> httpx2.Response:
+            at_send.append(len(guard._held))
+            return super().__call__(request)
+
+    monkeypatch.setattr(anthropic_client, "_sleep", lambda *_: waits.append(len(guard._held)))
+    wire = Overloaded(httpx2.Response(529, json=error_body("overloaded_error")))
+    run(wire, budget=budget, settings=make_settings(model_max_retries=2))
+    assert at_send == [1, 1]  # every send has its hold, the repeated one too
+    assert waits[:2] == [0, 0] and not guard._held and budget.spent_usd == 0.0
 
 
 @pytest.mark.parametrize(
