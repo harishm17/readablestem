@@ -279,7 +279,7 @@ def test_a_document_waiting_for_the_model_service_says_so_and_no_other_starts(en
     slow = "responding slowly"
     for seconds, said in ((0, False), (30, True), (30, True), (30, True)):
         now[0] += seconds
-        gate.failed(request)
+        gate.refused(request)
         gate.pause(30.0)
         assert (slow in env.browser.get(f"/jobs/{first}").text) == said
     env.finish(first)  # (a person's documents are converted one at a time)

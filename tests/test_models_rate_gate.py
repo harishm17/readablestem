@@ -56,20 +56,22 @@ def test_refusals_are_waited_out_for_a_minute_by_all_requests_together():
 
 
 @pytest.mark.parametrize(
-    "status, answered_at, time_left, waited",
+    "status, retry_after, answered_at, time_left, waited",
     [
-        (529, None, 5000.0, (570, 600)),  # nobody is answered: ten minutes
-        (529, None, 300.0, (270, 300)),  # but no longer than the job has
-        (529, 200.0, 5000.0, (200, 235)),  # another request was answered: it is this one
-        (500, None, 5000.0, (30, 61)),  # so it is when it alone gets a 500
+        (529, None, None, 5000.0, (570, 600)),  # nobody is answered: ten minutes
+        (529, None, None, 300.0, (270, 300)),  # but no longer than the job has
+        (529, None, 200.0, 5000.0, (200, 235)),  # another request was answered: it is this one
+        (500, None, None, 5000.0, (30, 61)),  # a request may cause this one itself: a minute
+        (429, 20.0, None, 5000.0, (570, 600)),  # over the rate
+        (429, None, None, 5000.0, (30, 61)),  # over the month's spending limit: no use to wait
     ],
 )
 def test_a_request_waits_for_a_service_that_is_out_and_not_for_its_own_fault(
-    status, answered_at, time_left, waited
+    status, retry_after, answered_at, time_left, waited
 ):
     g, clock = gate()
     began = clock()
-    reply = SendReply("api_error", status=status, retryable=True)
+    reply = SendReply("api_error", status=status, retryable=True, retry_after_s=retry_after)
     sends = Sends(g, wait_until=began + time_left)
     sends.sent()
     while (wait := next_send(sends, reply, delay_s=0.5, max_retries=2)) is not None:
