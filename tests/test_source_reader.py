@@ -303,6 +303,7 @@ def test_a_very_large_document_is_refused(tmp_path, monkeypatch):
 
 from fixtures import office  # noqa: E402  (grouped with the tests that use it)
 from readablestem.core import sandbox  # noqa: E402
+from readablestem.pipeline.table_html import render_table  # noqa: E402
 from readablestem.source import docx_package, docx_reader  # noqa: E402
 from readablestem.source import pandoc as pandoc_step  # noqa: E402
 from readablestem.web.office_convert import OfficeRejected  # noqa: E402
@@ -446,6 +447,27 @@ def test_a_word_file_gives_its_structure_its_equations_and_leaves_hidden_text_ou
     assert (held.status, held.review) == (Status.NEEDS_REVIEW, "required")
     assert any(c.code == docx_reader.FORMULA_UNREAD for c in held.checks if not c.passed)
     assert unread.table is not None and "\\phantom" in unread.table.cells[-1].text
+
+
+@needs_pandoc
+@pytest.mark.parametrize("style", ["Heading1", "Quote", "SourceCode", "DefinitionTerm"])
+def test_a_word_cell_keeps_its_words_whatever_their_style_or_the_formula_beside_them(style):
+    styles = "".join(
+        f'<w:style w:type="paragraph" w:styleId="{n.replace(" ", "")}"><w:name w:val="{n}"/>'
+        "</w:style>"
+        for n in ("Source Code", "Definition Term")
+    )
+    words = "25% off $80 {a_b} &amp; #3 if"
+    body = _cells("Rule|STYLED", "Price|MIXED", marked=True)
+    body = body.replace(
+        "<w:p><w:r><w:t>STYLED",
+        f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr><w:r><w:t>Omit problem five',
+    ).replace("<w:t>MIXED</w:t></w:r>", f"<w:t>{words} </w:t></w:r>{OMML_HALF}")
+    reading = read_word(word(body, styles=styles))
+    (table,) = reading.elements
+    html = render_table(table.table, id_prefix="t")
+    assert "Omit problem five" in html and reading.unread_words == 0
+    assert f"{words}<math" in html.replace(" <math", "<math")
 
 
 @needs_pandoc

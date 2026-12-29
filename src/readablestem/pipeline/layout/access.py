@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
@@ -445,12 +445,21 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
 
 def page_rotation(pdf_bytes: bytes, page: int) -> int:
     """The page's /Rotate in degrees (0 for a page the file does not have). The boxes of
-    `page_blocks` are in unrotated page coordinates, so a check that compares them with
-    boxes in display coordinates (`layout.check_page`) can only do so on a page with 0."""
+    `page_blocks` are in unrotated page coordinates (`displayed` turns them)."""
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return 0
         return int(sheet.rotation) % 360
+
+
+def displayed(pdf_bytes: bytes, page: int, boxes: Sequence[BBox]) -> list[BBox]:
+    """Boxes of `page_blocks` in display coordinates (`layout.check_page`'s): as the page is
+    shown, after its /Rotate."""
+    with _cached_page(pdf_bytes, page) as sheet:
+        if sheet is None or not sheet.rotation % 360:
+            return list(boxes)
+        turned = [pymupdf.Rect(box) * sheet.rotation_matrix for box in boxes]
+        return [(box.x0, box.y0, box.x1, box.y1) for box in turned]
 
 
 def page_ink(pdf_bytes: bytes, page: int, *, budget: Any = None) -> tuple[Any, BBox]:

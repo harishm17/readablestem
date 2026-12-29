@@ -326,6 +326,9 @@ REASONS: tuple[Reason, ...] = (
     # (`values_not_in_text`: values the model calls printed, and the PDF's own text there has
     # numbers and not these)
     *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked", "values_not_in_text"),
+    # (what a figure holds can be a table or text of the page: its close-up gave nothing, and the
+    # first reading stands)
+    *_rows(NOTE, _T | _P, "fallback_answer"),
     # the main model could not answer and the cheap model's description stands unread by it
     *_rows(READERS, _F, "fallback_not_reread"),
     *_rows(

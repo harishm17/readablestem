@@ -30,6 +30,10 @@ Two parts are joined only when every one of these holds; anything unclear leaves
   a required decision stays on its page. So does a later part with a doubt or a note that the first
   part does not have.
 
+A table is never joined: its later part stays on its page and is marked as the rest of the one
+before (`REASON_CONTINUED`, `_table_goes_on`), and is written under that one's header rows
+(`assemble_tables.carry_headers`).
+
 Where neither page was built after all (the reader's answer could not be used), layout's test alone
 decides, as it does for any two pages layout read.
 """
@@ -43,9 +47,11 @@ from itertools import takewhile
 from readablestem.core import inline, triage
 from readablestem.core.types import BBox, Element, Fix, Kind, LaterPart
 from readablestem.pipeline import image_page
+from readablestem.pipeline.assemble_tables import rebuilt_grid, repeats_header
 from readablestem.pipeline.layout.context import PageBreak
 from readablestem.pipeline.layout.elements import REASON_JOINED_PAGES
 from readablestem.pipeline.layout.joins import text_goes_on
+from readablestem.pipeline.layout.shared import REASON_CONTINUED
 from readablestem.pipeline.page_reader_build import OMITTED_WORDS_REASON, PageReport
 
 _TEXT = (Kind.PARAGRAPH, Kind.LIST_ITEM)
@@ -74,7 +80,8 @@ def join(
     kept: Collection[int],
     boxes: Mapping[int, BBox],
 ) -> Joined:
-    """`elements` in reading order, with what goes on over a page break joined. `built`: the
+    """`elements` in reading order, with what goes on over a page break joined, and a table that
+    goes on over one marked. `built`: the
     pages read in place of layout; `typed`: the pages whose text layout read whole, so that its
     `breaks` say where their text ends and starts; `kept`: the pages that stay a picture;
     `boxes`: each page's own box (a block with that box was not placed on its page)."""
@@ -88,6 +95,9 @@ def join(
         found = _parts(out, page, built, breaks.get(page), typed, boxes)
         if found is not None:
             _merge(out, *found, line_break)
+        elif (part := _table_goes_on(out, page, built)) is not None:
+            marked = part.model_copy(update={"reasons": [*part.reasons, REASON_CONTINUED]})
+            out.elements[out.elements.index(part)] = marked
     if out.into:
         out.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(out.elements)]
     return out
@@ -105,24 +115,10 @@ def _parts(
     read = [n for n in (page, page + 1) if n in built]
     if len(read) < 2 and (at is None or not at.goes_on or any(n not in typed for n in read)):
         return None  # layout's test, on a page whose text it read whole
-    for n in read:
-        report = built[n].reader_report
-        if not isinstance(report, PageReport):
-            return None
-        if not (report.continues_to_next if n == page else report.continues_from_previous):
-            return None
+    if not all(_says_so(built[n], to_next=n == page) for n in read):
+        return None
     by_id = {e.id: e for e in out.elements}
-    before, after = (
-        [
-            e
-            for e in out.elements
-            if e.page == n
-            and e.display != "inline"
-            and not image_page.is_original(e)
-            and (n not in built or e.id not in built[n].footnotes)
-        ]
-        for n in (page, page + 1)
-    )
+    before, after = (_blocks(out, n, built) for n in (page, page + 1))
     first = next((e for e in after if e.kind not in _FLOATS), None)
     tail: Element | None
     head = first
@@ -171,6 +167,51 @@ def _parts(
     if head.doubts or _notes(head, out.fixes) - _notes(tail, out.fixes):
         return None
     return (tail, head) if text_goes_on(tail.text or "", head.text or "") else None
+
+
+def _says_so(page: image_page.Built, *, to_next: bool) -> bool:
+    """Does the reader's report of the page say that it goes on (on the next page, or from the one
+    before)?"""
+    report = page.reader_report
+    if not isinstance(report, PageReport):
+        return False
+    return report.continues_to_next if to_next else report.continues_from_previous
+
+
+def _blocks(out: Joined, page: int, built: Mapping[int, image_page.Built]) -> list[Element]:
+    """The blocks of the page's content: not its footnotes, nor the picture of it."""
+    return [
+        e
+        for e in out.elements
+        if e.page == page
+        and e.display != "inline"
+        and not image_page.is_original(e)
+        and (page not in built or e.id not in built[page].footnotes)
+    ]
+
+
+def _table_goes_on(out: Joined, page: int, built: Mapping[int, image_page.Built]) -> Element | None:
+    """The table that opens the next page, when it is the rest of the one that ends this page:
+    both reports say the page goes on, nothing stands between the two, their columns are as many,
+    and the later one has no header row of its own or the same one again. One with a caption is the
+    rest only when that starts as the first one's does ("Table 2") or with "continued"."""
+    if page not in built or page + 1 not in built:
+        return None
+    if not (_says_so(built[page], to_next=True) and _says_so(built[page + 1], to_next=False)):
+        return None
+    before, after = _blocks(out, page, built), _blocks(out, page + 1, built)
+    if not before or not after or {before[-1].kind, after[0].kind} != {Kind.TABLE}:
+        return None
+    first, rest = (rebuilt_grid(out.fixes.get(e.id)) for e in (before[-1], after[0]))
+    if first is None or rest is None or first.cols != rest.cols:
+        return None
+    if rest.header_rows and not (first.header_rows and repeats_header(first, rest)):
+        return None
+    label, again = (
+        [w.strip(".:()").casefold() for w in (grid.caption or element.caption or "").split()[:2]]
+        for grid, element in ((first, before[-1]), (rest, after[0]))
+    )
+    return after[0] if not again or again == label or again[0].startswith("cont") else None
 
 
 def _notes(element: Element, fixes: Mapping[str, Fix]) -> set[str]:

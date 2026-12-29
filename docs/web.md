@@ -889,8 +889,11 @@ pandoc or no passing sandbox probe (the same condition as LaTeX source).
   direction is kept. A table of contents is left out and made again from the headings. Comments
   are dropped (the census notice says so). Text in text boxes is read only when pandoc finds it
   in the flow (a drawing box with its fallback once; a lone old-style box is not) and is
-  otherwise counted by the coverage rule: every word of the file is in pandoc's tree or counted as
-  `source_unread` (a required notice) so nothing is left out without a number. Tracked changes
+  otherwise counted by the coverage rule: every word of the file was used by the reader or is
+  counted as `source_unread` (a required notice), so nothing is left out without a number. A word
+  counts as used when it is written, never because pandoc's tree holds it. A table cell, a note
+  and a list item are read whole, whatever the style of their paragraphs (a heading, a quotation,
+  code, a definition, a table inside the cell); in a cell and a note they are plain words. Tracked changes
   are read as accepted, and say so (`word_tracked_changes`, required).
 - **Tables and equations in the reading.** A table with no header marking (no repeated header
   row, no first-row flag) is the choice a PDF table with no header has: `table.headers`
@@ -1029,7 +1032,9 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   it, so it is written as maths, and one that could not be read is that equation's one required
   decision. A table keeps the formulas of its cells and caption as LaTeX beside their words
   (`TableCell.latex`, `TableGrid.caption_latex`), so there the table is the required decision
-  (`source.read` / `source_formula_unread`). Where only plain words can stand (`caption`, a list
+  (`source.read` / `source_formula_unread`). The words beside a formula are written into that
+  LaTeX by one function for every source and for an instructor's edits (`table_cells.words_latex`),
+  so `25%`, `$80`, `file_name` and `{a, b}` stay words, with their signs. Where only plain words can stand (`caption`, a list
   marker, a Word picture's alt text) a formula is said in words, never written as LaTeX code.
 - **Front matter and table heads** (SW18.3, WS18.10). The title is a heading with no `\thanks`
   in it; the `\thanks` of the title is a line of its own after it ("(note: ...)"). Each author

@@ -1977,6 +1977,7 @@ def _convert(
         # The reader's pages it did not build, with the reason each is kept for
         unread: dict[int, str] = {}
         image_summary: ImagePagesSummary | None = None
+        uncompared: list[int] = []  # pages not held against their own text, though they have one
         replaced: list[Element] = []  # layout's elements of the pages the pass read
         omitted_notes: dict[int, Counter[str]] = {}  # (the page reader's omitted-words notes)
         vector_pages: dict[int, image_page_vector.VectorPage] = {}
@@ -2073,9 +2074,11 @@ def _convert(
                     pdf_bytes,
                     image_built,
                     elements,
-                    page_types,
                     ledgers,
                 )
+                uncompared = [
+                    n for n, c in layer_counts.items() if page_reader_layer_check.NOT_CHECKED & {*c}
+                ]
                 # a page whose build lost a printed label gets the omitted-words note
                 omitted_notes = page_reader_build.add_omitted_words_notes(image_built)
                 for number, found in layer_counts.items():
@@ -2324,6 +2327,7 @@ def _convert(
     # The second look: each page read from its picture is compared with it once more, as the
     # student will get it, and what the check finds wrong is a decision on its element.
     looks: list[second_look.Look] = []
+    raised: list[Fix] = []
     if settings.feature_second_look and settings.feature_page_reader and image_built:
         watch.stage("second_look")
         try:
@@ -2360,12 +2364,13 @@ def _convert(
         for look in looks:
             measured.extend(step_facts.of_calls(look.calls, look.page))
         raised = second_look.raise_findings(looks, pages_as_read, elements, run.fixes)
-        if raised:
-            run.fixes.update({fix.element_id: fix for fix in raised})
-            triage.stamp(run.fixes.values())
-            run.crop_asked_words(elements)
-            ordered = _ordered_fixes(elements, run.fixes)
-            html = render()
+    raised += second_look.ask_unchecked(looks, uncompared, elements, run.fixes)
+    if raised:
+        run.fixes.update({fix.element_id: fix for fix in raised})
+        triage.stamp(run.fixes.values())
+        run.crop_asked_words(elements)
+        ordered = _ordered_fixes(elements, run.fixes)
+        html = render()
     look_summary = second_look.summary_of(looks) if looks else None
     triage.join_places(ordered, elements)  # after the last decision was raised
     _send(stage_progress, "checks")
@@ -2434,7 +2439,7 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *page_order.notices(order_summary.stopped_pages, order_summary.unchecked_pages),
-        *second_look.notices(look_summary),
+        *second_look.notices(look_summary, uncompared),
         *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [

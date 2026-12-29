@@ -266,6 +266,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "A second check of this page found a possible error here. If it is right, correct this "
         "item."
     ),
+    ("page.unchecked", "second_look"): (
+        "This page could not be checked after it was converted. Compare the whole page with your "
+        "PDF, not only this item."
+    ),
     ("page.second_look", "second_look_noted"): (
         "This may be read aloud in a way that is easy to misunderstand. The doubt is listed below."
     ),
@@ -485,6 +489,14 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("figure.values_checked", "values_not_in_text"): (
         "The PDF's own text has other numbers here, so the caption says the values are "
         "approximate. Compare the table with the picture, and remove it if it is wrong."
+    ),
+    ("figure.close_up", "fallback_answer"): (
+        "A closer look at this figure did not succeed, so this comes from the picture of the whole "
+        "page only. Compare it with the figure."
+    ),
+    ("page_reader.close_ups", "fallback_answer"): (
+        "A closer look at several figures of this page did not succeed, so what is said of them "
+        "comes from the picture of the whole page only. Compare each one with the PDF."
     ),
     ("figure.fallback_reading", "fallback_answer"): (
         "The main model could not answer, so another model described this figure. Its answer "
@@ -845,7 +857,11 @@ NOTICE_MESSAGES: dict[str, str] = {
         "PDF. "
         "Compare it with your PDF."
     ),
-    "second_look_missing": ("The second check of this page did not run. Compare it with your PDF."),
+    "second_look_missing": ("A check of this page did not run. Compare it with your PDF."),
+    "second_look_more": (
+        "The second check of this page found more than is listed here. Compare the whole page with "
+        "your PDF."
+    ),
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.

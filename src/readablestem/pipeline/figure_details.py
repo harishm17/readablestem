@@ -573,7 +573,7 @@ def tables_html(
         said = {"caption": table_caption(figure, caption, grid.caption)}
         if grid.caption_latex:
             lead = text_latex(f"{table_caption(figure, caption)}. ")
-            said["caption_latex"] = f"{lead} {grid.caption_latex}" if lead else None
+            said["caption_latex"] = f"{lead} {grid.caption_latex}"
         table = render_table(grid.model_copy(update=said), id_prefix=prefix)
         parts.append(
             f'<div class="{classes}" role="group" aria-labelledby="{prefix}-caption" '

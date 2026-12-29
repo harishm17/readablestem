@@ -353,7 +353,7 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
         ("table_image", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
-        ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
+        ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, ">~5 <math", False, False),
         ("table_image", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
         ("table_image", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
         ("table_image", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices

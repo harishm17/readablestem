@@ -116,6 +116,7 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
+from readablestem.pipeline.table_cells import TYPED_SIGN, TYPED_SIGNS, words_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 DOUBT_REASON = "page_reader_doubt"
@@ -123,6 +124,11 @@ DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
 # The same check where the doubt is no question for a person (`_doubt_check`): a note.
 DOUBT_NOTED_CODE = "doubt_noted"
+# A figure whose close-up was asked for and gave nothing: the first reading of it stands.
+FIRST_READING_CODE = "fallback_answer"
+_CLOSE_UP_LOST: Final = frozenset(
+    {"failed", "refused", "cut_off", "unparsed", "budget", "unaligned"}
+)
 # Writing inside a described picture that the reader said it could not read: a note.
 UNREAD_CHECK = "page_reader.unread"
 UNREAD_CODE = "unread_in_picture"
@@ -674,16 +680,6 @@ def split_tags(latex: str) -> tuple[str, list[str]]:
     return _TAG.sub("", latex).strip(), [label for label in labels if label.strip("()")]
 
 
-# A sign typed in letters inside words, and what it is.
-_TYPED_SIGNS: Final = {
-    "<->": "\\leftrightarrow",
-    "->": "\\rightarrow",
-    "<-": "\\leftarrow",
-    "=>": "\\Rightarrow",
-    "<=": "\\le",
-    ">=": "\\ge",
-}
-_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|[<>]=|<-(?![\d.])|[<>])")
 _SIGN_IN_WORDS: Final = re.compile(
     r"\\(text(?:rm|bf|it|sf|tt|normal|up)?|mbox)\s*\{([^{}]*[<>][^{}]*)\}"
 )
@@ -696,8 +692,8 @@ def _signs_out(latex: str) -> str:
 
     def cut(found: re.Match[str]) -> str:
         return " ".join(
-            _TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
-            for at, piece in enumerate(_TYPED_SIGN.split(found[2]))
+            TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
+            for at, piece in enumerate(TYPED_SIGN.split(found[2]))
             if piece
         )
 
@@ -940,6 +936,8 @@ class _Walker:
         # table-image, nothing of it kept in the figure), with their boxes and whether the box
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
+        # What stands for each figure whose close-up gave nothing (`note_first_readings`).
+        self.first_readings: list[Fix] = []
         # Pictures whose description stands for writing in them that could not be read: every
         # one but a picture of text or of a table, whose words are its content (`figure`).
         self.pictures: list[tuple[str, BBox]] = []
@@ -1382,10 +1380,7 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                words = table_html.text_latex(piece)
-                if words is None:
-                    return None  # (printed words `\text{}` cannot carry: the speech keeps them)
-                parts.append(words)
+                parts.append(table_html.text_latex(piece))
         return " ".join(parts)
 
     def _labelled(
@@ -1393,8 +1388,7 @@ class _Walker:
     ) -> tuple[str, str | None]:
         """A caption (and its LaTeX line) that starts with printed labels (`_lead`)."""
         if caption_latex is not None:
-            words = table_html.text_latex(labels)
-            caption_latex = None if words is None else f"{words} {caption_latex}"
+            caption_latex = f"{table_html.text_latex(labels)} {caption_latex}"
         return (f"{labels}{caption}" if caption else labels.strip()), caption_latex
 
     def _marked_caption(
@@ -2590,6 +2584,7 @@ class _Walker:
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
         self.counts["figure_tables_lifted"] += len(tables)
+        first = len(self.builder.elements)
         for at, child in enumerate(tables):
             outer = (
                 (node, caption, held, doubts, look.calls if look is not None else [])
@@ -2597,6 +2592,16 @@ class _Walker:
                 else None
             )
             self.table(child, ctx, outer=outer)
+        self._first_reading_stands(look, self._first_fix(first))
+
+    def _first_fix(self, start: int) -> Fix | None:
+        """The first fix of the elements built from `start` on."""
+        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[start:])
+        return next((fix for fix in fixes if fix is not None), None)
+
+    def _first_reading_stands(self, look: Look | None, fix: Fix | None) -> None:
+        if look is not None and look.outcome in _CLOSE_UP_LOST and fix is not None:
+            self.first_readings.append(fix)
 
     def _as_blocks(self, node: Node, ctx: _Ctx) -> None:
         """A figure that is only writing (code, an algorithm, lines of text) is built as that
@@ -2616,8 +2621,8 @@ class _Walker:
         look = self.piece.looks.get(id(node))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
-        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[first:])
-        if fix := next((f for f in fixes if f is not None), None):
+        if fix := self._first_fix(first):
+            self._first_reading_stands(look, fix)
             fix.calls = [*fix.calls, *(look.calls if look is not None else [])]
             if node.attrs.get("data-enough") == "no":
                 _not_enough(fix)
@@ -2764,6 +2769,8 @@ class _Walker:
         if fix.review != "required" and fix.status is Status.ACCEPTED:
             fix.review = "optional"
         self.builder.fixes[element_id] = fix
+        if not figure.decorative:
+            self._first_reading_stands(look, fix)
         self.counts["figures"] += 1
         if not enough:
             self.counts["figures_not_enough"] += 1
@@ -3080,10 +3087,9 @@ def _cell_parts(text: str, maths: Sequence[str], runs: Sequence[Run]) -> list[Ce
         if at in held:
             piece = held[at][1]
         elif worded:
-            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
             before = " " if words[0].isspace() and parts else ""
             after = " " if words[-1].isspace() else ""
-            piece = _signs_out(f"\\text{{{before}{escaped}{after}}}")
+            piece = words_latex(f"{before}{_lines(line[at:end])}{after}")
         elif not parts or not rest:
             continue
         elif "\n" in line[at:end]:
@@ -3626,6 +3632,7 @@ def build_page(
         image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
+    note_first_readings(walker.first_readings)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -3673,6 +3680,15 @@ def build_page(
 # writing of a picture of writing or of a table, and the reader that wrote the picture's text out
 # as paragraphs of the page wrote more than that.
 HELD_WRITING_MIN_WORDS = 30
+
+
+def note_first_readings(fixes: Sequence[Fix]) -> None:
+    """One note for the figures of a page whose close-up gave nothing (`fixes`): on the figure, or
+    on the first of several, for all of them."""
+    if fixes:
+        name = "figure.close_up" if len(fixes) == 1 else "page_reader.close_ups"
+        check = Check(name=name, passed=False, severity="warning", code=FIRST_READING_CODE)
+        _put_check(fixes[0], check)
 
 
 def ask_for_lost_writing(

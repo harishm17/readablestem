@@ -20,7 +20,9 @@ figures, footnotes, notes, the language of a passage that is in another one) and
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses. The close-ups of a page are asked at the same time, within the job's limit of
+answer parses. Where one gives nothing (it failed, was refused or cut off, cannot be read, or the
+spending limit was met) the first description stands, with an optional note on the figure, or one on
+the first figure of the page when several gave nothing. The close-ups of a page are asked at the same time, within the job's limit of
 calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
 few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
 complete. Of the page pictures and close-ups, only one of over 25 million pixels is held at a time, from its drawing
@@ -134,7 +136,9 @@ deeper or one in another language. A heading or a display equation between the t
 nobody read, a decision about either part, or a later part with a doubt or a note the first part
 does not have (it would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
-under the sentence that does, and nothing on a scan tells them apart. The joined element stands on
+under the sentence that does, and nothing on a scan tells them apart. A table is not joined: a part that opens the
+next page is marked as the rest of the one before and is written with its column headers (docs/tables.md,
+"The header of a continued table"). The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
 further page's words begin, and a hyphen at the break is handled as layout handles one. A list item takes the unmarked words of the
 next page only when layout's test says they are its rest, or on a scan, which has no layout, when both
@@ -240,8 +244,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
   lines layout's own ledger let go of, and page digits alone at the edge), and so are maths runs
   and words with a character the layer cannot name or its font names wrongly (docs/steps.md,
   "Glyph checks"). Hidden text is in no line the check reads, so a page that has some is compared
-  on its visible lines. A turned or rotated page, a page with no text layer and one too long to
-  align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
+  on its visible lines, and a page that is turned to be read has its lines turned the same way. A
+  page with no text layer and one too long to align are not compared (`layer_skipped_<reason>`); a
+  page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
@@ -277,14 +282,17 @@ the student's page too, and is said to be approximate. The marks it makes where 
     as LaTeX.
   - **A wrong digit, sign or unit in a sentence** gets a "layer" note with both readings
     (`layer_numbers_noted`): one word that differs between two words that agree, and is a number or
-    stands beside one. The reading is not changed.
+    stands beside one. At the start or the end of the cited lines one word that agrees is enough
+    when the word is a number whose sign or value differs. The reading is not changed.
   - **A table whose numbers are not those of the lines it cites**, in any order, gets a "layer"
-    note that names them (`layer_tables_noted`). Cells and lines with maths are not asked for any.
+    note that names them (`layer_tables_noted`). A minus sign and a percent sign belong to the
+    number. Cells and lines with maths are not asked for any.
 
   The notes are the reviewer's: they are on the review screen ("Checked against the page's own
   text") and never in the student's file, and the job page counts the pages that have one
-  (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
-  (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
+  (`layer_words_noted`, optional). A page the check cannot judge although it has a text layer is left
+  as built and counted (`layer_skipped_failed`, `layer_skipped_too_long`); the reviewer is told, and
+  asked when the second look is missing too (below). The record also has the letters compared (`layer_letters`) and the time
   (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 715 saved real
   pages it reports 8: two short lines a slide had lost, and lines that are no loss of the document's
   own content (a slide's foot, a book's notice, a list set in an odd font).
@@ -310,8 +318,12 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   what the page has, not how a sentence is best said. What is said of a formula or a table still
   asks, because a sign or the header a value belongs to can be wrong in the spoken words alone.
 - **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
-  spending cap leaves the page as it was built, with an optional note that it was not looked at
-  twice.
+  spending cap leaves the page as it was built, with an optional note. The same note stands on a page
+  whose comparison with its own text broke. Where both are missing nothing has checked the reading:
+  the page is one required decision (`page.unchecked`), one for neighboring pages together. A scan
+  has no text to compare with, which is no failure.
+- **When it finds more than it can say.** A finding past the limit of an answer, or one that fits no
+  block of the page, is not shown; an optional note says that there was more (`second_look_more`).
 - **What it costs.** The request is the reader's own up to and including the picture, and the check's
   instructions come after it. So the provider reads the picture from its prompt cache, at a tenth of
   the price, when the check comes within five minutes of the reading: the last pages of a document

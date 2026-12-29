@@ -426,13 +426,14 @@ def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
         span = _Node("span", attrs, [node])
         _replace(node, [span])
         node.parent = span
-        _mark_strikes(node, token)
+        _mark_shapes(node, token)
     return ids, unsaid
 
 
 # A struck-out term, as Word's bordered box says it: no edge drawn, a line across (in the order
 # its schema wants them).
 _NO_EDGES = ("hideTop", "hideBot", "hideLeft", "hideRight")
+_NO_LINE = re.compile(r"\s*0(\.0*)?([a-z]*|%)\s*")  # the thickness of a fraction's line
 _STRIKES = {
     "horizontalstrike": "strikeH",
     "updiagonalstrike": "strikeBLTR",
@@ -440,27 +441,81 @@ _STRIKES = {
 }
 
 
-def _mark_strikes(math: _Node, token: str) -> None:
-    """pandoc carries a box around a term but drops the line through one (`\\cancel`): the term is
-    given to it as a box that starts with a mark, and `_strike` makes the mark a line."""
-    for node in [n for n in math.walk() if n.tag == "menclose"]:
-        notation = node.attrs.get("notation", "").split()
-        lines = "".join(str(i) for i, name in enumerate(_STRIKES) if name in notation)
-        if not lines:
-            continue
-        edges = "b" if "box" in notation else "n"
-        mark = _Node("mtext", {}, [f"{token}{edges}{lines}"])
-        row = _Node("mrow", {}, [mark, *node.children])
-        for child in row.children:
+def _mark_shapes(math: _Node, token: str) -> None:
+    """What pandoc loses of a formula, told to it another way. It drops the line through a term
+    (`\\cancel`) and draws a line in a fraction that has none (`\\binom{5}{2}` would be 5 divided by
+    2): the term, or what stands above, starts with a mark, and `_shape` puts that right in the
+    Word file. The version the image has writes scripts before a symbol (a nuclide's numbers) and
+    the symbol as nothing: they are scripts on an empty base and on the symbol. Word's matrices
+    have no lines, so a line between two columns or rows (an augmented
+    matrix, a sum over its total) is a column or a row of line characters."""
+
+    def row(tag: str, children: list[_Node | str]) -> _Node:
+        made = _Node(tag, {}, children)
+        for child in children:
             if isinstance(child, _Node):
-                child.parent = row
-        row.parent = node
-        node.children = [row]
-        node.attrs["notation"] = "box"
+                child.parent = made
+        return made
+
+    for node in list(math.walk()):
+        kids = [n for n in node.children if isinstance(n, _Node)]
+        if node.tag == "menclose":
+            notation = node.attrs.get("notation", "").split()
+            lines = "".join(str(i) for i, name in enumerate(_STRIKES) if name in notation)
+            if not lines:
+                continue
+            mark = f"{token}{'b' if 'box' in notation else 'n'}{lines}"
+            node.children = [row("mrow", [_Node("mtext", {}, [mark]), *node.children])]
+            node.attrs["notation"] = "box"
+        elif node.tag == "mfrac" and _NO_LINE.fullmatch(node.attrs.get("linethickness", "")):
+            del node.attrs["linethickness"]  # (some values of it make pandoc add brackets)
+            above = row("mrow", [_Node("mtext", {}, [f"{token}f"]), *kids[:1]])
+            node.children = [above, *kids[1:]]
+        elif node.tag == "mmultiscripts" and kids:
+            cut = next((i for i, n in enumerate(kids) if n.tag == "mprescripts"), len(kids))
+            parts: list[_Node | str] = []
+            for base, scripts in ((_Node("mrow"), kids[cut + 1 :]), (kids[0], kids[1:cut])):
+                lower, upper = (
+                    [n for n in scripts[k::2] if n.tag != "none" and (n.children or n.attrs)]
+                    for k in (0, 1)
+                )
+                tag = "msubsup" if lower and upper else "msub" if lower else "msup"
+                held = [row("mrow", list(group)) for group in (lower, upper) if group]
+                parts.append(row(tag, [base, *held]) if held else base)
+            node.tag, node.children = "mrow", parts
+        elif node.tag == "mtable" and not any(
+            {"columnspan", "rowspan"} & {*n.attrs} for n in node.walk()
+        ):
+            across, down = (
+                [i for i, line in enumerate(node.attrs.get(name, "").split(), 1) if line != "none"]
+                for name in ("rowlines", "columnlines")
+            )
+            for cells in kids:
+                cells.children = [n for n in cells.children if isinstance(n, _Node)]
+                for at in reversed([i for i in down if i < len(cells.children)]):
+                    cells.children.insert(at, row("mtd", [_Node("mo", {}, ["|"])]))
+            for at in reversed([i for i in across if i < len(kids)]):
+                line = [row("mtd", [_Node("mo", {}, ["\u2015"])]) for _ in kids[at].children]
+                kids.insert(at, row("mtr", list(line)))
+            node.children = list(kids)
+        else:
+            continue
+        for child in node.children:
+            if isinstance(child, _Node):
+                child.parent = node
 
 
-def _strike(root: ET.Element, token: str) -> None:
-    """The boxes `_mark_strikes` marked, as Word's struck-out terms."""
+def _shape(root: ET.Element, token: str) -> None:
+    """What `_mark_shapes` marked, as Word's fractions with no line and struck-out terms. A mark
+    that is left stands in a formula that is not what the page has: the export fails."""
+    for fraction in root.iter(f"{{{M}}}f"):
+        above, kind = fraction.find(f"{{{M}}}num"), fraction.find(f"{{{M}}}fPr/{{{M}}}type")
+        first = above.find(f"{{{M}}}r") if above is not None else None
+        if above is None or first is None or kind is None:
+            continue
+        if "".join(first.itertext()).strip() == f"{token}f":
+            above.remove(first)
+            kind.set(f"{{{M}}}val", "noBar")
     for box in root.iter(f"{{{M}}}borderBox"):
         term = box.find(f"{{{M}}}e")
         first = term.find(f"{{{M}}}r") if term is not None else None
@@ -476,6 +531,8 @@ def _strike(root: ET.Element, token: str) -> None:
         for name in [*(_NO_EDGES if edges == "n" else ()), *drawn]:
             ET.SubElement(properties, f"{{{M}}}{name}").set(f"{{{M}}}val", "1")
         box.insert(0, properties)
+    if any(token in (text.text or "") for text in root.iter(f"{{{M}}}t")):
+        raise DocxExportError("equations")
 
 
 def _failed(said: str, token: str) -> set[int]:
@@ -734,7 +791,7 @@ def _fix_document(
     body = root.find(f"{{{W}}}body")
     if body is not None:
         _drop_title_paragraph(body, title)
-    _strike(root, token)
+    _shape(root, token)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
     unlinked = _unlink(root, bookmarks)
     out = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
@@ -781,7 +838,7 @@ def _fix_notes(xml: bytes, bookmarks: set[str], token: str) -> tuple[bytes, int,
     links turned into words."""
     root = SafeET.fromstring(xml)
     unlinked = _unlink(root, bookmarks)
-    _strike(root, token)
+    _shape(root, token)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
     return ET.tostring(root, encoding="UTF-8", xml_declaration=True), equations, unlinked
 

@@ -253,7 +253,6 @@ REASON_PYMUPDF = "PyMuPDF grid"
 REASON_DRAWN_CELLS = "drawn cell grid"
 REASON_EXTENDED = "box extended along rules"
 REASON_TEXT_CELLS = "text cell grid"
-REASON_CONTINUED = "continued from previous page"
 REASON_TERMS = "grid of terms"  # claimed, not data: written as a list (`is_term_grid`)
 # A row split by a page break (`join_split_row`): the table's last row goes on at the top
 # of the next page's table, and that table's first row is the end of it.

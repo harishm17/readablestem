@@ -27,6 +27,7 @@ from readablestem.pipeline.layout.rows import _merge_baselines
 from readablestem.pipeline.layout.shared import (
     _SUPERSCRIPT_FLAG,
     MAX_TERM_WORDS,
+    REASON_CONTINUED,
     _Block,
     _Inline,
     _Path,
@@ -153,7 +154,7 @@ def _claim_tables(
     ]
     paths[number] = [p for i, p in enumerate(paths[number]) if i not in drawn]
     if previous and tables.continues(previous[-1], found[0], page.rect.width):
-        found[0].reasons.append(tables.REASON_CONTINUED)
+        found[0].reasons.append(REASON_CONTINUED)
         # A row the page break split: its end, and its characters (`join_split_row` moves
         # them to `claimed_later`), go back to the table it belongs to; a table left with only
         # its repeated header rows is no table: the header it printed again is no element's.

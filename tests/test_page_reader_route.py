@@ -34,6 +34,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     assemble,
     checked,
+    layout,
     output_chars,
     page_reader_build,
     page_reader_pass,
@@ -1099,6 +1100,10 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert outcomes == sorted([outcome, outcome, "decoration"])
     assert all(f.figure.first_reading is None for f in mine if f.figure)
     assert "The reader saw alpha" in result.html
+    # the reviewer is told once for the page, as a note
+    (told,) = (f for f in result.fixes for c in f.checks if c.name == "page_reader.close_ups")
+    assert told.element_id == mine[0].element_id
+    assert "fallback_answer" not in triage.tier_reasons(told)
 
 
 def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_that_holds_it():
@@ -1793,6 +1798,56 @@ def test_a_list_item_over_a_break_is_joined_unless_the_page_prints_a_marker_for_
     assert cart.kind is Kind.LIST_ITEM
 
 
+@pytest.mark.parametrize(
+    ("caption", "rows", "headers"),
+    [
+        ("", [["S3", "4.1", "9.0"], ["S4", "5.2", "9.9"]], 6),
+        ("", [["Sample", "Mass (g)", "Volume (mL)"], ["S3", "4.1", "9.0"]], 6),  # printed again
+        ("", [["S3", "4.1"], ["S4", "5.2"]], 3),  # other columns
+        ("Table 2: Densities", [["S3", "4.1", "9.0"], ["S4", "5.2", "9.9"]], 3),  # another table
+    ],
+)
+def test_a_table_over_a_page_break_keeps_its_column_headers_and_another_table_does_not_get_them(
+    caption: str, rows: list[list[str]], headers: int
+):
+    head = ["Sample", "Mass (g)", "Volume (mL)"]
+    pages = [
+        ("Table 1: Measured samples", [head, ["S1", "2.1", "7.0"], ["S2", "3.4", "8.1"]]),
+        (caption, rows),
+    ]
+    doc = pymupdf.open()
+    answers = []
+    for number, (title, lines) in enumerate(pages):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 80), title, fontsize=11)
+        for r, line in enumerate(lines):
+            for c, word in enumerate(line):
+                page.insert_text((72 + 120 * c, 100 + 20 * r), word, fontsize=11)
+        html = f"<caption>{title}</caption>" if title else ""
+        for line in lines:
+            tag = "th" if line == head else "td"
+            html += "<tr>" + "".join(f"<{tag}>{word}</{tag}>" for word in line) + "</tr>"
+        says = {"continues_to_next": number == 0, "continues_from_previous": number == 1}
+        answers.append(
+            f"<page_html><table>{html}</table></page_html>"
+            f"<page_report>{json.dumps(says)}</page_report>"
+        )
+    asked = iter(answers)
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    html = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True, page_reader_typed_pages=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(asked)}
+        ),
+        options=None,
+        concurrency=1,
+    ).result.html
+    assert html.count("<table") == 2
+    assert html.count('<th scope="col">') == headers
+    assert ("Table 1: Measured samples, continued" in html) is (headers == 6)
+
+
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
     doc = pymupdf.open()  # a slide: 960 x 540, not US letter
     page = doc.new_page(width=960, height=540)
@@ -1855,7 +1910,7 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     whose words it quotes, as a required decision with the picture that "Keep as image" needs; the
     student's page does not change. One entry of an odd shape does not cost the others. With an
     answer that cannot be used the page stands, an optional note says it was not checked, and the
-    next run asks again."""
+    next run asks again. More errors than the cards hold are said to be there."""
     named = {
         "view": "both",
         "line": 1,
@@ -1873,6 +1928,9 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     assert "part" in (wrong.text or "") and wrong.findings[0].page_shows == "Second chapter"
     (decision,) = (d for d in triage.decisions(stored) if "second_look" in d.reasons)
     assert decision.element == wrong.id and wrong.id in out.crops
+    for errors, more in (([odd, named], True), ([named] * 13, True), ([named] * 12, False)):
+        told, _ = second_look(f"<answer>{json.dumps({'errors': errors})}</answer>")
+        assert ("second_look_more" in [n.code for n in told.result.notices]) is more
 
     kept = KeptAnswers()
     unread, _ = second_look("no answer here", kept)
@@ -1881,6 +1939,37 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     assert unread.result.html == out.result.html and "chapter" not in out.result.html
     assert not any(e.findings for e in unread.result.elements)
     assert "second_look_missing" in [n.code for n in unread.result.notices]
+
+
+@pytest.mark.parametrize("looked", [False, True])
+def test_pages_neither_check_could_look_at_are_one_required_question(looked, monkeypatch):
+    """The comparison with the page's own text breaks on two pages in a row. With no second look
+    either they are one decision; with one, or with only the second look missing, a note."""
+    doc = pymupdf.open()
+    for _ in range(3):
+        doc.new_page().insert_text((72, 100), "Water the plants every day.", fontsize=14)
+    whole = layout.check_page
+
+    def compare(pdf: bytes, page: int) -> Any:
+        if page < 2:
+            raise RuntimeError
+        return whole(pdf, page)
+
+    monkeypatch.setattr(layout, "check_page", compare)
+    answer = '<answer>{"errors": []}</answer>' if looked else "no answer here"
+    fake = FakeVisionClient(
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+        text_responders={
+            "page_reader": lambda r: "<page_html><p>Water the plants every day.</p></page_html>",
+            "second_look": lambda r: answer,
+        },
+    )
+    on = settings(feature_page_reader=True, page_reader_typed_pages=True, feature_second_look=True)
+    result = run.convert_pdf(doc.tobytes(), settings=on, client=fake).result
+    asked = [(d.page, d.members) for d in triage.decisions(result)]
+    assert asked == ([] if looked else [(0, 2)])
+    noted = [n.page for n in result.notices if n.code == "second_look_missing"]
+    assert noted == ([0, 1] if looked else [0, 1, 2])
 
 
 def test_the_second_look_gets_the_very_picture_the_page_was_read_from():
