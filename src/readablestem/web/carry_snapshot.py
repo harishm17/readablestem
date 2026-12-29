@@ -281,5 +281,5 @@ def unchanged_after(
     known = [region for region in regions if _key(*region) in looks]
     drawn = iter(()) if new_pdf is None else looks_of(new_pdf, known)
     for region in regions:
-        before = None if earlier.same_file else looks.get(_key(*region))
-        yield earlier.same_file or (before is not None and next(drawn, None) == before)
+        before = looks.get(_key(*region))
+        yield before is not None and next(drawn, None) == before

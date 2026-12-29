@@ -1929,8 +1929,10 @@ class Worker:
                 earlier = (
                     None if job is None else self._earlier_version(session, job, keep_snapshot=True)
                 )
-                if job is None or earlier is None or earlier.own:
+                if job is None or earlier is None:
                     return answers
+                if earlier.own and attempt.turned_pdf is None:
+                    return answers  # the same file: nothing to draw
                 regions = carry_edits.regions_compared(
                     carry_edits.with_omitted_back(earlier.result)
                 )
@@ -1956,16 +1958,29 @@ class Worker:
         turned_pdf: bytes | None,
     ) -> Iterator[bool]:
         """Does each region (a page, or a box on it) look the same in the earlier file and in the
-        new one? A try-again is the same file, so yes. Else both are drawn the same way, each by
-        one child process (two at once, as the review screen may have), and the pictures
-        compared as they come; a file that cannot be read, or a drawing that fails, is "no".
-        `turned_pdf`: the new file as this run is about to store it (`_replace_upload`)."""
-        if earlier.own:
-            return itertools.repeat(True, len(regions))
+        new one? Both are drawn the same way, each by one child process (two at once, as the
+        review screen may have), and the pictures compared as they come; a file that cannot be
+        read, or a drawing that fails, is "no". `turned_pdf`: the new file as this run is about to
+        store it (`_replace_upload`).
+
+        A try-again, or the same file uploaded again, needs no drawing: yes. Unless this run turned
+        pages of it upright: a page is still the same page, and a box holds only on a page that was
+        not turned (drawn from the file as it lay, which the job still has)."""
+        if earlier.own or earlier.same_file:
+            if turned_pdf is None:
+                return itertools.repeat(True, len(regions))
+            boxed = [(page, None) for page, box in regions if box is not None]
+            as_it_lay = self._drawn_alike(self._upload_of(session, job.id), turned_pdf, boxed)
+            return (box is None or next(as_it_lay) for _, box in regions)
         new_pdf = turned_pdf or self._upload_of(session, job.id)
         if earlier.looks is not None:  # a snapshot: the earlier PDF is not kept with it
             return carry_snapshot.unchanged_after(earlier, new_pdf, regions)
-        old_pdf = self._upload_of(session, earlier.source_id)
+        return self._drawn_alike(self._upload_of(session, earlier.source_id), new_pdf, regions)
+
+    @staticmethod
+    def _drawn_alike(
+        old_pdf: bytes | None, new_pdf: bytes | None, regions: Sequence[carry_snapshot.Region]
+    ) -> Iterator[bool]:
         if new_pdf is None or old_pdf is None or new_pdf == old_pdf:
             return itertools.repeat(new_pdf is not None and new_pdf == old_pdf, len(regions))
         drawn = (carry_snapshot.looks_of(pdf, regions) for pdf in (old_pdf, new_pdf))
