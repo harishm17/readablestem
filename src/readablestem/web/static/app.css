@@ -1199,7 +1199,10 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .notice-excerpt blockquote p { margin: 0; }
 .notice-actions { margin: var(--space-2) 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .tool-section { padding: var(--space-2) 0 var(--space-3); border-top: 1px solid var(--border-subtle); }
-.tool-section:focus { outline: none; }  /* a link or redirect to a tool lands focus on it */
+/* A link or redirect lands focus on the section, not on a control. */
+.tool-section:focus,
+.all-items:focus,
+.all-items section:focus { outline: none; }
 .tool-section:first-of-type { border-top: 0; }
 .tool-section :is(h2, h3) { margin: 0 0 var(--space-1); }
 :is(.tool-section, .about-page) h2 { font-size: var(--step-1); }

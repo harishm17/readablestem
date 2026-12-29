@@ -1114,7 +1114,8 @@ class SplitBuilder:
             panel.question = f"Should the {found.letter} be {found.style} here?"
             vector = ", which usually means a vector" if found.style == "bold" else ""
             panel.why = (
-                f"It is {found.style} in your PDF{vector}. On the student page it is {found.now}."
+                f"It is {found.style} in your {self.source}{vector}. "
+                f"On the student page it is {found.now}."
             )
         decided = ""
         if not fix.pending and fix.decided_by_reviewer:

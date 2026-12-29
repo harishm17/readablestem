@@ -1,6 +1,6 @@
 """The review screen in a real browser (Playwright Chromium), on the real-shaped document
 of fixtures.web.review_doc: a bold omega read plain (decision 1), a figure (2), a heading
-group (3), an optional note.
+(3), an optional note.
 
 - axe-core with the WCAG 2.2 AA and best-practice rules (target size included), failing
   on moderate and above, at 1440 and 390 CSS px, in every state: each decision, an
