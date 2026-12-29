@@ -402,14 +402,17 @@ async def read_upload_form(
     try:
         form = await parser.parse()
     except MultiPartException:
-        raise UploadRejected("bad_form") from None
+        # The parser stops at the first file it may not take: what it has by then says whether
+        # there were too many, whatever its error was.
+        arrived = sum(1 for key, value in parser.items if _is_document(key, value))
+        raise UploadRejected("too_many_files" if arrived > max_files else "bad_form") from None
     try:
         fields: dict[str, str] = {}
         uploads: list[UploadFile] = []
         for key, value in form.multi_items():
             if isinstance(value, str):
                 fields.setdefault(key, value)
-            elif key == "pdf" and value.filename:
+            elif _is_document(key, value):
                 uploads.append(value)
         if len(uploads) > max_files:
             raise UploadRejected("too_many_files")
@@ -422,6 +425,11 @@ async def read_upload_form(
         return UploadForm(fields=fields, files=files)
     finally:
         await form.close()
+
+
+def _is_document(key: str, value: str | UploadFile) -> bool:
+    """Whether a part of the upload form is a file somebody chose."""
+    return key == "pdf" and not isinstance(value, str) and bool(value.filename)
 
 
 def _body_of(upload: UploadFile) -> bytes:

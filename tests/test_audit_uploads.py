@@ -148,7 +148,7 @@ def test_a_streamed_body_with_no_length_is_cut_off_at_the_limit(tmp_path):
         assert session.scalar(select(func.count()).select_from(Job)) == 0
 
 
-def test_too_many_parts_or_files_is_a_bad_form_not_a_crash(web):
+def test_too_many_parts_or_files_is_refused_not_a_crash(web):
     csrf = token(web.browser)
     from readablestem.web.access import INVITED_FILES_PER_UPLOAD as MAX_FILES_PER_UPLOAD
 

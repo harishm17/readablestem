@@ -1136,7 +1136,7 @@ soon as they are chosen. Each file becomes **a job of its own**, with the course
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
 - the probe, in a child process with its own 30 s (all the probes of one request share 180 s, so ten files
-  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, two
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, or PDFs and LaTeX files, two PDFs
   are checked at once while nobody else uploads (`uploads.ChecksAhead`), each in its own process: the next file
   takes a place of `MAX_CONCURRENT_UPLOADS` that no upload uses, and one place stays free for the next person.
   The files are placed in order whichever check ends first. A check that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
@@ -2022,11 +2022,12 @@ out, whichever worker notices first.
   (`fair_queue.beside`, `spend.DbSpendGuard.short_of`, `free_memory.free_bytes`); with nothing
   running the rule above is the whole rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
   short ones; a short one may pass a second long one, which is first in line when the first ends.
-  *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
-  it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
-  document starting beside a Word file could leave pandoc no room for its own. LaTeXML starts no process any more, so
-  for a LaTeX file this is no longer needed for its tasks; two conversions also share the memory, and
-  the rule has not been changed.
+  *One file read from its source at a time:* a LaTeX file counts by its length like a PDF, but two never
+  convert together, because LaTeXML runs once at a time on the machine and the second would only hold a place. A long
+  LaTeX file that waits for another one is not passed by a long PDF either, so it does not starve. *A Word file read
+  from the file itself* converts alone, and no job passes it: the limit on its sandbox's tasks counts the service's threads
+  (docs/security.md), so a second document starting beside it could leave pandoc no room for its own. LaTeXML starts no
+  process, so nothing beside a LaTeX file can do that to it.
   *Money:* under each limit the two share (the day; the pool, for two new accounts; the
   person's share, for two documents of one new account), what both may still need must be free: for
   each its pages at twice the planning price and one call's reservation, and once the reservations of

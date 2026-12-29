@@ -579,6 +579,7 @@ def _starts(session: Session, job: Job, at_once: int) -> list[tuple[fair_queue.Q
             Job.pages_done,
             Job.status,
             fair_queue.from_source(),
+            fair_queue.alone(),
         )
         .join(User, User.id == Job.user_id)
         .where(
@@ -598,6 +599,7 @@ def _starts(session: Session, job: Job, at_once: int) -> list[tuple[fair_queue.Q
             as_utc(row.created_at) or utcnow(),
             int(row.page_count or 0),
             bool(row.from_source),
+            bool(row.alone),
             as_utc(row.queued_at),
         )
         if row.status == JobStatus.RUNNING and row.id != job.id:

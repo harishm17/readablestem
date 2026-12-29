@@ -42,6 +42,10 @@
 - On the command line, `convert` keeps the model's answers on your machine for 7 days: the same file again, a file
   with one page changed or a run stopped with Ctrl+C pays only for what is missing. `--fresh` asks for everything
   again.
+- On the site, a LaTeX file no longer waits until the PDF in front of it is done, and nobody waits behind the LaTeX file
+  for that: it converts beside the PDF. One LaTeX file converts at a time.
+- PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
+  for their number, no longer as an upload that “did not arrive complete”.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 

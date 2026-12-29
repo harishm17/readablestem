@@ -76,7 +76,7 @@
 "tests/test_audit_uploads.py::test_the_content_type_and_the_name_do_not_make_a_pdf": 0.402,
 "tests/test_audit_uploads.py::test_the_probe_child_gets_no_secrets_from_the_environment": 0.441,
 "tests/test_audit_uploads.py::test_too_many_pages_is_refused_without_spending_the_daily_allowance": 0.491,
-"tests/test_audit_uploads.py::test_too_many_parts_or_files_is_a_bad_form_not_a_crash": 0.37,
+"tests/test_audit_uploads.py::test_too_many_parts_or_files_is_refused_not_a_crash": 0.37,
 "tests/test_burden_measure.py::test_a_conversion_that_asks_for_more_fails_the_bar": 0.248,
 "tests/test_burden_measure.py::test_a_decision_of_a_high_band_that_became_optional_fails_the_bar": 0.227,
 "tests/test_burden_measure.py::test_a_page_that_says_something_else_fails_until_the_record_is_made_again": 0.307,

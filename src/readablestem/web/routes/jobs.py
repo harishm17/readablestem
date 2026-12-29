@@ -87,6 +87,7 @@ from readablestem.web.database import as_utc, utc_today
 from readablestem.web.dates import time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
+    WORD_SOURCE_MEDIA_TYPE,
     Blob,
     Job,
     JobStatus,
@@ -1429,7 +1430,8 @@ def _place_files(
 ) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
     A refusal of one file does not stop the others: each is its own document. The files are
-    placed in order; the checks of an upload of PDFs alone run a few at once (`ChecksAhead`)."""
+    placed in order; the PDFs of an upload of PDFs and LaTeX files are checked a few at once
+    (`ChecksAhead`)."""
     s = ctx.settings
 
     # With the offer on, the probe counts the scanned and handwritten pages
@@ -1444,10 +1446,16 @@ def _place_files(
             max_bytes=s.upload_limit_bytes,
         )
 
-    # A Word, PowerPoint or LaTeX file has steps with their own clocks before (or instead of)
-    # the check; checks beside those would take their time, so such an upload has none.
-    pdfs = [file.data for file in files if looks_like_pdf(file.data)]
-    with ChecksAhead(ctx.uploads, pdfs if len(pdfs) == len(files) else [], check) as checks:
+    # A Word or PowerPoint file has steps with their own clocks before (or instead of) the check;
+    # checks beside those would take their time, so such an upload has none. A LaTeX file is only
+    # looked at (`_place_source`).
+    checked = [
+        file.data
+        for file in files
+        if not (s.feature_latex_source and source_intake.kind_of(file.filename, file.data))
+    ]
+    ahead = checked if all(looks_like_pdf(data) for data in checked) else []
+    with ChecksAhead(ctx.uploads, ahead, check) as checks:
         return _place_each(
             ctx,
             user,
@@ -1814,7 +1822,7 @@ def _place_word(
 SOURCE_MEDIA_TYPES = {
     "tex": SOURCE_MEDIA_PREFIX + "tex",
     "zip": SOURCE_MEDIA_PREFIX + "zip",
-    "docx": SOURCE_MEDIA_PREFIX + "docx",
+    "docx": WORD_SOURCE_MEDIA_TYPE,
 }
 
 

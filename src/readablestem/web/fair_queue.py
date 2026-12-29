@@ -21,11 +21,17 @@ both (`web.free_memory`), `beside` says which may: at most one long document at 
 only when the money both may need is free. A document is passed only when it could not start
 now whatever came behind it (a second long one, one whose own account's share or whose pool is
 in use), and what it will need stays set aside; it is first in line when the other one ends, so
-it does not starve. A LaTeX file, or a Word file read from the file itself, converts alone, and
-nobody passes it: its sandbox counts this service's threads against a limit worked out when it
-starts (docs/security.md, "Limits"), and the threads of a second document leave pandoc no room for
-its own (LaTeXML starts none). `replay` plays the same rule forward for the place and the wait
-the job page gives.
+it does not starve.
+
+A LaTeX file counts by its length like a PDF. Two files read from their source never convert
+together: they take one lock (`sandbox.exclusive`), so the second would hold a place and wait. One
+that waits for another keeps the long place free if it is long, or a long PDF could start
+each time, and the two would keep it out by turns. A Word file read from the file itself converts
+alone, and nobody passes it: its sandbox counts this service's threads against a limit worked out
+when it starts (docs/security.md, "Limits"), and the threads of a second document leave pandoc no
+room for its own (LaTeXML starts none, so nothing beside it can hold it up).
+
+`replay` plays the same rule forward for the place and the wait the job page gives.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, aliased
 
 from readablestem.web.database import as_utc
-from readablestem.web.db import SOURCE_MEDIA_PREFIX, Blob, Job
+from readablestem.web.db import SOURCE_MEDIA_PREFIX, WORD_SOURCE_MEDIA_TYPE, Blob, Job
 
 # Documents converted at the same time. A conversion mostly waits for the model's replies, so a
 # second one halves the wait behind the first. Not more: the requests a minute the provider
@@ -58,6 +64,8 @@ class _Sized(Protocol):
     def page_count(self) -> int: ...
     @property
     def from_source(self) -> bool: ...
+    @property
+    def alone(self) -> bool: ...
 
 
 def is_long(page_count: int) -> bool:
@@ -74,14 +82,17 @@ def beside[J: _Sized](
     `short_of(job, others)` names the limit that could not hold the job's need and theirs."""
     if not converting:
         return next(iter(queued), None)
-    if any(job.from_source for job in converting):
+    if any(job.alone for job in converting):
         return None
     long_one = any(is_long(job.page_count) for job in converting)
+    source = any(job.from_source for job in converting)
     passed: list[J] = []
     for job in queued:
-        if job.from_source:
+        if job.alone:
             return None
-        if not (long_one and is_long(job.page_count)):
+        if source and job.from_source:
+            long_one = long_one or is_long(job.page_count)  # kept free for it
+        elif not (long_one and is_long(job.page_count)):
             limit = short_of(job, [*converting, *passed])
             if limit is None:
                 return job
@@ -101,14 +112,23 @@ class Queued:
     created_at: datetime
     page_count: int = 0
     from_source: bool = False
+    alone: bool = False
     queued_at: datetime | None = None
 
 
 def from_source() -> ColumnElement[bool]:
     """For a query over `Job`: its upload is read in the source sandbox (LaTeX, or Word itself)."""
-    upload = select(Blob.id).where(Blob.job_id == Job.id, Blob.kind == "upload")
-    upload = upload.where(Blob.media_type.startswith(SOURCE_MEDIA_PREFIX, autoescape=True))
-    return upload.exists().label("from_source")
+    kinds = Blob.media_type.startswith(SOURCE_MEDIA_PREFIX, autoescape=True)
+    return _upload_is(kinds).label("from_source")
+
+
+def alone() -> ColumnElement[bool]:
+    """For a query over `Job`: nothing converts beside it (a Word file read from itself)."""
+    return _upload_is(Blob.media_type == WORD_SOURCE_MEDIA_TYPE).label("alone")
+
+
+def _upload_is(kind: ColumnElement[bool]) -> ColumnElement[bool]:
+    return select(Blob.id).where(Blob.job_id == Job.id, Blob.kind == "upload", kind).exists()
 
 
 def last_started(session: Session, user_ids: Iterable[str]) -> dict[str, datetime]:
