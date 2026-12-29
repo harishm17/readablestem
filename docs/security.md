@@ -363,7 +363,7 @@ caller, an empty environment, a seccomp filter (`core/seccomp.py`: `ptrace`, `mo
 mount API, `unshare`, `setns`, `clone` with namespace flags, `keyctl`, `bpf`, `perf_event_open`,
 `userfaultfd`, `io_uring_*`, `kexec_*`, module loading, `process_vm_*` answer EPERM; `clone3` answers
 ENOSYS; x86-64 and arm64 only) and `prlimit` caps. **What is capped, exactly:** address space
-(512 MB for LaTeXML), CPU time (120 s), the size of any one file (50 MB) and open files (256) are
+(512 MB for LaTeXML), CPU time (130 s), the size of any one file (50 MB) and open files (256) are
 limits **per process**. The sandbox joins its cgroup before it starts bubblewrap, so when the
 container delegates a cgroup v2 (the probe says `sandbox_cgroup=ok`) the memory limit (512 MB) and
 the pids limit hold for the whole tree. Without one, the total is bounded by arithmetic: at most 4
@@ -376,8 +376,10 @@ bound is 4 x 512 MB = 2 GB for the whole server. `ops sandbox-probe` prints it a
 `--require-latexml`, fails when it is over `SOURCE_SANDBOX_MAX_TOTAL_MB` (2048). **Residual:** address
 space is more than memory in use, so the bound is loose, and it can only be approached by code that
 runs inside LaTeXML's Perl first (a LaTeXML bug); the container's memory limit and the host's OOM
-killer are what is left behind it. The caller kills the group at a wall-clock limit
-(120 s) or when the output folders and the program's log pass 200 MB. Where bubblewrap cannot start (no unprivileged user namespaces, as on Railway) the second backend
+killer are what is left behind it. The caller kills the group at a time limit
+(120 s of the program's own time: the wait for a processor that other conversions keep busy is left
+out, `sandbox.own_time`, and four times the limit by the clock always ends it) or when the output
+folders and the program's log pass 200 MB. Where bubblewrap cannot start (no unprivileged user namespaces, as on Railway) the second backend
 ("Landlock backend" below) is used; where neither can, the run is refused: there is no unsandboxed
 fallback (a plain child of the web process shares its user, so it could read the web process's
 files). Whether the platform allows it is checked on the deployed

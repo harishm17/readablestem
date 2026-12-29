@@ -11,8 +11,8 @@ builds:
 - no network (a fresh network namespace), a fresh pid namespace that dies with the caller, a
   new session, and an empty environment (only what the caller names);
 - `prlimit` caps address space, CPU time and the size of any one file in front of the command,
-  and the caller kills the whole group at a wall-clock limit or when the output folder grows past
-  a byte budget.
+  and the caller kills the whole group at a time limit (`own_time`) or when the output folder
+  grows past a byte budget.
 
 Where bubblewrap cannot start (a platform without unprivileged user namespaces) a second backend
 takes over automatically: Landlock plus a stricter seccomp filter, applied by a launcher
@@ -51,6 +51,8 @@ from typing import IO
 POLL_SECONDS = 0.1
 # How long the Landlock supervisor has to kill and reap the program's tree after SIGTERM.
 TERM_GRACE_SECONDS = 3.0
+# However little of the processor a program gets, it is stopped after this many times its limit.
+WAITING_FACTOR = 4
 # How often `run_confined` lets its caller look around while the child works (`waiting`).
 WAITING_POLL_SECONDS = 0.5
 # The most a child of `run_confined` may write, for a caller that names no limit of its own: more
@@ -172,6 +174,8 @@ class SandboxUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class Limits:
+    # The program's own time (`own_time`): the wall clock, less the time it waited for a processor
+    # that other work had. It is stopped at `WAITING_FACTOR` times this by the wall clock alone.
     wall_s: int = 120
     cpu_s: int = 120
     memory_bytes: int = 1_500_000_000
@@ -212,6 +216,7 @@ class Outcome:
     # errno's name, read from the launcher's own report, never from the program.
     step: str = ""
     step_errno: str = ""
+    used_s: float = 0.0  # what it used of `Limits.wall_s`
 
     @property
     def ok(self) -> bool:
@@ -428,6 +433,27 @@ def process_tree(root: int) -> tuple[set[int], int]:
                 tree.add(pid)
                 grew = True
     return tree, sum(pages.get(pid, 0) for pid in tree) * page
+
+
+def _processor(pids: set[int]) -> tuple[float, bool]:
+    """(processor seconds these processes and the children they waited for have had, whether one
+    of them is running or ready to run), from /proc."""
+    ticks, ready = 0, False
+    for pid in pids:
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            text = Path(f"/proc/{pid}/stat").read_text()
+            fields = text[text.rindex(")") + 2 :].split()
+            ticks += sum(int(field) for field in fields[11:15])
+            ready = ready or fields[0] == "R"
+    return ticks / os.sysconf("SC_CLK_TCK"), ready
+
+
+def own_time(elapsed_s: float, processor_s: float, not_ready_s: float) -> float:
+    """How much of `elapsed_s` counts against a program: its processor time and the time it was
+    not asking for a processor. What is left out is the wait for one. A document converts beside
+    others, and on a small machine a neighbour that keeps the processor busy must not make a file
+    fail that converts alone."""
+    return min(elapsed_s, processor_s + not_ready_s)
 
 
 def _tree_tasks(pids: set[int]) -> int:
@@ -951,7 +977,8 @@ def _run(
             close_fds=True,
             pass_fds=(read_end,) if read_end is not None else (),
         )
-        deadline = time.monotonic() + limits.wall_s
+        started = looked = time.monotonic()
+        processor = not_ready = used = 0.0
         while True:
             try:
                 proc.wait(timeout=POLL_SECONDS)
@@ -962,12 +989,20 @@ def _run(
                     over_tasks=step == "over_tasks",
                     step=step,
                     step_errno=step_errno,
+                    used_s=used,
                 )
             except subprocess.TimeoutExpired:
                 pass
-            timed_out = time.monotonic() > deadline
             size, entries = _tree_usage(rw_hosts, limits.max_entries)
             tree, resident = process_tree(proc.pid)
+            before, looked = looked, time.monotonic()
+            # The program's time, not the launcher's, which looks through /proc all the while.
+            if program := tree - {proc.pid}:
+                had, ready = _processor(program)
+                processor = max(processor, had)
+                not_ready += 0.0 if ready else looked - before
+            used = own_time(looked - started, processor, not_ready)
+            timed_out = max(used, (looked - started) / WAITING_FACTOR) > limits.wall_s
             written = (
                 size
                 + deleted_open_bytes(tree)
@@ -992,8 +1027,9 @@ def _run(
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
                 return Outcome(
-                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown
-                )
+                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown,
+                    used_s=used,
+                )  # fmt: skip
     finally:
         if landlock:
             # No pid namespace to end with the program: whatever it left in its group (it cannot

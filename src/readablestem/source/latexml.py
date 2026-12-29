@@ -18,7 +18,6 @@ from __future__ import annotations
 import dataclasses
 import os
 import shutil
-import time
 from pathlib import Path
 
 from readablestem.core import sandbox
@@ -26,17 +25,18 @@ from readablestem.core import sandbox
 DEV_ROOT_VAR = "READABLESTEM_LATEXML_ROOT"
 _DEV_MOUNT = "/opt/latexml-root"
 
-# What a conversion may use: a wall-clock cap well under the web request's patience, CPU time, no
-# single file over 50 MB, and two numbers that bound the worst case where there is no cgroup:
-# at most 4 tasks (LaTeXML is one, perl, and starts none: `_NO_KPSEWHICH`, `_NO_PWD`; under
-# bubblewrap the sandbox's init is another) and
+# What a conversion may use: its own time (`sandbox.own_time`), CPU time (a little more, so that a
+# macro that never ends always stops at the first and is reported as too long), no single file
+# over 50 MB, and two numbers that bound the worst case where there is no cgroup: at most 4 tasks
+# (LaTeXML is one, perl, and starts none: `_NO_KPSEWHICH`, `_NO_PWD`; under bubblewrap the
+# sandbox's init is another) and
 # 512 MB of address space each (measured on the fixtures and a 87 KB equation-heavy document of
 # about 29 pages, the page limit: it needs between 256 and 384 MB; 192 MB is enough for the small
 # fixtures). So 4 x 512 MB = 2 GB for the whole sandbox, which `ops sandbox-probe` prints as
 # `sandbox_total_bound_mb` and checks against `SOURCE_SANDBOX_MAX_TOTAL_MB`.
 LIMITS = sandbox.Limits(
     wall_s=120,
-    cpu_s=120,
+    cpu_s=130,
     memory_bytes=512 * 1024 * 1024,
     file_bytes=50_000_000,
     out_bytes=200_000_000,
@@ -136,11 +136,10 @@ def convert(
     Each step writes into a folder of its own and the second reads the first's read-only, so
     what a hostile document writes in the first step cannot stand in for the second's answer.
     Raises `sandbox.SandboxUnavailable` when the sandbox cannot start. The two steps share the
-    wall-clock budget."""
+    time limit."""
     xml_dir, html_dir = out / "xml", out / "html"
     xml_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
-    started = time.monotonic()
     work = sandbox.where(src, "/work")
     ro = ((src, "/work"),)
     xml_out = sandbox.where(xml_dir, "/out")
@@ -163,7 +162,7 @@ def convert(
         return first if not first.ok else sandbox.Outcome(1)
 
     prefix, extra, tools = _program("latexmlpost")
-    remaining = max(5, LIMITS.wall_s - int(time.monotonic() - started))
+    remaining = max(5, LIMITS.wall_s - int(first.used_s))
     second_limits = dataclasses.replace(LIMITS, wall_s=remaining)
     html_out = sandbox.where(html_dir, "/out")
     xml_in = sandbox.where(xml_dir, "/xml")

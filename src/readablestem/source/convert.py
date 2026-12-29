@@ -62,7 +62,8 @@ from readablestem.web.isolated_convert import ConversionFailed
 log = logging.getLogger(__name__)
 
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
-# holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
+# holds it for `latexml.LIMITS.wall_s` of its own time, `sandbox.own_time`; the job's own
+# time limit is what ends a longer wait).
 GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
 
