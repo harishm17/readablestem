@@ -345,9 +345,7 @@ def allowed_models(settings: Settings) -> frozenset[str]:
     }
     for first, second in settings.fallback_for.items():
         names.update((first, second))
-    if settings.feature_page_reader:
-        names |= {settings.model_for("page_reader"), REFUSED_TEXT_MODEL}
-    return frozenset(names)
+    return frozenset(names | {settings.model_for("page_reader"), REFUSED_TEXT_MODEL})
 
 
 _CGROUP_EVENTS = "/sys/fs/cgroup/memory.events"
@@ -912,9 +910,6 @@ class _Conversion:
             or not isinstance(strict, bool)
             or (lead_in is not None and not isinstance(lead_in, str))
             or (not free_text and (lead_in is not None or strict))
-            # only the page reader asks in free text, so a child that does with it off is not
-            # the product's conversion (review 160)
-            or (free_text and not self.settings.feature_page_reader)
         ):
             raise _Protocol("request")
         return VisionRequest(

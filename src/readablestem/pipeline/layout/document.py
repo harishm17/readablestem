@@ -9,8 +9,7 @@ import contextlib
 import hashlib
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Collection, Sequence
 from functools import partial
 from itertools import pairwise
 from typing import Any
@@ -18,9 +17,8 @@ from typing import Any
 import pymupdf
 
 from readablestem.core import content_budget
-from readablestem.core.types import BBox, Element, Kind, PageRoute
+from readablestem.core.types import BBox, Element, Kind
 from readablestem.pipeline import (
-    glyph_boxes,
     glyph_strokes,
     hyphens,
     named_links,
@@ -28,7 +26,6 @@ from readablestem.pipeline import (
     page_labels,
     page_links,
     page_type,
-    reader_route,
     slides,
     tables,
 )
@@ -57,7 +54,6 @@ from readablestem.pipeline.layout.blocks import (
 )
 from readablestem.pipeline.layout.bold import _glossary_entries, _lead_entries, _settle_bold_letters
 from readablestem.pipeline.layout.context import (
-    _STOPS,
     Layout,
     LayoutError,
     PageBreak,
@@ -76,7 +72,6 @@ from readablestem.pipeline.layout.figures import (
 from readablestem.pipeline.layout.furniture import (
     MARGIN_PLACE_BAND,
     _margin_filter,
-    _MarginFilter,
     _page_pictures,
     box_zone,
 )
@@ -111,7 +106,7 @@ from readablestem.pipeline.layout.rows import (
     raw_glyphs,
     take_form_fields,
 )
-from readablestem.pipeline.layout.shared import _Context, _Display, _PageBlocks, _Path, _Row
+from readablestem.pipeline.layout.shared import _Display, _PageBlocks, _Path, _Row
 from readablestem.pipeline.layout.tables import _claim_tables, _table_regions
 from readablestem.pipeline.step_facts import PageTrace
 
@@ -145,7 +140,6 @@ def analyze(
     max_pages: int | None = None,
     page_order: Any = None,
     image_pages: bool = False,
-    reader_takes: reader_route.Takes | None = None,
     table_search_limited: bool = True,
     on_page: Callable[[int, int], None] | None = None,
 ) -> Layout:
@@ -176,16 +170,6 @@ def analyze(
     A page the pass is asked to read and then leaves unread (its budget stopped it) keeps the
     paragraph cut at the break: whether the pass read a page is known only after layout.
 
-    `reader_takes` (given when `FEATURE_PAGE_READER` is on): the page reader takes the pages
-    `reader_route` decides on and `Takes` lets it read (R2 pages; R3 ones, routed only with
-    `page_reader_typed_pages`; R1 ones only with `page_reader_scans`), and what it builds
-    replaces what layout read there, so layout joins no paragraph from or onto one of them, as
-    for an image page (`Layout.page_breaks`, for `pipeline.page_joins`). Which pages
-    those are is decided here, before the join (`Layout.reader_routes`): the join runs on the
-    page's own blocks, and the decision reads the elements the blocks make (which a paragraph's
-    join does not change) and the safety net's reading of them. Off (None), nothing is decided
-    here and the output is what it was before the rule existed.
-
     `table_search_limited` False (`TABLE_SEARCH_UNLIMITED`, evals and replays): the table
     search has no time limit (`tables.DetectorBudget`), and neither have the children that
     try the detector's reading (`access.hunt_failures`), so what it finds never depends on
@@ -209,98 +193,22 @@ def analyze(
                     log.warning("layout could not draw page %d: %s", number + 1, error.code)
                 document = _Document(
                     image_pages=image_pages,
-                    reader_takes=reader_takes,
                     detector=tables.DetectorBudget(None if table_search_limited else math.inf),
                     trace=PageTrace(),
                 )
-                if _searches_tables(document):
-                    document.detector_sources = hunt_failures(
-                        pdf_bytes,
-                        _digest(pdf_bytes),
-                        [n for n in selected if n not in unrendered],
-                        limited=table_search_limited,
-                    )
-                try:
-                    return _analyze_document(
-                        doc, selected, document, on_page, unrendered, page_order
-                    )
-                except _STOPS:
-                    raise
-                except Exception as exc:
-                    # The page reader needs none of it: the pages it can read are still its pages.
-                    bare = _bare_layout(doc, selected, unrendered, reader_takes)
-                    if bare is None:
-                        raise
-                    log.warning("layout failed on the document: %s", type(exc).__name__)
-                    return bare
+                document.detector_sources = hunt_failures(
+                    pdf_bytes,
+                    _digest(pdf_bytes),
+                    [n for n in selected if n not in unrendered],
+                    limited=table_search_limited,
+                )
+                return _analyze_document(doc, selected, document, on_page, unrendered, page_order)
             except (RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:  # damaged content
                 raise unreadable(exc, "the PDF could not be parsed") from exc
             finally:
                 doc.close()
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store quotes PDF content
-
-
-def _searches_tables(document: _Document) -> bool:
-    """Are tables looked for? Not when the page reader reads every typed page
-    (`Takes.typed_pages`): it reads the tables itself, and nothing layout finds is kept."""
-    return document.reader_takes is None or not document.reader_takes.typed_pages
-
-
-def _bare_layout(
-    doc: pymupdf.Document,
-    selected: list[int],
-    unrendered: dict[int, LayoutError],
-    takes: reader_route.Takes | None,
-) -> Layout | None:
-    """The layout of a document whose analysis raised: every page a failed page, those with typed
-    text routed to the page reader. None when the reader would take no page of it."""
-    if takes is None:
-        return None
-    kept = {
-        n: page_type.PAGE_NOT_RENDERED if n in unrendered else page_type.PAGE_READ_FAILED
-        for n in selected
-    }
-    routes = _routes_of(doc, {}, kept, [], takes)
-    if not any(takes.takes(route) for route in routes):
-        return None
-    return Layout(
-        elements=[],
-        page_count=doc.page_count,
-        pages=list(selected),
-        page_sizes=[_kept_page(doc, n, unrendered).size for n in selected],
-        title=_meaningful_title(doc.metadata.get("title") if doc.metadata else None),
-        lang=_document_lang(doc),
-        kept_pages=kept,
-        reader_routes=routes,
-    )
-
-
-def _routes_of(
-    doc: pymupdf.Document,
-    types: Mapping[int, page_type.PageTypeResult],
-    kept: Mapping[int, str],
-    elements: Sequence[Element],
-    takes: reader_route.Takes,
-) -> list[PageRoute]:
-    """`reader_route.reader_routes`, told which failed pages hold typed text that can be read."""
-    failed = [n for n, reason in kept.items() if reason == page_type.PAGE_READ_FAILED]
-    return reader_route.reader_routes(
-        types,
-        kept,
-        elements,
-        typed_pages=takes.typed_pages,
-        failed_typed={n for n in failed if takes.typed_pages and _has_typed_text(doc[n])},
-    )
-
-
-def _has_typed_text(page: pymupdf.Page) -> bool:
-    """At least about a line of visible typed text (`page_type.TEXT_MIN`), on a page nothing else
-    is known of."""
-    blocks = glyph_boxes.read_text(page, "dict")["blocks"]
-    spans = [s for b in blocks for line in b.get("lines", ()) for s in line["spans"]]
-    shown = "".join(s["text"] for s in spans if not page_type.span_hidden(s))
-    return len("".join(shown.split())) >= page_type.TEXT_MIN
 
 
 def tagged_level(element: Element) -> int | None:
@@ -597,7 +505,7 @@ def _analyze_document(
             if (
                 page_type.TEXT_NOT_COVERING in result.reasons
                 and result.kind in ("scan_no_text", "scan_ocr")
-                and not _page_picture(doc[number], margins)
+                and not _page_picture(doc[number], margins.backgrounds)
             ):
                 result = types[number] = page_type.without_picture(result)
             if (reason := page_type.kept_reason(result)) is not None:
@@ -612,7 +520,6 @@ def _analyze_document(
     guard.settle()
     not_searched: list[int] = []  # pages whose detector search was not made (a limit)
     not_made: list[int] = []  # pages whose detector search could not be made
-    search = _searches_tables(document)
     searched = guard.live(selected)
     for done, number in enumerate(searched):
         if on_page is not None:
@@ -638,7 +545,7 @@ def _analyze_document(
             lap = document.trace.lap(number)
             found[number] = (
                 []
-                if number in text_kept or not search
+                if number in text_kept
                 else _claim_tables(
                     doc[number],
                     number,
@@ -735,27 +642,9 @@ def _analyze_document(
     _lead_entries(pages, document=document)
     _settle_bold_letters(pages)
     _mark_run_in_labels(pages, ctx)
-    # Pages whose content something else reads in place of what layout read there: layout joins no
-    # paragraph onto them or from them (`pipeline.page_joins` does, once they are read). The image
-    # page pass's (a page kept with its typed text), and the page reader's, decided here, now, from
-    # the elements the pages would make
-    # (the join does not change which equations, figures and handwriting a page has).
+    # Pages the image page pass reads in place of what layout read there (a page kept with its
+    # typed text): layout joins no paragraph onto them or from them.
     apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
-    reader_routes: list[PageRoute] | None = None
-    if document.reader_takes is not None:
-        # A fault in the decision never fails the conversion: with every typed page the reader's,
-        # it still gets them (`_bare_layout`); without, every page is left to today's path (an
-        # empty list, not None: None makes `run.py` decide again after the join).
-        try:
-            reader_routes = _reader_routes(
-                doc, pages, ctx, document, kept, types, paths, margins, guard, set(selected)
-            )
-        except Exception as exc:
-            if document.reader_takes.typed_pages:
-                raise
-            log.warning("page reader routing failed: %s", type(exc).__name__)
-            reader_routes = []
-        apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
     left_open = _join_page_splits(pages, ctx, apart)
     block_ids: dict[int, str] = {}
     elements = outline.apply(
@@ -820,7 +709,6 @@ def _analyze_document(
         ),
         page_types=types,
         kept_pages=dict(sorted(kept.items())),
-        reader_routes=reader_routes,
         page_breaks={
             page: PageBreak(
                 page=page,
@@ -889,47 +777,8 @@ def _safety_net(
             # A picture covering the page under its typed text (a scan with a stamp, a slide
             # on a full-bleed photo, ink drawn on a transparent overlay): never a figure, and
             # not to be dropped as a background unless it is one.
-            if unread or _page_picture(doc[n], margins):
+            if unread or _page_picture(doc[n], margins.backgrounds):
                 kept[n] = page_type.UNREAD_PAGE
-
-
-def _reader_routes(
-    doc: pymupdf.Document,
-    pages: Sequence[_PageBlocks],
-    ctx: _Context,
-    document: _Document,
-    kept: Mapping[int, str],
-    types: dict[int, page_type.PageTypeResult],
-    paths: dict[int, list[_Path]],
-    margins: Any,
-    guard: _PageGuard,
-    selected: set[int],
-) -> list[PageRoute]:
-    """The pages the page reader takes (`reader_route.reader_routes`), decided before the
-    paragraphs are joined over page breaks.
-
-    The decision reads the page types, the reasons pages are kept for (the safety net's and a
-    failed page's included) and the equations, figures and handwriting regions the page's
-    elements show. Those do not depend on the join (an inline equation of a later part keeps its
-    own page, `_whole_pieces`; the net counts a joined part's box), so they are read from the
-    elements the blocks make with nothing joined yet, written once to be looked at and let go.
-    A page whose elements cannot be written is a failed page, as in the real pass."""
-    scratch = replace(document, trace=PageTrace(enabled=False))
-    elements = _to_elements(list(pages), ctx, {}, guard, document=scratch)
-    decided: dict[int, str] = dict(kept)
-    for number in guard.failed:  # (`keep_failed`, which runs once the real elements are made)
-        if number in selected:
-            decided.setdefault(number, page_type.PAGE_READ_FAILED)
-    # (a failed page's size is on it already: a page MuPDF cannot build is not built here)
-    live = [p if guard.ok(p.number) else _PageBlocks(p.number, p.size, []) for p in pages]
-    _safety_net(doc, live, elements, decided, types, paths, margins, guard)
-    return _routes_of(
-        doc,
-        {n: t for n, t in types.items() if n in selected},
-        decided,
-        elements,
-        document.reader_takes or reader_route.Takes(),
-    )
 
 
 def _read_deck(
@@ -1173,15 +1022,15 @@ def _light_ink(kind: page_type.PageTypeResult) -> list[BBox]:
     return kind.ink.stroke_boxes
 
 
-def _page_picture(page: pymupdf.Page, margins: _MarginFilter) -> bool:
+def _page_picture(page: pymupdf.Page, backgrounds: Collection[int]) -> bool:
     """A picture covers the page (FULL_PAGE_FRACTION of it) and shows something: it is not
     plain (`_plain_image`: one colour, a smooth gradient, nothing seen) and not the
-    template's background repeated on the document's pages (`_MarginFilter.backgrounds`).
+    template's background repeated on the document's pages (`backgrounds`, by number).
     Such a picture is never a figure (`_raster_figures`), so the page keeps its image:
     a scan with 40 or more visible characters (a stamp, a header) and no hidden layer, a
     slide on a full-bleed photo, a typed page under a transparent picture of hand marks."""
     for xref in _page_pictures(page):
-        if xref and (xref in margins.backgrounds or _plain_image(page.parent, xref)):
+        if xref and (xref in backgrounds or _plain_image(page.parent, xref)):
             continue
         return True
     return False

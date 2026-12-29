@@ -70,6 +70,18 @@
   sentences say “LaTeX source” or “Word file” where they said “PDF”.
 - The pictures of the next question are no longer drawn ahead; each is drawn when its question is opened.
 - The address `/app/upload/{id}`, which only led on to the batch page for an hour after an upload, is gone.
+- A typed page is no longer said to have been read from a picture because of a drawing or a little ink on it:
+  the note, with its picture of the page, stands only where the page is a scan, or where handwriting was
+  found and read. Two chapters of a textbook lose three such notes, and their files are 16 and 60 percent
+  smaller.
+- A page kept as a picture shows its typed words as the file stores them, such as the title on a photograph.
+- A page that holds only a drawing is read like any other. It was kept as a picture unless the box for scanned
+  pages was ticked.
+- **For people who run the project:** every page of a PDF with something on it is read by the page reader, and
+  this is no longer a choice. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` or `PAGE_READER_TYPED_PAGES` set to
+  false refuses to start and says to remove it. PDFs need a Claude model.
+- **For people who run the project:** a conversion no longer runs the layout analysis, its table search or the
+  page order step. The new `pipeline/layout/page_facts.py` states what the converter needs to know of a file.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

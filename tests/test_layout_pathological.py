@@ -15,7 +15,8 @@ import pymupdf
 
 from layout_synth import bordered_table_page, dots_page, ink_document, slide_with_ink
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import layout, page_type, reader_route, text_pass
+from readablestem.pipeline import layout, page_type, text_pass
+from readablestem.pipeline.layout import page_facts
 from work_support import cpu_limit
 
 # A ceiling for "bounded time", in processor time (`cpu_limit`), not a benchmark: the page
@@ -46,10 +47,9 @@ def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
 def test_a_heat_map_of_ten_thousand_cells_is_read_in_bounded_time():
     """It takes about 1 s; comparing every cell with every other took over 16 s."""
     data = dots_page(10_000, side=4.4)
-    takes = reader_route.Takes(image_pages=False, scans=True, typed_pages=True)  # as the site runs
     with cpu_limit(8):
-        result = layout.analyze(data, reader_takes=takes)
-    assert any(e.kind == "figure" for e in result.elements)
+        facts = page_facts.read(data)  # as a conversion runs
+    assert [r.page for r in facts.routes] == [0]
 
 
 def test_ten_thousand_shapes_over_each_other_are_read_in_bounded_time():

@@ -1,5 +1,4 @@
-"""The page reader's pass: read each routed page with one model call and build it
-(`feature_page_reader`).
+"""The page reader's pass: read each routed page with one model call and build it.
 
 For one page (`read_pages`):
 
@@ -205,8 +204,8 @@ def _read(
 def stored_text(
     pdf_bytes: bytes, number: int, box: BBox, line_break: Callable[[str, str], tuple[str, str]]
 ) -> list[Element]:
-    """The page's own words, for a page the reader did not build: one paragraph for each block of
-    text the PDF stores, in its order, with nothing read into them (no headings, lists, tables or
+    """The page's own words, for a page shown as its picture: one paragraph for each block of text
+    the PDF stores, in its order, with nothing read into them (no headings, lists, tables or
     maths: those are what was not converted). Text nobody sees is left out, as for the reader
     (`page_reader.layer_lines`). `line_break`: how the document's lines are joined
     (`Layout.line_break`)."""

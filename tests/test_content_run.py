@@ -1,7 +1,7 @@
 """run.convert_pdf and the content features: options in force for every step (pool
 threads too), TABLE elements through the table step, and the new result fields.
 
-Layout and the equation and figure steps are fakes; the table step and the assembler
+The page reader and the equation and figure steps are fakes; the table step and the assembler
 are the real ones.
 """
 
@@ -12,7 +12,6 @@ import threading
 import pymupdf
 import pytest
 
-from fixtures.web.support import make_pdf
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
@@ -26,9 +25,9 @@ from readablestem.core.types import (
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step, figure_step, layout, options, run, table_step
 from readablestem.pipeline.assemble_tables import TABLE_NOT_CONVERTED_ALT
-from readablestem.pipeline.layout import Layout
+from steps_support import blank_pdf, pages_read_as
 
-PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
+PDF = blank_pdf()
 
 
 def settings(**kw) -> Settings:
@@ -45,15 +44,14 @@ def el(eid: str, kind: Kind, order: int, **kw) -> Element:
     return Element(id=eid, kind=kind, page=0, bbox=(72, 72, 272, 172), order=order, **kw)
 
 
-def document() -> Layout:
-    elements = [
+def document() -> list[Element]:
+    return [
         el("p1-e0", Kind.PARAGRAPH, 0, text="Measured speeds are below."),
         el("p1-e1", Kind.TABLE, 1, caption="Table 1 Speeds."),
         el("p1-e2", Kind.PARAGRAPH, 2, text="The speed doubles."),
         el("p1-e3", Kind.EQUATION, 3, display="block"),
         el("p1-e4", Kind.FIGURE, 4, caption="Figure 1 A cart."),
     ]
-    return Layout(elements=elements, page_count=1, pages=[0], title="Speeds", lang="en")
 
 
 class Recorder:
@@ -97,9 +95,7 @@ REAL_REBUILD = table_step.rebuild
 @pytest.fixture
 def recorder(monkeypatch) -> Recorder:
     rec = Recorder()
-    monkeypatch.setattr(
-        layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: document()
-    )
+    pages_read_as(monkeypatch, document(), title="Speeds")
     monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: png())
     monkeypatch.setattr(equation_step, "transcribe", rec.transcribe)
     monkeypatch.setattr(figure_step, "describe", rec.describe)

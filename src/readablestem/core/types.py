@@ -1572,21 +1572,17 @@ ReaderReason = Literal[
 
 
 class PageRoute(BaseModel):
-    """Which pages the page reader takes, and why (`pipeline.reader_route.reader_routes`): one
-    row per page it takes, nothing for a page that stays on today's path. Content-free: codes and
-    counts. Decided once, before layout joins paragraphs over page breaks, from what layout found,
-    whatever the setting says; the setting and the job's image-pages option say whether the reader
-    is asked.
+    """Which pages the page reader takes, and why (`pipeline.reader_route`): one row per page with
+    something on it. Content-free: codes and counts. Decided before any page is read
+    (`pipeline.layout.page_facts`), whether or not the job asks for the page.
 
-    - `route`: "r1" (visible content with no trustworthy reading), "r2" (typed maths the
-      equation step would read) or "r3" (any other typed page: with a figure, a table or a
-      gap in its text layer, or with text alone);
-    - `reason`: the first reason that holds, one code of `reader_route.ROUTES`;
-    - `also`: the other reasons that hold. A typed page with an R1 reason has its maths
-      reason here, else its R3 reasons: it is the reader's even when the job's image-pages option
-      is off;
-    - `figures`: figure elements layout found on the page, an estimate of the figures the
-      reader will draw (a handwriting region and a page image are not counted)."""
+    - `route`: "r1" (visible content with no trustworthy reading) or "r3" (any other page). A
+      result stored before 2026-12-29 may also have "r2" (typed maths);
+    - `reason`: the first reason that holds, one code of `reader_route.ROUTES` (the others of the
+      list are in older results);
+    - `also`: the other reasons that hold. A typed page with an R1 reason has its R3 reason here:
+      it is read even when the job's image-pages option is off;
+    - `figures`: in older results, the figures found on the page before it was read."""
 
     page: int = Field(ge=0)  # 0-based
     route: ReaderRoute

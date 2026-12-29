@@ -113,7 +113,7 @@ ABSTAIN_CONFIDENCE = { value = 0.4, source = "not stated; code default" }
 # that has it goes to production: equations typed as plain text are lost and the pages say
 # "Your PDF" for a Word source (audit findings F-030, F-060).
 OFFICE_INPUT_ENABLED = { value = true, source = "not stated; code default", reason = "not stated", eval = "none" }
-FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Only offers the option; a job converts scanned and handwritten pages when its owner ticks it, at a measured $0.106 to $0.136 a page.", eval = "docs/eval-image-pages.md" }
+FEATURE_IMAGE_PAGES = { value = true, source = "docs/web.md:83 and docs/deploy-railway.md:201 at 693cca24, stated 2026-11-04", reason = "Every scanned and handwritten page is read, with nothing to tick; $0.106 to $0.136 a page when it was measured.", eval = "docs/eval-image-pages.md" }
 FEATURE_LATEX_SOURCE = { value = true, source = "docs/web.md:78 and docs/deploy-railway.md:166 at 693cca24, on since 2026-11-04 13:53 UTC", reason = "Accepted as 'build it, sandboxed' and turned on once the sandbox probe passed on the deployed image.", eval = "docs/decisions/0008-latex-source.md" }
 FEATURE_WORD_SOURCE = { value = false, source = "not stated; code default", reason = "Kept off until real Word files have been read both ways.", eval = "none" }
 FEATURE_COURSE_GRANTS = { value = false, source = "not stated; code default, off until the list in docs/deploy-railway.md is done", reason = "Kept off until the public pages say who can see a document.", eval = "none" }

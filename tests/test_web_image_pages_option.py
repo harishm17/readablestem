@@ -11,7 +11,7 @@ import pytest
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from image_page_support import scan_pdf
 from readablestem.models import make_vision_client
-from readablestem.pipeline import layout
+from readablestem.pipeline.layout import page_facts
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
@@ -24,7 +24,6 @@ IMAGE_REASONS = {"scanned_page", "handwritten_page"}
 def web(tmp_path):
     env = WebEnv(
         tmp_path,
-        feature_page_reader=False,
         feature_image_pages=True,
         max_pages_per_job=5,
         max_source_pages=9,
@@ -39,11 +38,11 @@ def web(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["mixed_course.pdf", "scan_ocr.pdf"])
-def test_the_probe_counts_the_pages_layout_will_keep_as_scanned_or_handwritten(name):
+def test_the_probe_counts_the_pages_the_conversion_keeps_as_scanned_or_handwritten(name):
     """Handwriting and scans, a hidden OCR or recognition layer or none, typed pages with ink on
     them: the probe's count is the number of pages the conversion would read from an image."""
     data = (Path(__file__).parent / "fixtures" / "handwriting" / name).read_bytes()
-    kept = [r for r in layout.analyze(data).kept_pages.values() if r in IMAGE_REASONS]
+    kept = [r for r in page_facts.read(data).kept_pages.values() if r in IMAGE_REASONS]
     assert inspect(data, max_pages=30, allow_image_pages=True)[1].found == len(kept)
 
 

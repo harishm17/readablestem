@@ -10,7 +10,6 @@ upload before any quota is spent; nothing is ever said to be converted later.
 
 from __future__ import annotations
 
-import copy
 import re
 from html import unescape
 from pathlib import Path
@@ -22,13 +21,13 @@ from sqlalchemy import select
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, upload
 from readablestem.config import Settings
 from readablestem.core.types import Kind, Status
-from readablestem.models import OFFLINE_DEFAULTS
-from readablestem.models.fake import FakeVisionClient
+from readablestem.models import make_vision_client
 from readablestem.pipeline import layout
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import states
 from readablestem.web.db import Job, User, session_scope
 from readablestem.web.worker import Worker, result_outcome
+from steps_support import offline_client
 
 HANDWRITING = Path(__file__).parent / "fixtures" / "handwriting"
 TEXT_KINDS = (Kind.PARAGRAPH, Kind.HEADING, Kind.LIST_ITEM, Kind.EQUATION, Kind.TABLE)
@@ -41,10 +40,10 @@ def data(name: str) -> bytes:
 
 
 def convert(name: str):
-    client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    return convert_pdf(
-        data(name), settings=Settings(_env_file=None, feature_page_reader=False), client=client
-    )  # type: ignore[call-arg]
+    """The conversion with the offline client, and everything it sent to a model as text."""
+    client = offline_client()
+    output = convert_pdf(data(name), settings=Settings(_env_file=None), client=client)  # type: ignore[call-arg]
+    return output, " ".join(request.context_text or "" for request in client.requests)
 
 
 def text_of(html: str) -> str:
@@ -138,8 +137,8 @@ def test_a_picture_of_a_page_keeps_its_typed_text_and_its_image():
     doc = layout.analyze(data("cropped_scan.pdf"))
     assert doc.kept_pages == {0: "unread_page"}
     assert [e.text for e in doc.elements] == ["PHYS 101 Week 3 reading"]
-    result = convert("title_slide.pdf").result
-    assert [e.kind for e in result.elements] == [Kind.HEADING, Kind.FIGURE]
+    result = convert("title_slide.pdf")[0].result
+    assert [e.text for e in result.elements] == ["Lecture 3: Kinematics", None]  # and its picture
     assert "Lecture 3: Kinematics" in text_of(result.html)
     assert 'alt="Page 1: not converted to text."' in result.html
     assert "scanned" not in text_of(result.html)
@@ -150,7 +149,7 @@ def test_a_picture_of_a_page_keeps_its_typed_text_and_its_image():
 
 
 def test_an_ios_style_page_never_yields_text_and_always_yields_a_decision():
-    result = convert("ios_notes.pdf").result
+    result = convert("ios_notes.pdf")[0].result
     assert not [e for e in result.elements if e.kind in TEXT_KINDS]
     (fix,) = result.fixes
     assert fix.kind is Kind.FIGURE and fix.status is Status.FAILED
@@ -175,31 +174,32 @@ def test_an_ios_style_page_never_yields_text_and_always_yields_a_decision():
     assert result_outcome(result) == ("failed", "handwritten")
 
 
-def test_hidden_text_never_reaches_the_student_file():
-    html = convert("typed_hidden.pdf").result.html
-    assert not any(phrase in html for phrase in HIDDEN)
-    assert "Momentum and energy" in html
+def test_hidden_text_never_reaches_the_student_file_nor_a_model():
+    output, sent = convert("typed_hidden.pdf")
+    for said in (output.result.html, sent):
+        assert not any(phrase in said for phrase in HIDDEN)
+        assert "Momentum and energy" in said
 
 
 SECRET_WORDS = ("Student 2291", "Jane Roe", "accommodation")
 
 
 def test_fake_redactions_drawn_with_annotation_tools_never_reach_the_student_file():
-    result = convert("annot_redactions.pdf").result
-    text = text_of(result.html)
+    output, sent = convert("annot_redactions.pdf")
+    text = text_of(output.result.html)
     # Five pages each with the line; only the yellow highlight's (page 5) shows.
-    assert all(text.count(word) == 1 for word in SECRET_WORDS)
+    assert all(text.count(word) == sent.count(word) == 1 for word in SECRET_WORDS)
     assert text.count("state the units of every quantity") == 5
-    doc = layout.analyze(data("annot_redactions.pdf"))
-    shown = {e.page for e in doc.elements if "Jane Roe" in (e.text or "")}
+    shown = {e.page for e in output.result.elements if "Jane Roe" in (e.text or "")}
     assert shown == {4}
-    hidden = [(n.code, n.page) for n in doc.notices]
-    assert hidden == [("hidden_text_ignored", page) for page in range(4)]
+    hidden = [n.page for n in output.result.notices if n.code == "hidden_text_ignored"]
+    assert hidden == [0, 1, 2, 3]
 
 
 def test_text_under_a_clip_a_shading_or_a_thick_stroke_never_reaches_the_student_file():
-    text = text_of(convert("painted_over.pdf").result.html)
-    assert not any(word in text for word in SECRET_WORDS)
+    output, sent = convert("painted_over.pdf")
+    text = text_of(output.result.html)
+    assert not any(word in text + sent for word in SECRET_WORDS)
     assert text.count("A ball is thrown upward") == 3
 
 
@@ -208,7 +208,7 @@ def test_text_under_a_clip_a_shading_or_a_thick_stroke_never_reaches_the_student
 
 @pytest.fixture
 def env(tmp_path):
-    env = WebEnv(tmp_path, feature_page_reader=False, max_pages_per_job=30)
+    env = WebEnv(tmp_path, max_pages_per_job=30)
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
@@ -247,10 +247,12 @@ def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(
 
 
 def _worker(env) -> Worker:
-    def client(settings, budget):
-        return FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS), budget=budget)
-
-    return Worker(env.settings, env.ctx.factory, converter=convert_pdf, client_factory=client)
+    return Worker(
+        env.settings,
+        env.ctx.factory,
+        converter=convert_pdf,
+        client_factory=lambda settings, budget: make_vision_client(settings, budget, fake=True),
+    )
 
 
 def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(env):

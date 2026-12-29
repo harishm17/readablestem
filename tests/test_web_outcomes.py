@@ -154,9 +154,7 @@ def huge_image_pdf() -> bytes:
 
 def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env):
     """The audit's at-cap scenario: before, this ended "Finished. The accessible HTML is
-    ready." with error_code None and no hint that most of it was not converted. With the page
-    reader off: the job then has many small requests, so the cap falls among them."""
-    env.settings.feature_page_reader = False
+    ready." with error_code None and no hint that most of it was not converted."""
     job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
     leave_under_cap(env, 0.2)  # more than one call's worth, so the job is claimed
     assert real_worker(env, costly_client).run_once() == job_id

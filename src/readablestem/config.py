@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 if TYPE_CHECKING:
@@ -263,8 +263,7 @@ class Settings(BaseSettings):
     # Content-free usage events (`events` table: a name, a code, a number; never text).
     events_enabled: bool = True
     # --- content features. Each is off by default in code until its eval says it helps (which
-    # ones production turns on: ops/production.profile.toml). The page reader's three are on, as
-    # in production, so that the CLI, the tests and the evals run the product people get.
+    # ones production turns on: ops/production.profile.toml). The page reader's three are no choice.
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -273,33 +272,19 @@ class Settings(BaseSettings):
     # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
     # `image_pages_model` None: the main model.
     feature_image_pages: bool = False
-    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths,
-    # (with `page_reader_typed_pages`) every other typed page and (with `page_reader_scans`) the
-    # pages the image-page pass would read (a scan, handwriting, a picture page) are read by one
-    # free-text call each that gives the page as HTML in a closed vocabulary plus a page report,
-    # and land as one `image_page.Built` per page. A page whose answer cannot be used goes the
-    # image-page way; a typed one stays as layout read it.
-    # Off: layout reads every typed page. `model_for("page_reader")` reads the page and the
-    # figure close-up, and `_page_reader_measured` refuses a start whose model and prompt version
-    # were never measured together. It runs on Claude only: with another provider it is off
-    # unless the setting asks for it, which is refused.
+    # The page reader (`pipeline/page_reader*`): every page of a PDF with something on it is read by
+    # one free-text call that gives the page as HTML in a closed vocabulary plus a page report. No
+    # choices since 2026-12-29: a start that sets one of the three to false is refused
+    # (`_every_page_is_read`). They stay as names the privacy notice's rows and the production
+    # profile use. `model_for("page_reader")` reads the page and the figure close-up, and
+    # `_page_reader_measured` refuses a start whose model and prompt version were never measured
+    # together.
     feature_page_reader: bool = True
-    # Which pages the page reader takes besides typed pages with maths (route R2). Off: every
-    # scanned, handwritten, picture or mixed page is read by the image-page pass exactly as with
-    # the reader off. On: the reader also takes the pages the image-page pass would read, where
-    # that pass runs (`feature_image_pages` and the job's own choice). It matters only when
-    # `feature_page_reader` is on.
     page_reader_scans: bool = True
-    # Every typed page (route R3, `reader_route`). Off: of the typed pages only those with maths
-    # are the reader's, and layout reads the rest. On: the reader takes every typed page that has
-    # something on it, whatever `page_reader_scans` and the job's choice say. It sends
-    # pictures of pages the privacy notice did not name before, so it has its own row
-    # (`web.recipients`, `page_reader_typed`), and a production start with it on is refused before
-    # the day that row names. It matters only when `feature_page_reader` is on.
     page_reader_typed_pages: bool = True
     # The second look (`pipeline.second_look`): once a document is built, each page read from its
     # picture is compared with that picture again, and what would mislead a student becomes a
-    # required decision. About 2 cents a page. It matters only with `feature_page_reader` on.
+    # required decision. About 2 cents a page.
     feature_second_look: bool = False
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
@@ -422,17 +407,23 @@ class Settings(BaseSettings):
             )
         return self
 
+    @field_validator("feature_page_reader", "page_reader_scans", "page_reader_typed_pages")
+    @classmethod
+    def _every_page_is_read(cls, value: bool, info: ValidationInfo) -> bool:
+        """A deployment that still turns one of them off is told what to do. A `ConfigError` is not
+        wrapped by pydantic, so the sentence is all it prints."""
+        if not value:
+            raise ConfigError(
+                f"{(info.field_name or '').upper()}=false is not supported: every page of a PDF is"
+                " read from its picture; remove the setting"
+            )
+        return value
+
     @model_validator(mode="after")
     def _page_reader_measured(self) -> Settings:
         """The page reader runs only on a (model, prompt version) pair that was measured: web,
         worker and CLI all refuse to start otherwise, so a changed main model or an edited
-        prompt cannot put an unmeasured reader in front of students. With the reader off, so are
-        the defaults of the pages it takes: the privacy notice says what is sent from these
-        three. (Written to `__dict__`, so a default changed here does not count as set.)"""
-        if not self.feature_page_reader:
-            for pages in {"page_reader_scans", "page_reader_typed_pages"} - self.model_fields_set:
-                self.__dict__[pages] = False
-            return self
+        prompt cannot put an unmeasured reader in front of students."""
         from readablestem.pipeline import page_reader, page_reader_figures
 
         model = self.model_for("page_reader")
@@ -453,7 +444,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _second_look_measured(self) -> Settings:
         """The same rule for the second look: only the measured model, prompt and effort."""
-        if not (self.feature_page_reader and self.feature_second_look):
+        if self.model_provider != "anthropic" or not self.feature_second_look:
             return self
         from readablestem.pipeline import second_look
 

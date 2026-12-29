@@ -6,52 +6,35 @@ import pytest
 
 from readablestem.config import Settings
 from readablestem.core.types import Element, Fix, Kind, Status, TableCell, TableFix, TableGrid
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import assemble, output_audit
 from readablestem.pipeline.run import CONSERVATION_CHECK, convert_pdf
+from steps_support import blank_pdf, offline_client, reader_client
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TWO_COLUMNS = FIXTURES / "layout" / "two_column.pdf"
 
 
-def read_as_printed(element) -> dict:
-    """A table reading that gives the cells the PDF prints, so the table's fix is accepted."""
-    grid = element.table
-    rows = [[""] * grid.cols for _ in range(grid.rows)]
-    for cell in grid.cells:
-        rows[cell.row][cell.col] = cell.text
-    head = {"latex": "", "row_span": 1, "col_span": 1}
-    return {
-        "is_data_table": True,
-        "caption": element.caption or "",
-        "rows": [
-            {"cells": [{**head, "text": t, "header": "none" if r else "col"} for t in row]}
-            for r, row in enumerate(rows)
-        ],
-    }
-
-
 @pytest.mark.parametrize(
-    ("pdf", "kind"),
+    ("page", "kind"),
     [
-        (TWO_COLUMNS, Kind.PARAGRAPH),
-        (FIXTURES / "tables" / "word_tables.pdf", Kind.TABLE),
+        ("<p>Uniform motion has a constant velocity.</p>", Kind.PARAGRAPH),
+        ("<table><tr><th>Quantity</th></tr><tr><td>Velocity</td></tr></table>", Kind.TABLE),
     ],
     ids=["paragraph", "table"],
 )
-def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatch, pdf, kind):
+def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatch, page, kind):
     # A rendering fault drops the words of one element the check holds, whatever its kind:
     # its accepted fix (or none) becomes a required decision, with its notice.
-    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
-    data = pdf.read_bytes()
-    first = convert_pdf(data, settings=settings, client=FakeVisionClient()).result
-    element = next(e for e in first.elements if e.kind is kind)
-    answers = {"table": lambda request: read_as_printed(element)} if kind is Kind.TABLE else {}
+    def convert():
+        settings = Settings(_env_file=None)  # type: ignore[call-arg]
+        return convert_pdf(blank_pdf(), settings=settings, client=reader_client(page))
+
+    element = next(e for e in convert().result.elements if e.kind is kind)
     monkeypatch.setattr(
         output_audit, "text_off_page", lambda page, words: [i for i in words if i == element.id]
     )
 
-    result = convert_pdf(data, settings=settings, client=FakeVisionClient(responders=answers))
+    result = convert()
 
     [fix] = [f for f in result.result.fixes if f.element_id == element.id]
     assert (fix.status, fix.review, fix.reason) == (
@@ -102,9 +85,9 @@ def test_the_check_that_fails_is_skipped_counted_and_the_job_finishes(monkeypatc
     monkeypatch.setattr(output_audit, "text_off_page", broken)
     output = convert_pdf(
         TWO_COLUMNS.read_bytes(),
-        settings=Settings(_env_file=None, feature_page_reader=False),
-        client=FakeVisionClient(),
-    )  # type: ignore[call-arg]
+        settings=Settings(_env_file=None),  # type: ignore[call-arg]
+        client=offline_client(),
+    )
 
     assert output.result.html
     assert output.facts is not None

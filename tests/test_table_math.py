@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import pymupdf
 
-from glyph_support import assert_every_glyph_accounted_for
-from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     Element,
     EquationFix,
@@ -24,8 +21,7 @@ from readablestem.core.types import (
     TableFix,
     TableGrid,
 )
-from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import run, table_math
+from readablestem.pipeline import table_math
 from readablestem.pipeline.layout import (
     analyze,
 )
@@ -190,37 +186,6 @@ def test_a_failed_or_rejected_reading_leaves_the_cell_as_it_is():
     for status in (Status.FAILED, Status.ABSTAINED, Status.REJECTED):
         out = merged([table_fix(model_grid()), equation_fix(status)])
         assert out["p1-e1"].table.grid.cells[2].latex is None
-
-
-# ------------------------------------------------------------------ in the run
-
-
-def png() -> bytes:
-    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 20), False)
-    pixmap.set_rect(pixmap.irect, (30, 30, 30))
-    return pixmap.tobytes("png")
-
-
-def convert(pdf: bytes, *, table: dict):
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
-    return run.convert_pdf(
-        pdf,
-        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
-        client=FakeVisionClient(defaults={"table": table}, budget=budget),
-    )
-
-
-def test_a_table_kept_as_its_picture_holds_the_glyphs_of_its_cell_formulas():
-    """A table the model calls no table of data, with formulas its text gives flat, is kept as
-    its picture and nothing writes its cell equations: they are dropped, and the table holds
-    their glyphs, so no glyph is on no record."""
-    pdf = cell_page("pdfTeX-1.40.25")
-    assert any(e.parent_id for e in analyze(pdf).elements)  # (layout makes the cell equations)
-    result = convert(pdf, table={"is_data_table": False, "caption": "", "rows": []}).result
-    assert not any(e.parent_id for e in result.elements)
-    assert_every_glyph_accounted_for(result.elements, result.page_glyphs)
-    [table] = [e for e in result.elements if e.kind == Kind.TABLE]
-    assert sum(stop - first for _, first, stop in table.owned_glyphs) == 31
 
 
 # ------------------------------------------------------------------ settle

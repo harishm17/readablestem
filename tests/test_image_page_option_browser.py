@@ -12,10 +12,10 @@ import pytest
 
 from fixtures.web.live import live_site
 from fixtures.web.support import ALICE, WebEnv
-from image_page_support import block, cell, math, scan_pdf, text
+from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.run import convert_pdf
+from steps_support import reader_client
 from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -25,42 +25,12 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1440, "height": 900}
 STRICT = {"moderate", "serious", "critical"}
-PAGE = {
-    "blocks": [
-        block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),
-        block("paragraph", runs=[text("Speed is"), math("v"), text("over time.")], y0=100, y1=160),
-        block("equation", latex="v = \\frac{d}{t}", label="(1)", y0=200, y1=260),
-        block(
-            "paragraph", confidence="low", runs=[text("Mass is [illegible] kg.")], y0=300, y1=340
-        ),
-        block(
-            "table",
-            rows=[
-                {"cells": [cell("Time (s)", "col"), cell("Distance (m)", "col")]},
-                {"cells": [cell("1"), cell("5")]},
-            ],
-            y0=400,
-            y1=500,
-        ),
-    ]
-}
 SCAN = scan_pdf(2)
 
 
 def converted():
-    client = FakeVisionClient(
-        responders={
-            "image_page": lambda r: PAGE,
-            "equation": lambda r: {
-                "is_equation": True,
-                "latex": "v = \\frac{d}{t}",
-                "confidence": 0.9,
-            },
-        }
-    )
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None, feature_page_reader=False, feature_image_pages=True
-    )
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    client = reader_client(NOTES_PAGE)
     return convert_pdf(SCAN, settings=settings, client=client)
 
 

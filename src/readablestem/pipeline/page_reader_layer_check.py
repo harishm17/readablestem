@@ -189,7 +189,7 @@ class _Layer:
     skipped: str = ""  # why the page is not compared ("" when it is)
 
 
-def _cites(hint: str | None) -> set[int]:
+def cited_lines(hint: str | None) -> set[int]:
     """The layer line numbers a `data-src` such as "L3-L7" or "L12,L14" names."""
     found: set[int] = set()
     for first, last in _CITES.findall(hint or ""):
@@ -229,7 +229,7 @@ def stored_wrongly(pdf_bytes: bytes, built: Mapping[int, Built]) -> frozenset[St
             if fix.equation is not None and fix.equation.mathml
         }
         for e in b.elements:
-            cited = [lines[n] for n in _cites(e.source_hint) if n in lines]
+            cited = [lines[n] for n in cited_lines(e.source_hint) if n in lines]
             # (a hyphen that breaks a line's last word is gone from the joined word: that says
             # nothing against its font)
             stored = [
@@ -549,7 +549,7 @@ def _named(built: Built, *, running: bool = False) -> set[int]:
         n
         for entry in getattr(built.reader_report, "left_out", ())
         if not running or any(x.search(f"{entry.get('what')} {entry.get('why')}") for x in RUNNING)
-        for n in _cites(entry.get("where"))
+        for n in cited_lines(entry.get("where"))
     }
 
 
@@ -579,7 +579,7 @@ def _missing(layer: _Layer, built: Built) -> set[int]:
 
     runs = {tuple(out[i : i + 2]) for i in range(len(out) - 1)}
     named = _named(built)
-    cited = {n for e in built.elements for n in _cites(e.source_hint)}
+    cited = {n for e in built.elements for n in cited_lines(e.source_hint)}
     kept: dict[int, tuple[bool, float, bool]] = {}
     for line, at in _by_line(layer).items():
         pairs = [(lf[i], lf[i + 1]) for i in at[:-1]]
@@ -619,7 +619,7 @@ def _unread_fonts(pages: Iterable[tuple[_Layer, Built, set[int]]]) -> set[str]:
         for w in _output(built):
             read.setdefault(w.owner, []).append(w.folded)
         for index, element in enumerate(built.elements):
-            cited = [n for n in _cites(element.source_hint) if n in by_line]
+            cited = [n for n in cited_lines(element.source_hint) if n in by_line]
             spare = sum(1 for w in read.get(index, ()) if w not in stored)
             for n in cited:
                 gone = sum(1 for i in by_line[n] if i in missing)
@@ -666,7 +666,7 @@ def _restorable(
         return None
     if element.links or element.script_runs:
         return None
-    if line not in _cites(element.source_hint):
+    if line not in cited_lines(element.source_hint):
         return None
     body = element.text or ""
     if body[left.end : right.start] != " ":
@@ -787,7 +787,7 @@ def _changed_numbers(element: Element, lines: Mapping[int, str]) -> list[tuple[i
     words that agree, against one word or none: anything longer is another line order or a
     formula, and says nothing. The first and the last word have one such neighbour, and count when
     the text has as many numbers as its lines and only this one differs (`_one_number`)."""
-    cited = [lines[n] for n in sorted(_cites(element.source_hint)) if n in lines]
+    cited = [lines[n] for n in sorted(cited_lines(element.source_hint)) if n in lines]
     if element.kind in (Kind.EQUATION, Kind.TABLE, Kind.FIGURE) or not cited or not element.text:
         return []
     layer = _spaced_words(_SET_AS_MATHS.sub(_UNREAD, " ".join(cited)))
@@ -825,7 +825,7 @@ def _changed_numbers(element: Element, lines: Mapping[int, str]) -> list[tuple[i
 def _table_numbers(element: Element, grid: TableGrid, lines: Mapping[int, str]) -> str:
     """What a table's numbers and those of the lines it cites say of each other, in any order, or
     "" when they agree. Cells and lines with maths can give a number and are asked for none."""
-    cited = [lines[n] for n in _cites(element.source_hint) if n in lines]
+    cited = [lines[n] for n in cited_lines(element.source_hint) if n in lines]
     if not cited:
         return ""
 
@@ -969,7 +969,7 @@ def _lost_lines(
     line, those with the least to explain first."""
     lf = [w.folded for w in layer.words]
     lines = _by_line(layer)
-    cited = {n for e in built.elements for n in _cites(e.source_hint)}
+    cited = {n for e in built.elements for n in cited_lines(e.source_hint)}
     # The words each line stores, with those that go on from it: a word cut at the end of a line is
     # stored in pieces.
     pieces = {
@@ -981,7 +981,7 @@ def _lost_lines(
     gone = {n: [i for i in at if i in missing] for n, at in lines.items()}
     unexplained = {n: len(at) for n, at in gone.items()}
     for index, element in enumerate(built.elements):
-        own = _cites(element.source_hint)
+        own = cited_lines(element.source_hint)
         stored = uncited.union(*(pieces.get(n, ()) for n in own))
         other = sum(w.owner == index and w.start >= 0 and w.folded not in stored for w in out)
         short = {n for n in own if unexplained.get(n)}
@@ -996,7 +996,7 @@ def _lost_lines(
     def there(line: int) -> bool:
         return len(re.findall(f"(?={re.escape(whole[line])})", said)) >= copies[line]
 
-    cells = {n for e in built.elements if e.kind is Kind.TABLE for n in _cites(e.source_hint)}
+    cells = {n for e in built.elements if e.kind is Kind.TABLE for n in cited_lines(e.source_hint)}
     found: set[int] = set()
     words: dict[int, set[str]] = {}
     for line, at in gone.items():
@@ -1140,7 +1140,7 @@ def _place(elements: Sequence[Element], lost: _Lost) -> int:
     before: dict[int, int] = {}
     after: list[int] = []
     for index, element in enumerate(elements):
-        cited = _cites(element.source_hint)
+        cited = cited_lines(element.source_hint)
         if earlier := [n for n in cited if n < line]:
             before[index] = max(earlier)
         elif cited:
@@ -1300,7 +1300,7 @@ def check_pages(
         figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
         labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
         lines = _lost_lines(page, layer, missing, excused, labels)
-        cited = {n for e in page.elements for n in _cites(e.source_hint)}
+        cited = {n for e in page.elements for n in cited_lines(e.source_hint)}
         losses = [
             lost
             for stretch in _stretches(layer, lines, missing, excused | labels)

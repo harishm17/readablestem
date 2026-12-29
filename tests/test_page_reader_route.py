@@ -1,4 +1,4 @@
-"""The page reader's route (`feature_page_reader`): the answer it gives becomes a page's
+"""The page reader's route: the answer it gives becomes a page's
 elements and decisions, and a page with no usable answer is served as its picture with its own
 words."""
 
@@ -11,35 +11,34 @@ import re
 import threading
 import zipfile
 from html import unescape
+from pathlib import Path
 from typing import Any
 
 import pymupdf
 import pytest
 from PIL import Image
 
-from image_page_support import block, cell, math, png_of, scan_pdf, text
-from readablestem.config import Settings
+from image_page_support import png_of, scan_pdf
+from readablestem.config import ConfigError, Settings
 from readablestem.core import triage
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     ConversionOptions,
     DocumentResult,
-    Element,
     Kind,
     Status,
     inline_marker,
 )
+from readablestem.models import make_vision_client
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     assemble,
     checked,
     layout,
-    output_chars,
     page_reader_build,
     page_reader_pass,
     page_type,
-    reader_route,
     run,
 )
 from readablestem.pipeline.export_docx import export_docx
@@ -48,7 +47,6 @@ from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
-from test_tables_detect import grid_table
 
 LINK = '<p><a href="https://example.test/x">kept words</a></p>'
 PAGE_HTML = (
@@ -596,28 +594,23 @@ READS, OTHER = "claude-sonnet-5-6", "claude-opus-5-6"
 
 
 def settings(**kw: Any) -> Settings:
-    kw.setdefault("page_reader_scans", True)  # (most tests here read a scan with the reader)
-    # (each test turns on the routes it is about: the others show what the reader replaces)
-    kw.setdefault("feature_page_reader", False)
-    kw.setdefault("page_reader_typed_pages", False)
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(
-    "refused",
+    ("refused", "said"),
     [
-        {"anthropic_step_models": {"page_reader": "claude-opus-5-6"}},
-        {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}},
+        ({"anthropic_step_models": {"page_reader": "claude-opus-5-6"}}, "never measured"),
+        ({"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}}, "never measured"),
+        ({"page_reader_typed_pages": False}, "PAGE_READER_TYPED_PAGES=false is not supported"),
     ],
 )
-def test_the_reader_does_not_start_on_a_model_it_was_not_measured_on(refused):
+def test_the_reader_does_not_start_unmeasured_nor_turned_off(refused, said):
     """Web, worker and CLI build `Settings`, so one refusal there covers all three; the
     reader's model is its own setting, whatever the main model is."""
-    with pytest.raises(ValueError, match="FEATURE_PAGE_READER"):
-        settings(feature_page_reader=True, **refused)
-    reader_off = settings(**refused)  # off: nothing is checked
-    assert not reader_off.feature_page_reader
-    settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-6")
+    with pytest.raises((ValueError, ConfigError), match=said):
+        settings(**refused)
+    settings(anthropic_main_model="claude-opus-5-6")
 
 
 def convert(answer: str) -> Any:
@@ -626,7 +619,7 @@ def convert(answer: str) -> Any:
         budget=budget,
         text_responders={"page_reader": lambda request: answer},
     )
-    out = run.convert_pdf(scan_pdf(), settings=settings(feature_page_reader=True), client=fake)
+    out = run.convert_pdf(scan_pdf(), settings=settings(), client=fake)
     return out.result, fake
 
 
@@ -639,6 +632,10 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_leaves_its_pictur
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader" and record.outcome == "converted"
     assert [r.step for r in fake.requests].count("page_reader") == 1
+    # The student is told that small errors are possible, and has the original page to open.
+    assert assemble.IMAGE_PAGE_NOTE.student in result.html
+    assert assemble.say(assemble.IMAGE_PAGE_NOTE, assemble.CHECKER) not in result.html
+    assert "<summary>" in result.html and "data:image/jpeg;base64," in result.html
     # What the reader told the reviewer is kept with the result, and survives its storage.
     assert result.reader_notes == {0: ["question 2 has a slip"]}
     assert DocumentResult.model_validate_json(result.model_dump_json()).reader_notes == {
@@ -951,7 +948,7 @@ def convert_figures(
         },
         **fake,
     )
-    out = run.convert_pdf(scan_pdf(), settings=settings(feature_page_reader=True), client=client)
+    out = run.convert_pdf(scan_pdf(), settings=settings(), client=client)
     return out.result, client
 
 
@@ -1243,7 +1240,7 @@ def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
     client = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: CLEAN})
     outcomes = page_reader_pass.read_pages(
         client,
-        settings(feature_page_reader=True),
+        settings(),
         scan_pdf(),
         [0],
         {},
@@ -1253,9 +1250,8 @@ def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
     assert [c.step for c in outcomes[0].calls] == ["page_reader"]  # paid for, so on the record
 
 
-def maths_pdf(*, footnote: bool = False) -> bytes:
-    """A typed page: sentences around one displayed formula (and a footnote that layout
-    finds, its mark raised after the first sentence)."""
+def maths_pdf() -> bytes:
+    """A typed page: sentences around one displayed formula."""
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     for line in range(6):
@@ -1263,10 +1259,6 @@ def maths_pdf(*, footnote: bool = False) -> bytes:
     page.insert_text((72, 260), "v = d / t", fontsize=14)
     for line in range(4):
         page.insert_text((72, 300 + 22 * line), f"Then cart {line} slows on rough ground.")
-    if footnote:
-        after = 72 + pymupdf.get_text_length("Cart number 0 runs along the track.", fontsize=11)
-        page.insert_text((after, 95), "1", fontsize=7)
-        page.insert_text((72, 720), "1 The track is level and dry.", fontsize=8)
     return doc.tobytes()
 
 
@@ -1276,42 +1268,16 @@ MATHS_ANSWER = (
 )
 
 
-def last_first(request: VisionRequest) -> dict[str, Any]:
-    """A page order answer that holds: every item of the page, alone, the last one first."""
-    numbers = [int(n) for n in re.findall(r"^(\d+) \| ", request.context_text or "", re.M)]
-    blocks = [{"kind": "paragraph", "items": [n]} for n in reversed(numbers)]
-    return {"blocks": blocks, "furniture": []}
-
-
-def convert_maths(
-    answer: str, *, footnote: bool = False, **kw: Any
-) -> tuple[Any, FakeVisionClient]:
+def convert_maths(answer: str) -> tuple[Any, FakeVisionClient]:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        budget=budget,
-        text_responders={"page_reader": lambda request: answer},
-        # (`last_first` makes every item a paragraph, the footnote too: the footnote page keeps
-        # the fake's default order answer, so layout's note is what is checked)
-        responders={} if footnote else {"page_order": last_first},
-    )
-    pdf = maths_pdf(footnote=footnote)
-    out = run.convert_pdf(pdf, settings=settings(**kw), client=fake, options=None)
-    return out.result, fake
+    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: answer})
+    return run.convert_pdf(maths_pdf(), settings=settings(), client=fake).result, fake
 
 
-def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_otherwise():
-    # The decision is the same whatever the setting says: it is recorded on the result.
-    off, fake = convert_maths(MATHS_ANSWER)
-    assert [(r.page, r.route) for r in off.page_routes] == [(0, "r2")]
-    assert not [r for r in fake.requests if r.step == "page_reader"] and off.image_pages is None
-    layout_words = " ".join(e.text or "" for e in off.elements)
-    assert "Cart number 0" in layout_words
-    assert off.page_order.applied_pages == 1  # type: ignore[union-attr]  # in the model's order
-
-    on, fake = convert_maths(MATHS_ANSWER, feature_page_reader=True)
-    # the reader builds the page: nobody asks about the order of lines it does not use
+def test_a_typed_page_is_read_once_and_the_lines_its_answer_lacks_are_put_back():
+    on, fake = convert_maths(MATHS_ANSWER)
     assert [r.step for r in fake.requests] == ["page_reader"]
-    assert on.page_routes == off.page_routes
+    assert [(r.page, r.route) for r in on.page_routes] == [(0, "r3")]
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
@@ -1336,7 +1302,7 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     def added(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
         report = json.dumps({"left_out": left_out or []})
         answer = f"<page_html>{''.join(page)}</page_html><page_report>{report}</page_report>"
-        result, _ = convert_maths(answer, feature_page_reader=True)
+        result, _ = convert_maths(answer)
         back = {f.element_id for f in result.fixes if "text.lines_added" in triage.tier_reasons(f)}
         return [e.text or "" for e in result.elements if e.id in back]
 
@@ -1351,68 +1317,36 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     short = cell.replace(lines[2], "B").replace("<table", '<table data-src="L3"')
     assert added([*whole[:2], short, *whole[3:]]) == [lines[2]]
 
-    # No usable answer: neither layout's version nor another step's stands in for the page.
-    failed, fake = convert_maths("not an answer", feature_page_reader=True)
+    # No usable answer: the other model is asked, and the page is its picture and its own words.
+    failed, fake = convert_maths("not an answer")
     assert [r.step for r in fake.requests] == ["page_reader", "page_reader"]
     record = failed.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome, record.model) == ("page_reader", "invalid_output", OTHER)
     assert "Cart number 0" in " ".join(e.text or "" for e in failed.elements)
 
-    # A footnote layout found is layout's: the reader numbers the page's elements again, so no
-    # part of its reading is written (and announced) as that note.
-    def notes(result: DocumentResult) -> int:
-        return len(re.findall(r'<[^>]*\brole="doc-footnote"', result.html))
 
-    longer = MATHS_ANSWER.replace("<p>\\[", "<p>Two.</p><p>Three.</p><p>Four.</p><p>\\[")
-    assert notes(convert_maths(longer, footnote=True)[0]) == 1  # layout's page: its footnote
-    assert notes(convert_maths(longer, footnote=True, feature_page_reader=True)[0]) == 0
-
-
-def test_the_reader_takes_only_typed_maths_pages_unless_it_is_told_to_take_scans():
-    """With the reader on and `page_reader_scans` off, a scanned page of a job that asked for
-    scanned pages is read by the image-page pass as with the reader off, and the maths page
-    beside it is still the reader's."""
-    both = pymupdf.open()
-    both.insert_pdf(pymupdf.open(stream=maths_pdf()))
-    both.insert_pdf(pymupdf.open(stream=scan_pdf()))
-    pdf = both.tobytes()
-
-    def convert_both(**kw: Any) -> tuple[Any, FakeVisionClient]:
+@pytest.mark.parametrize(
+    ("name", "always", "asked_for"),
+    [
+        ("template_pages", [2], [2]),  # two pages of a template with nothing on them
+        ("painted_over", [0, 1, 2], [0, 1, 2]),  # the same few lines at the head of each page
+        ("ink_titled", [0, 1], [0, 1]),  # pen strokes under one typed title in the margin
+        ("typed_with_ink", [0], [0]),
+        ("ios_notes", [], [0]),
+        ("vector_with_layer", [], [0]),
+    ],
+)
+def test_every_page_with_something_typed_on_it_is_read_and_others_when_the_job_asks(
+    name: str, always: list[int], asked_for: list[int]
+):
+    pdf = (Path(__file__).parent / "fixtures" / "handwriting" / f"{name}.pdf").read_bytes()
+    for ticked, pages in ((False, always), (True, asked_for)):
         budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-        fake = FakeVisionClient(
-            budget=budget,
-            text_responders={"page_reader": lambda request: MATHS_ANSWER},
-            responders={
-                "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]}
-            },
-        )
-        return run.convert_pdf(pdf, settings=settings(**kw), client=fake).result, fake
-
-    def routes(result: Any) -> dict[int, tuple[str, str]]:
-        return {r.page: (r.route, r.outcome) for r in result.image_pages.per_page}
-
-    off, _ = convert_both(page_reader_scans=False)
-    typed_only, fake = convert_both(feature_page_reader=True, page_reader_scans=False)
-    assert routes(typed_only) == {0: ("page_reader", "converted"), 1: ("", "converted")}
-    assert [r.step for r in fake.requests].count("page_reader") == 1  # not the scan too
-    assert any(r.step == "image_page" for r in fake.requests)
-    scan_page = [(e.kind, e.text) for e in typed_only.elements if e.page == 1]
-    assert scan_page == [(e.kind, e.text) for e in off.elements if e.page == 1]  # as reader-off
-    assert (Kind.PARAGRAPH, "Hi") in scan_page
-
-    everything, fake = convert_both(feature_page_reader=True, page_reader_scans=True)
-    assert routes(everything)[1][0] == "page_reader"
-    assert [r.step for r in fake.requests].count("page_reader") == 2
-
-
-def table_pdf() -> bytes:
-    """A typed page with no maths: sentences above a ruled table."""
-    doc = pymupdf.open()
-    page = doc.new_page(width=612, height=792)
-    for line in range(3):
-        page.insert_text((72, 80 + 22 * line), f"Cart number {line} runs along the track.")
-    grid_table(page, [["Cart", "Time"], ["one", "2.5"], ["two", "3.1"], ["three", "4.0"]])
-    return doc.tobytes()
+        client = make_vision_client(settings(), budget, fake=True)
+        options = ConversionOptions(image_pages=ticked)
+        result = run.convert_pdf(pdf, settings=settings(), client=client, options=options).result
+        read = result.image_pages.per_page if result.image_pages else []
+        assert [p.page for p in read] == pages
 
 
 TABLE_ANSWER = (
@@ -1420,42 +1354,6 @@ TABLE_ANSWER = (
     "<table><tr><th>Cart</th><th>Time</th></tr><tr><td>one</td><td>2.5</td></tr></table>"
     "</page_html><page_report>{}</page_report>"
 )
-
-
-def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_otherwise():
-    def convert_table(**kw: Any) -> tuple[Any, FakeVisionClient]:
-        budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-        fake = FakeVisionClient(
-            budget=budget, text_responders={"page_reader": lambda request: TABLE_ANSWER}
-        )
-        out = run.convert_pdf(table_pdf(), settings=settings(**kw), client=fake, options=None)
-        return out.result, fake
-
-    off, fake = convert_table(page_reader_scans=False)
-    assert off.page_routes == []
-    assert not [r for r in fake.requests if r.step == "page_reader"]
-    assert "Cart number 0" in " ".join(e.text or "" for e in off.elements)
-
-    # the reader alone does not take a page with no maths: it is layout's, as with the reader off
-    maths_only, fake = convert_table(feature_page_reader=True, page_reader_scans=False)
-    assert not [r for r in fake.requests if r.step == "page_reader"]
-    assert maths_only.page_routes == []  # and nothing new is stored for it
-    assert [(e.kind, e.text) for e in maths_only.elements] == [
-        (e.kind, e.text) for e in off.elements
-    ]
-
-    # with the setting for these pages it does, scans and the job's image-pages option both off
-    on, fake = convert_table(
-        feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False
-    )
-    # (a page the reader reads has no table search, so its reason is its text)
-    assert [(r.page, r.route) for r in on.page_routes] == [(0, "r3")]
-    assert [r.step for r in fake.requests].count("page_reader") == 1
-    record = on.image_pages.per_page[0]  # type: ignore[union-attr]
-    assert (record.route, record.outcome) == ("page_reader", "converted")
-    words = " ".join(e.text or "" for e in on.elements)
-    assert "Reader words only." in words
-    assert words.count("Cart number 2") == 1  # the sentences its answer lacks are back
 
 
 @pytest.mark.parametrize(
@@ -1475,9 +1373,9 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
 def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_decision(
     fake: dict[str, Any], cap_usd: float, asked: int, reason: str | None
 ):
-    """With every typed page the reader's, a page is one request and no other step asks about it.
-    When the reader cannot give a page, whatever the cause, the page is served as its picture with
-    the words the PDF stores, and needs one decision. A blank page is not sent."""
+    """A page is one request and no other step asks about it. When the reader cannot give a page,
+    whatever the cause, the page is served as its picture with the words the PDF stores, and
+    needs one decision. A blank page is not sent."""
     doc = pymupdf.open()
     page = doc.new_page(width=612, height=792)
     for line in range(12):
@@ -1486,8 +1384,7 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=cap_usd, max_calls=100)
     answers = {"text_responders": {"page_reader": lambda request: TABLE_ANSWER}}
     client = FakeVisionClient(budget=budget, **{**answers, **fake})
-    on = settings(feature_page_reader=True, page_reader_typed_pages=True, page_reader_scans=False)
-    out = run.convert_pdf(doc.tobytes(), settings=on, client=client, options=None).result
+    out = run.convert_pdf(doc.tobytes(), settings=settings(), client=client).result
 
     assert [(r.page, r.reason) for r in out.page_routes or []] == [(0, "typed_text")]
     assert [r.step for r in client.requests] == ["page_reader"] * asked
@@ -1501,144 +1398,56 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     assert f'id="{kept[0].element_id}"' in out.html
 
 
-def typed_page() -> page_type.PageTypeResult:
-    return page_type.PageTypeResult(
-        kind="text",
-        trust="all",
-        route="",
-        reasons=[],
-        text=page_type.TextStats(),
-        ink=page_type.InkStats(),
-        image_coverage=0.0,
-    )
-
-
-def an_element(kind: Kind, text: str | None = None, reasons: list[str] | None = None) -> Element:
-    return Element(
-        id="p1-e0",
-        kind=kind,
-        page=0,
-        bbox=(0.0, 0.0, 10.0, 10.0),
-        order=0,
-        text=text,
-        reasons=reasons or [],
-    )
-
-
-PLAIN = an_element(Kind.PARAGRAPH, "plain")
-FIGURE = an_element(Kind.FIGURE)
-TABLE = an_element(Kind.TABLE, "a b")
-GAP = an_element(Kind.PARAGRAPH, f"a {output_chars.GAP} b")  # a glyph the text layer cannot name
-EQUATION = an_element(Kind.EQUATION, "x + y")
-REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
-
-
-@pytest.mark.parametrize(
-    ("elements", "kept", "reasons", "scans_off_takes"),
+THREE_PAGES = (
+    # Each paragraph's words, one to a line, and what its last line ends with.
+    [([f"Zebra{i}" for i in range(8)], " and the wag-")],
     [
-        ([], None, [], False),  # nothing on it: a blank page, or a page number alone
-        ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
-        ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
-        ([REGION], None, ["mixed_handwriting"], False),
-        ([REGION, PLAIN], None, ["mixed_handwriting", "typed_text"], True),
-        # a scan is the person's own choice, whatever layout made of its text layer
-        ([TABLE], page_type.SCANNED_PAGE, ["scanned_page"], False),
+        (["ons", "Lemur1", "Lemur2"], " on the ramp."),
+        ([f"Mango{i}" for i in range(3)], " in the end."),
+        ([f"Quince{i}" for i in range(6)], " and then the"),
     ],
+    [(["wombat0", *(f"Walrus{i}" for i in range(1, 6))], " at last.")],
 )
-def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
-    elements: list[Element], kept: str | None, reasons: list[str], scans_off_takes: bool
-):
-    page = typed_page()
-    if kept is not None:
-        page = page_type.PageTypeResult(
-            kind="scan_no_text",
-            trust="none",
-            route="",
-            reasons=[],
-            text=page_type.TextStats(),
-            ink=page_type.InkStats(),
-            image_coverage=1.0,
-        )
-    kept_pages = {} if kept is None else {0: kept}
-    routes = reader_route.reader_routes({0: page}, kept_pages, elements, typed_pages=True)
-    found: list[str] = [reasons_of for r in routes for reasons_of in (r.reason, *r.also)]
-    assert found == reasons
-    for route in routes:
-        assert reader_route.Takes(image_pages=False, scans=False).takes(route) is scans_off_takes
-        assert reader_route.Takes(image_pages=True, scans=True).takes(route)
-    # without the setting for every typed page, no reason of theirs is given
-    plain = reader_route.reader_routes({0: page}, kept_pages, elements)
-    assert [code for r in plain for code in (r.reason, *r.also)] == [
-        code for code in reasons if reader_route.ROUTES[code] != reader_route.R3
-    ]
 
 
-def paragraphs_across_pages_pdf() -> bytes:
-    """Three typed pages. A paragraph runs from page 1 onto page 2 (the maths page), in the middle
-    of a word, and another runs from page 2 onto page 3; every line carries a word of its own."""
+def paragraphs_across_pages_pdf() -> tuple[bytes, list[str]]:
+    """Three typed pages, and what the reader writes for each. A paragraph runs from page 1 onto
+    page 2, in the middle of a word, and another runs from page 2 onto page 3; every line carries
+    a word of its own."""
     doc = pymupdf.open()
-
-    def lines(page: pymupdf.Page, top: float, words: list[str], end: str) -> None:
-        for i, word in enumerate(words):
-            tail = end if i == len(words) - 1 else " carts roll along"
-            page.insert_text((72, top + 14 * i), f"{word} line of the page{tail}", fontsize=11)
-
-    one = doc.new_page(width=612, height=792)
-    lines(one, 100, [f"Zebra{i}" for i in range(8)], " and the wag-")
-    two = doc.new_page(width=612, height=792)
-    lines(two, 100, ["ons", "Lemur1", "Lemur2"], " on the ramp.")
-    lines(two, 170, [f"Mango{i}" for i in range(3)], " in the end.")
-    two.insert_text((72, 260), "v = d / t", fontsize=14)
-    lines(two, 300, [f"Quince{i}" for i in range(6)], " and then the")
-    three = doc.new_page(width=612, height=792)
-    lines(three, 100, [f"wombat{i}" if i == 0 else f"Walrus{i}" for i in range(6)], " at last.")
-    return doc.tobytes()
-
-
-def a_page_of_several_paragraphs(goes_on: bool) -> str:
-    """An answer of the size and shape the reader gives a maths page, with a table on top. Its first
-    and last words are parts of paragraphs that run over the page's breaks; `goes_on` is whether
-    it says so."""
-    words = [
-        "the",
-        "cart",
-        "crosses",
-        "the",
-        "ramp",
-        "at",
-        "a",
-        "steady",
-        "speed",
-        "while",
-        "the",
-        "timer",
-        "runs",
-    ]
-    paras = "".join(
-        f"<p>Reader{n} " + " ".join(words[(n + i) % len(words)] for i in range(40)) + ".</p>"
-        for n in range(6)
-    )
-    return (
-        "<page_html><table><tr><th>Cart</th><th>Mass</th></tr><tr><td>A</td><td>2</td></tr></table>"
-        + "<p>ons of the reader carry \\(m\\) up the ramp.</p>"
-        + paras
-        + "<p>\\[v = \\frac{d}{t}\\]</p>"
-        + '<p data-src="L8-L13">Reader end of the page and then the</p></page_html>'
-        + "<page_report>"
-        + json.dumps({"continues_from_previous": goes_on, "continues_to_next": goes_on})
-        + "</page_report>"
-    )
+    read = []
+    for paragraphs in THREE_PAGES:
+        page = doc.new_page(width=612, height=792)
+        top, blocks = 100, []
+        for words, end in paragraphs:
+            lines = [f"{word} line of the page carts roll along" for word in words]
+            lines[-1] = f"{words[-1]} line of the page{end}"
+            for line in lines:
+                page.insert_text((72, top), line, fontsize=11)
+                top += 14
+            top += 28
+            blocks.append(f"<p>{' '.join(lines)}</p>")
+        read.append("".join(blocks))
+    read[1] = read[1].replace("Lemur1 line", "Lemur1 \\(m\\) line")
+    return doc.tobytes(), read
 
 
-def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages_say_so():
-    def convert_three(goes_on: bool, **kw: Any) -> tuple[DocumentResult, str]:
+def test_a_paragraph_over_a_break_is_joined_when_both_pages_say_so():
+    pdf, read = paragraphs_across_pages_pdf()
+
+    def convert_three(goes_on: bool) -> tuple[DocumentResult, str]:
+        says = {"continues_from_previous": goes_on, "continues_to_next": goes_on}
+        report = f"<page_report>{json.dumps(says)}</page_report>"
+        answers = iter([f"<page_html>{html}</page_html>{report}" for html in read])
         budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-        fake = FakeVisionClient(
-            budget=budget,
-            text_responders={"page_reader": lambda request: a_page_of_several_paragraphs(goes_on)},
-        )
         out = run.convert_pdf(
-            paragraphs_across_pages_pdf(), settings=settings(**kw), client=fake, options=None
+            pdf,
+            settings=settings(),
+            client=FakeVisionClient(
+                budget=budget, text_responders={"page_reader": lambda request: next(answers)}
+            ),
+            options=None,
+            concurrency=1,
         )
         return out.result, out.result.html
 
@@ -1648,45 +1457,32 @@ def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages
     def said(result: DocumentResult, word: str) -> int:
         return " ".join(e.text or "" for e in result.elements).count(word)
 
-    off, _ = convert_three(True)
-    assert [(r.page, r.route) for r in off.page_routes] == [(1, "r2")]
-    joined, html = convert_three(True, feature_page_reader=True)
-    apart, _ = convert_three(False, feature_page_reader=True)
-    assert joined.page_routes == off.page_routes
-    # Layout's own joins with the reader off; the same two with it on; none when it says no.
-    assert spans(off) == spans(joined) == [(0, 1), (1, 2)]
+    joined, html = convert_three(True)
+    apart, _ = convert_three(False)
+    assert spans(joined) == [(0, 1), (1, 2)]
     assert spans(apart) == []
-    # Every line of pages 1 and 3 is said once either way; page 2 is
-    # the reader's, with the lines it left out.
+    every = [word for page in THREE_PAGES for words, _ in page for word in words]
     for result in (joined, apart):
-        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
-        assert said(result, "wombat0") == 1
-        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
-        assert all(said(result, f"Mango{i}") == 1 for i in range(3))
-        assert all(said(result, f"Quince{i}") == 1 for i in range(6))
-        assert said(result, "Reader0") == 1 and said(result, "ons of the reader") == 1
+        assert all(said(result, f"{word} ") == 1 for word in every if word != "ons")
     first = next(e for e in joined.elements if "Zebra0" in (e.text or ""))
-    last = next(e for e in joined.elements if "Reader end" in (e.text or ""))
-    assert "and the wagons of the reader carry" in (first.text or "")
+    last = next(e for e in joined.elements if "Quince0" in (e.text or ""))
+    assert "and the wagons line" in (first.text or "")
     assert "and then the wombat0 line" in (last.text or "")
     assert said(apart, "and the wag-") == 1  # as printed
     # The formula of the later part goes with it and keeps its page; every page marker stands.
     (formula,) = [e for e in joined.elements if e.parent_id == first.id]
     assert formula.page == 1 and inline_marker(formula.id) in (first.text or "")
     assert [html.count(f'id="pagebreak-{n}"') for n in (1, 2, 3)] == [1, 1, 1]
-    # Page 2 left out takes its own words and formula from both paragraphs and no others, however
-    # the join was made; put back, both paragraphs are whole again.
-    for result, own in ((off, ("Mango", "Quince")), (joined, ("Reader0", "Reader end"))):
-        texts = sorted(e.text or "" for e in result.elements)
-        page_edits.omit_page(result, 1, pages=3)
-        assert not any(said(result, word) for word in own)
-        assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
-        assert said(result, "wombat0") == 1
-        assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
-        assert {e.page for e in result.elements} == {0, 2} and spans(result) == []
-        page_edits.restore_page(result, 1)
-        assert sorted(e.text or "" for e in result.elements) == texts
-        assert spans(result) == [(0, 1), (1, 2)]
+    # Page 2 left out takes its own words and formula from both paragraphs and no others; put
+    # back, both paragraphs are whole again.
+    texts = sorted(e.text or "" for e in joined.elements)
+    page_edits.omit_page(joined, 1, pages=3)
+    assert not any(said(joined, word) for word in ("Lemur", "Mango", "Quince"))
+    assert all(said(joined, word) == 1 for word in every if word[:5] in ("Zebra", "Walru", "womba"))
+    assert {e.page for e in joined.elements} == {0, 2} and spans(joined) == []
+    page_edits.restore_page(joined, 1)
+    assert sorted(e.text or "" for e in joined.elements) == texts
+    assert spans(joined) == [(0, 1), (1, 2)]
 
 
 @pytest.mark.parametrize(
@@ -1728,7 +1524,7 @@ def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_u
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     result = run.convert_pdf(
         doc.tobytes(),
-        settings=settings(feature_page_reader=True),
+        settings=settings(),
         client=FakeVisionClient(
             budget=budget, text_responders={"page_reader": lambda request: next(answers)}
         ),
@@ -1798,7 +1594,7 @@ def test_a_list_item_over_a_break_is_joined_unless_the_page_prints_a_marker_for_
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     result = run.convert_pdf(
         doc.tobytes(),
-        settings=settings(feature_page_reader=True, page_reader_typed_pages=True),
+        settings=settings(),
         client=FakeVisionClient(
             budget=budget, text_responders={"page_reader": lambda request: next(answers)}
         ),
@@ -1882,9 +1678,7 @@ def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
         budget=budget,
         text_responders={"page_reader": answer, "page_reader_figure": lambda r: ""},
     )
-    out = run.convert_pdf(
-        doc.tobytes(), settings=settings(feature_page_reader=True), client=fake, options=None
-    )
+    out = run.convert_pdf(doc.tobytes(), settings=settings(), client=fake, options=None)
     assert [(r.page, r.route) for r in out.result.page_routes] == [(0, "r2")]
     (figure,) = (
         e for e in out.result.elements if e.kind is Kind.FIGURE and "image page" in e.reasons
@@ -1908,7 +1702,7 @@ def second_look(answer: str, kept: Any = None) -> Any:
         budget=budget,
         text_responders={"page_reader": lambda r: CLEAN, "second_look": lambda r: answer},
     )
-    on = settings(feature_page_reader=True, feature_second_look=True)
+    on = settings(feature_second_look=True)
     return run.convert_pdf(scan_pdf(), settings=on, client=fake, step_cache=kept), fake
 
 
@@ -1971,7 +1765,7 @@ def test_pages_neither_check_could_look_at_are_one_required_question(looked, mon
             "second_look": lambda r: answer,
         },
     )
-    on = settings(feature_page_reader=True, page_reader_typed_pages=True, feature_second_look=True)
+    on = settings(feature_second_look=True)
     result = run.convert_pdf(doc.tobytes(), settings=on, client=fake).result
     asked = [(d.page, d.members) for d in triage.decisions(result)]
     assert asked == ([] if looked else [(0, 2)])
@@ -1997,7 +1791,7 @@ def test_the_second_look_gets_the_very_picture_the_page_was_read_from():
             "second_look": lambda r: '<answer>{"errors": []}</answer>',
         },
     )
-    on = settings(feature_page_reader=True, page_reader_typed_pages=True, feature_second_look=True)
+    on = settings(feature_second_look=True)
     run.convert_pdf(doc.tobytes(), settings=on, client=fake)
     sent = {
         step: {name_in(r): r.images for r in fake.requests if r.step == step}
@@ -2167,69 +1961,7 @@ def matrix_page_reader() -> Any:
             )
         },
     )
-    return run.convert_pdf(bars_pdf(3), settings=settings(feature_page_reader=True), client=fake)
-
-
-def matrix_image_page() -> Any:
-    blocks = [
-        block("heading", level=1, runs=[text("Kettle chapter")]),
-        block("paragraph", runs=[text("Plain words with "), math("a = b")]),
-        block("list_item", marker="(a)", runs=[text("First item")]),
-        block("list_item", marker="(b)", runs=[text("Second item")]),
-        block("equation", latex="a = b + c"),
-        block("table", rows=[{"cells": [cell("cup", "col"), cell("count", "col")]},
-                             {"cells": [cell("tea"), cell("cellword")]}]),
-        block("figure", description="A rising line.", caption="Fig 1 Steam"),
-    ]  # fmt: skip
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        budget=budget, responders={"image_page": lambda request: {"blocks": blocks}}
-    )
-    return run.convert_pdf(scan_pdf(3), settings=settings(), client=fake)
-
-
-def matrix_layout() -> Any:
-    def fill(page: pymupdf.Page) -> None:
-        put = page.insert_text
-        put((72, 90), "Kettle chapter", fontsize=20, fontname="hebo")
-        for n, line in enumerate(
-            ("Plain sentence long enough to make a paragraph.", "It goes on for a second line.")
-        ):
-            put((72, 130 + 14 * n), line, fontsize=11, fontname="helv")
-        put((72, 170), "1. First item", fontsize=11, fontname="helv")
-        put((72, 184), "2. Second item", fontsize=11, fontname="helv")
-        put((72, 220), "Algorithm 1 Count cups", fontsize=11, fontname="helv")
-        steps = ["input: a tray", "count = 0", "for x in xs do", " if x is full then",
-                 "  count = count + 1", " end if", "end for", "return count"]  # fmt: skip
-        for n, step in enumerate(steps):
-            indent = len(step) - len(step.lstrip())
-            put((72 + 11 * indent, 234 + 14 * n), step.strip(), fontsize=11, fontname="helv")
-        for n, line in enumerate(("x = 1", "for i in range(3):", "    print(x)")):
-            put((72, 380 + 13 * n), line, fontsize=10, fontname="cour")
-        lead = "Water boils at one hundred degrees"
-        put((72, 520), lead, fontsize=11, fontname="helv")
-        put(
-            (72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 0.5, 515),
-            "1",
-            fontsize=7,
-        )
-        put(
-            (72 + pymupdf.get_text_length(lead, fontname="helv", fontsize=11) + 5, 520),
-            " at sea level.",
-            fontsize=11,
-        )
-        page.draw_line((72, 720), (200, 720))
-        put((72, 735), "1 Footnote words.", fontsize=8)
-        rows = [["cup", "count", "mark"], ["tea", "cellword", "ok"], ["jug", "two", "no"]]
-        grid_table(page, rows, x0=72.0, y0=560.0)
-
-    doc = pymupdf.open()
-    fill(doc.new_page(width=612, height=792))
-    doc.new_page(width=612, height=792).insert_text((72, 100), "Closing page words.", fontsize=11)
-    doc.set_page_labels([{"startpage": 0, "prefix": "", "style": "D", "firstpagenum": 4}])
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(budget=budget)
-    return run.convert_pdf(doc.tobytes(), settings=settings(), client=fake)
+    return run.convert_pdf(bars_pdf(3), settings=settings(), client=fake)
 
 
 EDITED = (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)
@@ -2249,49 +1981,7 @@ def matrix_review() -> Any:
     return out
 
 
-# What a producer says where its page's words are not the page reader's.
-WORDS = {
-    "layout": {
-        "footnote_glossary": [said("Footnote words.")],
-        "table_cell": [said("cellword")],
-        "page_label": [said("Page 4")],  # (it keeps no picture of the page)
-    },
-    "image_page": {"table_cell": [said("cellword")]},
-}
-CANNOT = {
-    "layout": {
-        "equation": "layout finds the box; the reading is the equation step's, a model call",
-        "figure": "layout finds the picture; its description is the figure step's, a model call",
-        "figure_details": "role, needs, facts and long description come only from the page reader",
-        "notes": "a PDF's text layer holds no note of the transcriber's",
-        "doubts": "doubts are the reader's marks on words it could not read",
-        "medium": "a typed PDF has no handwriting; the medium is the reader's word",
-        "styles": "bold, colour and raised runs are layout's own fields, not letter-style runs",
-        "struck": "a text layer has no strike mark",
-        "blanks": "a text layer has no blank or checkbox mark",
-    },
-    "image_page": {
-        "figure_details": "its figure block has a description and a caption, nothing more",
-        "algorithm": "its block kinds are heading, paragraph, list item, equation, figure, table",
-        "program": "its block kinds are heading, paragraph, list item, equation, figure, table",
-        "footnote_glossary": "its block kinds do not include them",
-        "notes": "no note field in its block",
-        "doubts": "its confidence word makes a decision of its own, not a reader's doubt",
-        "medium": "no medium field in its block",
-        "styles": "its runs are text or math only",
-        "struck": "its runs are text or math only",
-        "blanks": "its runs are text or math only",
-        "page_label": "no report beside the blocks, and a scan has no text layer to read it from",
-    },
-    "page_reader": {},
-    "review": {},
-}
-PRODUCERS = {
-    "layout": matrix_layout,
-    "image_page": matrix_image_page,
-    "page_reader": matrix_page_reader,
-    "review": matrix_review,
-}
+PRODUCERS = {"page_reader": matrix_page_reader, "review": matrix_review}
 
 
 def surfaces(html: str) -> dict[str, tuple[str, str]]:
@@ -2341,12 +2031,9 @@ def missing(result: DocumentResult, probes: list[Any]) -> list[str]:
 
 @pytest.mark.parametrize("producer", list(PRODUCERS))
 def test_every_producer_keeps_what_it_makes_through_html_word_epub_and_listen(producer: str):
-    cannot = CANNOT[producer]
-    assert set(cannot) <= {*KINDS, *FIELDS} and set(READER) == {*KINDS, *FIELDS}
-    expected = {name: probes for name, probes in READER.items() if name not in cannot}
-    expected |= WORDS.get(producer, {})
+    assert set(READER) == {*KINDS, *FIELDS}
     result = PRODUCERS[producer]().result
-    lost = {name: found for name, probes in expected.items() if (found := missing(result, probes))}
+    lost = {name: found for name, probes in READER.items() if (found := missing(result, probes))}
     assert not lost, lost
 
 

@@ -1,6 +1,11 @@
 # Layout analysis (`pipeline/layout/`, `pipeline/heading_step.py`)
 
-Step 1 of the conversion: a PDF becomes a list of `Element`s (headings, paragraphs, list
+**A conversion no longer runs `analyze`.** It asks `pipeline/layout/page_facts.py` what each page is (page
+type, size, title, language, notices, which pages are read) and the page reader reads the pages
+([page-reader.md](page-reader.md)). `analyze` and what this page says of elements, order and tables serve
+the evals and the tests until they are removed.
+
+What `analyze` does: a PDF becomes a list of `Element`s (headings, paragraphs, list
 items, display and inline equations, figures, data tables) in reading order, with no model
 call. Everything later
 (equation transcription, alt text, HTML assembly) works from these elements and from crops
@@ -127,8 +132,7 @@ takes a `document` takes it as a required argument (a caller outside a read make
 
 **The page trace.** `analyze` times each step on each page (`step_facts.PageTrace`, on
 `_Document.trace`) and returns the seconds as `Layout.page_steps`: `read` (text, drawings and
-page type), `tables` (the table search; not made with `PAGE_READER_TYPED_PAGES` on, where the page
-reader reads the tables itself), `rows` (rows, labels and the rows' classes),
+page type), `tables` (the table search), `rows` (rows, labels and the rows' classes),
 `figures` (figures, fragment figures, pictures of equations, drawings left over, plots),
 `equations` (grouping the rows of a display), `order` (reading order and column
 continuations), `blocks` (rows to blocks, captions, lists) and `elements` (blocks to
@@ -2902,11 +2906,10 @@ raised. A document in which every page it was to read has raised still fails, co
 document and not per step: a page that raised in one step and another page in a later one
 count together (`_PageGuard.settle`, after every step).
 
-With the page reader on, the page and the document are not lost to such a fault. A page that has
-typed text is still the reader's (docs/page-reader.md, "A fault in layout does not cost the page"),
-and is kept as its image only when the reader does not build it either. When a step that works on
-the whole document raises, `document.analyze` gives every page that has typed text to the reader
-with no elements of its own (`_bare_layout`). With the reader off, the document fails as before.
+A conversion does not run these steps: it asks `page_facts.read` what each page is, under the same
+guard. A page that raises there and has typed text is still read by the page reader
+(docs/page-reader.md, "A fault in layout does not cost the page"), and is kept as its image only
+when the reader does not build it either.
 
 What a page that failed leaves out: the steps after it do not read it (its rows, paths, tables,
 prepared rows and page type are dropped, and `page_types` has no entry for it, so the hidden-text
@@ -3591,9 +3594,11 @@ also returns the same count for the analyzed pages as `TextPassResult.annotation
 
 ## The model's page order (`pipeline/page_order.py`)
 
+**No conversion asks this any more**: the page reader gives each page's order. What follows describes the
+step as it stands until it is removed.
+
 A model groups and orders each page's text; layout's rules then run on its answer: a
-collecting first pass, one call a page, a verified plan, an applying second pass. Every
-conversion asks. It mostly mends grouping (paragraphs cut or run together, running heads read
+collecting first pass, one call a page, a verified plan, an applying second pass. It mostly mends grouping (paragraphs cut or run together, running heads read
 aloud); the count of pages read right in order moves little.
 
 **The first pass.** `layout.analyze(page_order=hook)` calls `hook.on_rows(number, items)` for

@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from fixtures.web.support import make_pdf
 from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
 from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
@@ -37,9 +36,7 @@ from readablestem.pipeline.table_step import (
     rebuild,
 )
 from readablestem.pipeline.tables import REASON_DRAWN_CELLS
-from steps_support import make_settings
-
-PDF = make_pdf()  # a real one-page PDF: the run opens its bytes before layout (replaced here) runs
+from steps_support import blank_pdf, make_settings, pages_read_as
 
 PNG = b"\x89PNG table crop"
 SETTINGS = make_settings()
@@ -598,18 +595,16 @@ def test_model_html_and_script_in_cells_are_escaped():
 def test_a_conversion_with_tables_on_writes_the_rebuilt_table(monkeypatch):
     from readablestem.pipeline import layout
     from readablestem.pipeline import run as run_module
-    from readablestem.pipeline.layout import Layout
 
     table = element(local(FREE_FALL)).model_copy(update={"id": "p1-e1", "order": 1})
     intro = Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=(72, 100, 400, 120), order=0,
                     text="Speeds are below.")  # fmt: skip
-    doc = Layout(elements=[intro, table], page_count=1, pages=[0], title="Fall", lang="en")
-    monkeypatch.setattr(layout, "analyze", lambda pdf, *, pages=None, max_pages=None, **_: doc)
+    pages_read_as(monkeypatch, [intro, table], title="Fall")
     monkeypatch.setattr(layout, "crop", lambda pdf, el, **kw: PNG)
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=10)
     client = by_model(main=free_fall())
     client.budget = budget
-    result = run_module.convert_pdf(PDF, settings=make_settings(), client=client).result
+    result = run_module.convert_pdf(blank_pdf(), settings=make_settings(), client=client).result
     fix = result.fix_for("p1-e1")
     assert fix is not None and (fix.status, fix.review) == (Status.ACCEPTED, "none")
     assert result.prompt_versions["table"] == PROMPT_VERSION

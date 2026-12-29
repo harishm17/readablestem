@@ -32,7 +32,7 @@ from readablestem.core.types import (
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step, figure_step, heading_step, layout
-from readablestem.pipeline.layout import Layout
+from steps_support import pages_read_as
 
 TITLE = "Private lecture notes on kinematics"
 PARAGRAPH = "Confidential paragraph text from the instructor."
@@ -71,23 +71,19 @@ def pdf(tmp_path: Path) -> Path:
 
 
 class Pipeline:
-    """Fake layout and steps; the equation step calls whatever client the CLI built."""
+    """Fake pages and steps; the equation step calls whatever client the CLI built."""
 
     def __init__(self) -> None:
-        self.analyze_pages: list[int] | None = None
         self.max_calls_seen: int | None = None
 
-    def analyze(self, pdf_bytes, *, pages=None, max_pages=None, **_) -> Layout:
-        self.analyze_pages = pages
-        page = (pages or [0])[0]
+    def elements(self) -> list[Element]:
         box = (72.0, 72.0, 200.0, 90.0)
-        elements = [
-            Element(id="p1-e0", kind=Kind.HEADING, page=page, bbox=box, order=0, text=TITLE),
-            Element(id="p1-e1", kind=Kind.PARAGRAPH, page=page, bbox=box, order=1, text=PARAGRAPH),
-            Element(id="p1-e2", kind=Kind.EQUATION, page=page, bbox=box, order=2, display="block"),
-            Element(id="p1-e3", kind=Kind.EQUATION, page=page, bbox=box, order=3, display="block"),
+        return [
+            Element(id="p1-e0", kind=Kind.HEADING, page=0, bbox=box, order=0, text=TITLE),
+            Element(id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=box, order=1, text=PARAGRAPH),
+            Element(id="p1-e2", kind=Kind.EQUATION, page=0, bbox=box, order=2, display="block"),
+            Element(id="p1-e3", kind=Kind.EQUATION, page=0, bbox=box, order=3, display="block"),
         ]
-        return Layout(elements=elements, page_count=2, pages=[page], title=TITLE)
 
     def crop(self, pdf_bytes, element, **kw) -> bytes:
         return b"\x89PNG\r\n\x1a\n" + element.id.encode()
@@ -128,7 +124,7 @@ class Pipeline:
 def pipeline(monkeypatch, tmp_path) -> Pipeline:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))  # where answers are kept
     fake = Pipeline()
-    monkeypatch.setattr(layout, "analyze", fake.analyze)
+    fake.asked = pages_read_as(monkeypatch, fake.elements(), title=TITLE)
     monkeypatch.setattr(layout, "crop", fake.crop)
     monkeypatch.setattr(heading_step, "heading_fixes", fake.heading_fixes)
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
@@ -176,7 +172,7 @@ def test_convert_with_fake_writes_html_report_and_a_content_free_summary(
 
 def test_pages_are_one_based_and_in_document_order(pdf, tmp_path, pipeline):
     assert run(pdf, "--out", tmp_path / "o.html", "--fake", "--pages", "2,1,2") == 0
-    assert pipeline.analyze_pages == [0, 1]
+    assert pipeline.asked["pages"] == [0, 1]
 
 
 def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_draft(
@@ -194,7 +190,7 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     )
     out = tmp_path / "o.html"
     assert run(pdf, "--out", out, "--max-usd", "0.0001") == 2
-    assert "raise the cap or run fewer steps at once" in capsys.readouterr().err
+    assert "raise the cap" in capsys.readouterr().err
     assert not out.exists()
     assert run(pdf, "--out", out, "--max-usd", "0.25", "--concurrency", "4") == 2  # holds 1
     assert run(pdf, "--out", out, "--max-usd", "0.25") == 0  # as many at once as fit: 1
