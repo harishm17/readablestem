@@ -8,7 +8,7 @@ drawn at (a form from an out-of-date tab is refused, not applied), and writes th
 review decision does (`routes/review.py`): lock the job row, apply the edit to the stored
 result, store a `ReviewEdit`, mark the HTML file out of date (it is made again when somebody
 asks for it, `jobs.current_file`), count the write. Nothing renders on the click. All of them work
-without JavaScript: a redirect to the Split View with a notice, or the page again (422) with
+without JavaScript: a redirect to the review screen with a notice, or the page again (422) with
 the error beside the field and what was typed kept.
 
 The rules are in `web.page_edits` (structure) and `web.review` (decisions); Undo puts any of
@@ -26,7 +26,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult, Element, Kind
-from readablestem.web import events, notation, outcomes, output, page_edits, page_images
+from readablestem.web import page_edits, page_images
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -51,21 +51,19 @@ from readablestem.web.review import (
     cell_region,
     field_id,
     is_stale,
-    store_change,
 )
 from readablestem.web.routes.jobs import (
     NOT_FOUND,
     element_ref,
     job_access,
     require_done,
-    restart_owner_clock,
 )
 from readablestem.web.routes.review import (
-    _review_edit,
     _split_redirect,
     _stale_page,
     done_message,
     refuse_stale,
+    write_review,
     written_with,
 )
 from readablestem.web.shares import REVIEW
@@ -92,77 +90,27 @@ def write_structure(
     job_id: str,
     user: CurrentUser,
     version: str,
-    make: Callable[[DocumentResult, Job, Session], StructureChange],
+    make: Callable[[DocumentResult], StructureChange],
     *,
-    decision: bool = True,
     acts_on: Callable[[DocumentResult], Collection[str]] | None = None,
+    decision: bool = True,
 ) -> tuple[StructureChange, DocumentResult, str]:
-    """One structural edit as one transaction: `make` applies it to the stored result and
-    returns what to record, with the id of the owned job row (what a redirect is built
-    from, never the request's). `decision`: it counts as a decision made (usage events);
-    reading an item again is not one. `acts_on`: the elements the edit changes, for an edit
-    that moves no other element (`routes.review.refuse_stale`); without it any write since
-    the page was drawn refuses the edit. Raises ReviewStale, ReviewInvalid (nothing saved;
-    both carry that id as `job_id`) or a PageError (404)."""
-    ctx = get_ctx(request)
-    with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, REVIEW, lock=True)
-        require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
-        refuse_stale(session, job, version, acts_on(result) if acts_on else None)
-        open_before = _open_decisions(result)
-        try:
-            change = make(result, job, session)
-        except ReviewInvalid as exc:
-            exc.job_id = job.id
-            raise
-        for element_id, png in change.crops.items():
-            session.add(
-                Blob(
-                    job_id=job.id,
-                    kind="crop",
-                    element_id=element_id,
-                    media_type="image/png",
-                    content=png,
-                )
-            )
-        output.output_changed(job, output.PAGE_EDIT)  # the file is made again when asked for
-        written = store_change(request, job, result, [change])
-        restart_owner_clock(job, user, ctx.settings, request)
-        outcomes.record_write(
-            session,
-            ctx.settings,
-            user_id=user.id,
-            job=job,
-            result=result,
-            changes=[change],
-            write_mode="structure",
-        )
-        session.add(_review_edit(job.id, user, change, written))
-        if decision:
-            events.add_decision(
-                session,
-                ctx.settings,
-                user_id=user.id,
-                job=job,
-                kind="structure",
-                changed=1,
-                # "Review completed" only when this edit closed the last decision: an edit to
-                # a document that asked for none is not a finished review.
-                open_after=_open_decisions(result) if open_before else 1,
-            )
-        owned_id = job.id
-    return change, result, owned_id
+    """One structural edit (`routes.review.write_review`), and what it recorded. `acts_on` is for
+    an edit that moves no other element."""
+    made: list[StructureChange] = []
 
+    def edit(result: DocumentResult) -> list[StructureChange]:
+        made.append(make(result))
+        return made
 
-def _open_decisions(result: DocumentResult) -> int:
-    from readablestem.core import triage
-
-    return triage.open_decisions(result.fixes)
+    result, owned_id = write_review(
+        request, job_id, user, version, edit, kind="structure", acts_on=acts_on, decision=decision
+    )
+    return made[0], result, owned_id
 
 
 def back_to_page(owned_id: str, number: int) -> RedirectResponse:
-    """The Split View of the owned job on page `number` (1-based), at the page tools.
+    """The review screen of the owned job on page `number` (1-based), at the page tools.
     `owned_id` is the id of the row the ownership check found, never the request's."""
     from readablestem.web.routes.split import review_url
 
@@ -196,9 +144,9 @@ def _page_action(
     count = _owned_page_count(request, job_id, user)
     page = page_number(number, count)
 
-    def make(result: DocumentResult, job: Job, session: Session) -> StructureChange:
-        pages = page_edits.page_count(result, job.page_count)
+    def make(result: DocumentResult) -> StructureChange:
         if action == "omit":
+            pages = page_edits.page_count(result, count)
             return page_edits.omit_page(result, page, pages=pages)
         return page_edits.restore_page(result, page)
 
@@ -263,7 +211,7 @@ def _invalid_screen(
     right: str = "",
     bottom: str = "",
 ) -> Response:
-    """The Split View on `page` (1-based) again, status 422, with the page tools open and
+    """The review screen on `page` (1-based) again, status 422, with the page tools open and
     the error beside the field it is about, what was typed kept."""
     from readablestem.web.routes.split import split_page
 
@@ -333,7 +281,7 @@ def edit_element(
         raise PageError(404, *NOT_FOUND)
     page, element_id = _page_of(request, job_id, user, element_id)
 
-    def make(result: DocumentResult, job: Job, session: Session) -> StructureChange:
+    def make(result: DocumentResult) -> StructureChange:
         if action == "text":
             return page_edits.edit_text(result, element_id, text)
         if action == "role":
@@ -531,7 +479,7 @@ def add_region(
             enforce(request, "reread", job.user_id)
             read = _read_new_equation(request, job, user, result, page, box, layer, png)
 
-        def make(result: DocumentResult, job: Job, session: Session) -> StructureChange:
+        def make(result: DocumentResult) -> StructureChange:
             if read is not None:
                 return page_edits.add_equation(result, page, box, layer, png, read)
             return page_edits.add_figure(result, page, box, alt, png)
@@ -685,7 +633,7 @@ def read_again(
             job_id,
             user,
             version,
-            lambda stored, job, session: page_edits.read_again(stored, reading, read, fresh=asked),
+            lambda stored: page_edits.read_again(stored, reading, read, fresh=asked),
             decision=False,
             acts_on=lambda stored: written_with(stored, element_id),
         )
@@ -714,7 +662,7 @@ def not_an_equation(
     try:
         decided: list[str | None] = []
 
-        def make(result: DocumentResult, job: Job, session: Session) -> StructureChange:
+        def make(result: DocumentResult) -> StructureChange:
             real = element_ref(result, element_id)
             decisions = queue.decisions(result)
             nxt = queue.next_open(decisions, queue.find(decisions, real))
@@ -738,64 +686,6 @@ def not_an_equation(
 
 
 # --------------------------------------------------------------------------- tables (T3-11)
-
-
-def write_review(
-    request: Request,
-    job_id: str,
-    user: CurrentUser,
-    version: str,
-    make: Callable[[DocumentResult], list[ReviewChange]],
-    *,
-    kind: str,
-    acts_on: Callable[[DocumentResult], Collection[str]] | None = None,
-) -> tuple[list[ReviewChange], DocumentResult, str]:
-    """Review decisions as one write, as the decision route makes them: lock the job, apply
-    `make` to the stored result, store a `ReviewEdit` for each fix it changed, count the
-    write. Returns the id of the owned job row too (what a redirect is built from, never
-    the request's). `acts_on`: the elements the write may change (a table and its equations,
-    every item of the kind a many-item action writes); a write since the page was drawn that
-    touched none of them does not refuse it (`routes.review.refuse_stale`). Raises
-    ReviewStale, ReviewInvalid (nothing saved; both carry that id as `job_id`) or a
-    PageError."""
-    ctx = get_ctx(request)
-    with (
-        session_scope(ctx.factory) as session,
-        notation.in_force(ctx.factory, ctx.settings, job_id),
-    ):
-        job = job_access(session, job_id, user, REVIEW, lock=True)
-        require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
-        refuse_stale(session, job, version, acts_on(result) if acts_on else None)
-        try:
-            changes = make(result)
-        except ReviewInvalid as exc:
-            exc.job_id = job.id
-            raise
-        output.output_changed(job, output.DECISION)  # the file is made again when asked for
-        written = store_change(request, job, result, changes)
-        restart_owner_clock(job, user, ctx.settings, request)
-        outcomes.record_write(
-            session,
-            ctx.settings,
-            user_id=user.id,
-            job=job,
-            result=result,
-            changes=changes,
-            write_mode=kind,
-        )
-        session.add_all(_review_edit(job.id, user, c, written) for c in changes)
-        events.add_decision(
-            session,
-            ctx.settings,
-            user_id=user.id,
-            job=job,
-            kind=kind,
-            changed=len(changes),
-            open_after=_open_decisions(result),
-        )
-        owned_id = job.id
-    return changes, result, owned_id
 
 
 def _stale_now(
@@ -877,13 +767,20 @@ def read_cell(
     if read.equation is None or not read.equation.latex.strip():
         return refuse(NOT_READ)
     form = {"change": "cell", "row": row, "col": col, "cell": read.equation.latex}
+    made: list[ReviewChange] = []
+
+    def make(stored: DocumentResult) -> list[ReviewChange]:
+        made.append(apply_review(stored, element_id, "edit", form))
+        made[0].after[MODEL_READ_KEY] = True  # the record says the model read it (T3-6)
+        return made[0].every
+
     try:
-        changes, result, owned_id = write_review(
+        _, owned_id = write_review(
             request,
             job_id,
             user,
             version,
-            lambda stored: _marked_model_read(apply_review(stored, element_id, "edit", form)).every,
+            make,
             kind="single",
             acts_on=lambda stored: written_with(stored, element_id),
         )
@@ -894,11 +791,10 @@ def read_cell(
         # differs from the PDF, for the reviewer to correct or to use anyway.
         log_event(logger, "review_invalid", job_id=job_id, action="read_cell")
         return _invalid_page(request, job_id, user, element_id, exc)
-    change = changes[0]
     log_event(
         logger, "review", job_id=job_id, element_id=element_id, action="edit", change="read_cell"
     )
-    message = "The cell was read.  " + done_message(change, element)
+    message = "The cell was read.  " + done_message(made[0], element)
     flash(request, message, element_id=element_id, kind="success")
     from readablestem.web.routes.split import review_url
 
@@ -906,9 +802,3 @@ def read_cell(
 
 
 NOT_READ = "This cell could not be read as math. Type the LaTeX yourself."
-
-
-def _marked_model_read(change: ReviewChange) -> ReviewChange:
-    """A cell the model read, marked as such in the record (T3-6)."""
-    change.after[MODEL_READ_KEY] = True
-    return change

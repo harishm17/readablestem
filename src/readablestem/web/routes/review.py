@@ -62,7 +62,6 @@ from readablestem.web.deps import (
     ELEMENT_ID,
     CurrentUser,
     PageError,
-    SentFields,
     UserDep,
     flash,
     get_ctx,
@@ -96,6 +95,7 @@ from readablestem.web.review import (
     USE_LOCAL_NOTE,
     WRITE_KEY,
     FieldError,
+    GroupOutcome,
     HeadingPlace,
     ReviewChange,
     ReviewInvalid,
@@ -144,6 +144,8 @@ from readablestem.web.views import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+Change = ReviewChange | StructureChange
 
 DONE_MESSAGES = {
     "accept": "Kept as it is.",
@@ -1224,8 +1226,8 @@ def decider_names(
     request: Request, job_id: str, user: CurrentUser, decided: set[str]
 ) -> dict[str, str]:
     """For each of the `decided` elements that someone else decided last, the words that
-    name them (`shares.names_of`): the review screen says it
-    through this, so it never says "by you" for another person's decision."""
+    name them (`shares.names_of`), so the review screen never says "by you" for another
+    person's decision."""
     if not decided:
         return {}
     with session_scope(get_ctx(request).factory) as session:
@@ -1443,6 +1445,123 @@ def refuse_stale(
         raise ReviewStale(job.id, changed)
 
 
+def write_review(
+    request: Request,
+    job_id: str,
+    user: CurrentUser,
+    version: str,
+    make: Callable[[DocumentResult], Sequence[Change] | None],
+    *,
+    kind: str,
+    acts_on: Callable[[DocumentResult], Collection[str]] | None = None,
+    decision: bool = True,
+) -> tuple[DocumentResult, str]:
+    """One write of the review, as one transaction: lock the job row, refuse a form from an
+    out-of-date page, let `make` change the stored result, store a `ReviewEdit` for each change
+    and count the write. Every decision (`kind` "single" or "group") and every edit of the page
+    ("structure") goes through here. Returns the result as written and the id of the owned job
+    row, which a redirect is built from, never from the request's.
+
+    `make` returns what it changed: None writes nothing, and an empty list stores the result
+    with nothing to record (a group taken apart). `acts_on`: the elements the write may change
+    (`refuse_stale`); without it any write since the page was drawn refuses this one.
+    `decision` False: not a decision in the usage counts (an item read again). Raises
+    ReviewStale, ReviewInvalid (nothing saved; both carry the owned id as `job_id`), a
+    LookupError from `make` or a PageError."""
+    ctx = get_ctx(request)
+    with (
+        session_scope(ctx.factory) as session,
+        notation.in_force(ctx.factory, ctx.settings, job_id),
+    ):
+        job = job_access(session, job_id, user, REVIEW, lock=True)
+        require_done(job)
+        result = DocumentResult.model_validate(job.result_json or {})
+        refuse_stale(session, job, version, acts_on(result) if acts_on else None)
+        open_before = triage.open_decisions(result.fixes)
+        try:
+            changes = make(result)
+        except ReviewInvalid as exc:
+            exc.job_id = job.id
+            raise
+        if changes:
+            for change in changes:
+                if isinstance(change, StructureChange):
+                    session.add_all(
+                        Blob(
+                            job_id=job.id,
+                            kind="crop",
+                            element_id=element_id,
+                            media_type="image/png",
+                            content=png,
+                        )
+                        for element_id, png in change.crops.items()
+                    )
+            structure = kind == "structure"
+            # The file is made again when asked for.
+            output.output_changed(job, output.PAGE_EDIT if structure else output.DECISION)
+            written = store_change(request, job, result, changes)
+            restart_owner_clock(job, user, ctx.settings, request)
+            outcomes.record_write(
+                session,
+                ctx.settings,
+                user_id=user.id,
+                job=job,
+                result=result,
+                changes=changes,
+                write_mode=kind,
+            )
+            if decision:
+                still_open = triage.open_decisions(result.fixes)
+                events.add_decision(
+                    session,
+                    ctx.settings,
+                    user_id=user.id,
+                    job=job,
+                    kind=kind,
+                    changed=1 if kind == "single" else len(changes),
+                    # "Review completed" only when this edit closed the last decision: an edit
+                    # to a document that asked for none is not a finished review.
+                    open_after=1 if structure and not open_before else still_open,
+                )
+            session.add_all(_review_edit(job.id, user, c, written) for c in changes)
+        elif changes is not None:
+            store_change(request, job, result, changes)
+        return result, job.id
+
+
+# The fields of an item's form (`web.review.apply_review` says what each kind takes).
+DECISION_FIELDS = frozenset(
+    {
+        "latex",
+        "alt",
+        "decorative",
+        "level",
+        "change",  # a table's: `TABLE_CHANGES`
+        "row",
+        "col",
+        "cell",
+        "header_row",
+        "header_col",
+        "long_description",
+        "facts",
+        "remove_data_table",
+        "description",
+        "origin",  # a choice pressed on the card (`review.CHOICE_ORIGINS`)
+        "acknowledge",  # "Keep without a description"
+    }
+)
+
+
+async def decision_fields(request: Request) -> dict[str, str]:
+    """The fields of an item's form that were sent. An emptied box is sent empty ("remove it"),
+    and one that was not sent was not changed; a `Form()` parameter cannot tell the two apart."""
+    sent = await request.form()
+    form = {k: v for k in DECISION_FIELDS if isinstance(v := sent.get(k), str)}
+    if "long_description" in form:
+        form["long_description"] = typed_list(form["long_description"])
+    return form
+
+
 @router.post("/jobs/{job_id}/review/{element_id}", dependencies=[Depends(require_csrf)])
 @submit_once("review.decide")
 def review_action(
@@ -1450,109 +1569,66 @@ def review_action(
     job_id: str,
     element_id: str,
     user: UserDep,
-    fields: SentFields,
+    form: Annotated[dict[str, str], Depends(decision_fields)],
     action: Annotated[str, Form()] = "",
-    latex: Annotated[str | None, Form()] = None,
-    alt: Annotated[str | None, Form()] = None,
-    decorative: Annotated[str | None, Form()] = None,
-    level: Annotated[str | None, Form()] = None,
-    change: Annotated[str | None, Form()] = None,
-    row: Annotated[str | None, Form()] = None,
-    col: Annotated[str | None, Form()] = None,
-    cell: Annotated[str | None, Form()] = None,
-    header_row: Annotated[str | None, Form()] = None,
-    header_col: Annotated[str | None, Form()] = None,
-    # Figures with long descriptions on (web.review `_edited_details`).
-    long_description: Annotated[str | None, Form()] = None,
-    facts: Annotated[str | None, Form()] = None,
-    remove_data_table: Annotated[str | None, Form()] = None,
-    description: Annotated[str | None, Form()] = None,
-    origin: Annotated[str | None, Form()] = None,
-    acknowledge: Annotated[str | None, Form()] = None,  # "Keep without a description"
     version: Annotated[str, Form()] = "",
 ) -> Response:
-    """One decision on one fix; when it is a group's key, one decision for every member of
-    that group still waiting: the places of a page with the same doubt and the same answer
-    ("sg-p1-e4") or the pages kept as pictures ("pg-p2-e0").
+    """One answer: on an item, on a group of places or pages (by its key), or one of the two
+    writes on an equation's card that are not decisions. Element ids look like "p3-e12", so a
+    group's key cannot be one.
 
-    Element ids look like "p3-e12", so a group key cannot be one.
-    Sharing the route keeps a single CSRF-checked, ownership-checked way to change a
-    review. The fields are
-    passed on only when the form sent them: Accept refuses a changed one
-    (`web.review.apply_review`), and a field that was not sent was not changed. A table
-    edit says what it changes (`change`: "cell" with `row`, `col` and `cell`, "headers"
-    with the `header_row` and `header_col` boxes, or "use_local"). `version` is the
-    job's `result_version` the form was made from: a form made before another tab
-    changed the review is refused with a 409 (`web.review.is_stale`).
-    """
+    Sharing the route keeps a single CSRF-checked, ownership-checked way to change a review.
+    `version` is the job's `result_version` the form was made from: a form made before another
+    tab changed what it is about is refused with a 409 (`refuse_stale`)."""
     if not ELEMENT_ID.match(element_id):
         raise PageError(404, *NOT_FOUND)
     if is_page_group_key(element_id) or is_same_group_key(element_id):
-        return _one_answer_action(request, job_id, element_id, user, action, version)
+        return _answer_group(request, job_id, element_id, user, action, version)
     if action in {REREAD, NOT_EQUATION}:
-        # "Ask the model to read it again" and "Not an equation" on an equation card: writes of the
-        # item, not decisions on its fix (`routes.edits`).
-        from readablestem.web.routes import edits as item_edits
+        from readablestem.web.routes import edits
 
-        if action == REREAD:
-            return item_edits.read_again(request, job_id, element_id, user, version)
-        return item_edits.not_an_equation(request, job_id, element_id, user, version)
-    sent = {
-        "latex": latex,
-        "alt": alt,
-        "decorative": decorative,
-        "level": level,
-        "change": change,
-        "row": row,
-        "col": col,
-        "cell": cell,
-        "header_row": header_row,
-        "header_col": header_col,
-        "long_description": long_description and typed_list(long_description),
-        "facts": facts,
-        "remove_data_table": remove_data_table,
-        "description": description,
-        "origin": origin,  # a choice pressed on the card (`review.CHOICE_ORIGINS`)
-        "acknowledge": acknowledge,
-    }
-    # An emptied box is sent empty ("remove it"), not left out (`deps.form_fields`).
-    form = {
-        name: "" if value is None else value
-        for name, value in sent.items()
-        if value is not None or name in fields
-    }
+        write = edits.read_again if action == REREAD else edits.not_an_equation
+        return write(request, job_id, element_id, user, version)
+    return _answer_item(request, job_id, element_id, user, action, form, version)
+
+
+def _answer_item(
+    request: Request,
+    job_id: str,
+    element_id: str,
+    user: CurrentUser,
+    action: str,
+    form: dict[str, str],
+    version: str,
+) -> Response:
+    """One decision on one fix. `form` holds only the fields that were sent
+    (`decision_fields`): Accept refuses a changed one (`web.review.apply_review`)."""
     # "Use my edit anyway": an edit the reviewer chose to use although it differs from
     # the PDF's text where that changes the meaning (web.edit_check).
     anyway = action == EDIT_ANYWAY
     # "Save for later" on a figure: the edit is saved and the item keeps waiting.
     keep_open = action == SAVE_ONLY
     action = "edit" if anyway or keep_open else action
-    ctx = get_ctx(request)
+    style = ""
+    made: list[ReviewChange] = []
+
+    def acts_on(result: DocumentResult) -> list[str]:
+        nonlocal element_id
+        element_id = element_ref(result, element_id)
+        return written_with(result, element_id)
+
+    def make(result: DocumentResult) -> list[ReviewChange]:
+        nonlocal style, made
+        style = _style_chosen(result, element_id, action, form)
+        made = apply_review(
+            result, element_id, action, form, anyway=anyway, keep_open=keep_open
+        ).every
+        return made
+
     try:
-        with (
-            session_scope(ctx.factory) as session,
-            notation.in_force(ctx.factory, ctx.settings, job_id),
-        ):
-            job = job_access(session, job_id, user, REVIEW, lock=True)
-            owned_id = job.id  # redirects are built from the owned row, not the request
-            require_done(job)
-            result = DocumentResult.model_validate(job.result_json or {})
-            element_id = element_ref(result, element_id)
-            refuse_stale(session, job, version, written_with(result, element_id))
-            style = _style_chosen(result, element_id, action, form)
-            change_made = apply_review(
-                result,
-                element_id,
-                action,
-                form,
-                anyway=anyway,
-                keep_open=keep_open,
-            )
-            output.output_changed(job, output.DECISION)  # the file is made again when asked for
-            written = store_change(request, job, result, change_made.every)
-            restart_owner_clock(job, user, get_ctx(request).settings, request)
-            _decision_events(request, session, user, job, result, "single", change_made.every)
-            session.add_all(_review_edit(job.id, user, c, written) for c in change_made.every)
+        result, owned_id = write_review(
+            request, job_id, user, version, make, kind="single", acts_on=acts_on
+        )
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as stale:
@@ -1570,36 +1646,37 @@ def review_action(
         known = action in STATUS_FOR_ACTION or action == DESCRIBE
         log_event(logger, "review_invalid", job_id=job_id, action=action if known else "unknown")
         return _invalid_page(request, job_id, user, element_id, exc)
+    change = made[0]
     log_event(
         logger,
         "review",
         job_id=job_id,
         element_id=element_id,
         action=action,
-        status=change_made.fix.status.value,
+        status=change.fix.status.value,
         # A table edit's kind (a fixed code: anything else was refused).
-        change=change if change in TABLE_CHANGES and action == "edit" else None,
-        anyway=change_made.anyway,
+        change=form.get("change")
+        if form.get("change") in TABLE_CHANGES and action == "edit"
+        else None,
+        anyway=change.anyway,
     )
-    table = change_made.fix.kind is Kind.TABLE
     element = next((e for e in result.elements if e.id == element_id), None)
-    message = style or done_message(change_made, element, result.origin)
-    message += _moved_message(change_made.moved, item_numbers(result))
+    message = style or done_message(change, element, result.origin)
+    message += _moved_message(change.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
-    if (table and action == "edit") or change_made.kept_open or action == DESCRIBE:
+    table = change.fix.kind is Kind.TABLE
+    if (table and action == "edit") or change.kept_open or action == DESCRIBE:
         # A table is often changed more than once (a header, then a cell), and a figure saved
         # without deciding is still waiting: the reviewer stays on the item and sees it as it is
         # now.
-        from readablestem.web.routes.split import review_url
-
-        item = change_made.fix.element_id  # the stored fix's id, not the path's
-        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-    group = _group_still_open(result, element_id)
-    if group is not None:
+        stay = change.fix.element_id  # the stored fix's id, not the path's
+    else:
         # One member of a group, decided on its own: back to the group while some of it waits.
+        stay = _group_still_open(result, element_id)
+    if stay is not None:
         from readablestem.web.routes.split import review_url
 
-        return RedirectResponse(review_url(owned_id, item=group), status_code=303)
+        return RedirectResponse(review_url(owned_id, item=stay), status_code=303)
     return _split_redirect(owned_id, result, element_id)
 
 
@@ -1622,13 +1699,8 @@ def _style_chosen(
     return ""
 
 
-def _one_answer_action(
-    request: Request,
-    job_id: str,
-    group_key: str,
-    user: CurrentUser,
-    action: str,
-    version: str = "",
+def _answer_group(
+    request: Request, job_id: str, group_key: str, user: CurrentUser, action: str, version: str
 ) -> Response:
     """The one answer of a group, for every place of it still waiting
     (`web.review.apply_to_waiting`): pages (or handwriting) kept as pictures are kept, marked
@@ -1637,36 +1709,40 @@ def _one_answer_action(
     showed: a place that changed since refuses it (`refuse_stale`)."""
     same = is_same_group_key(group_key)
     other = same and action == OTHER_READING
-    doubt = None
+    doubt: SharedDoubt | None = None
+    waited = 0
+    done = GroupOutcome([], [])
+
+    def refused(message: str) -> ReviewInvalid:
+        return ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
+
+    def make(result: DocumentResult) -> list[ReviewChange] | None:
+        nonlocal doubt, waited, done
+        doubt = doubt_shared(result, group_key) if other else None
+        if other and doubt is None:
+            raise refused("Open each place to answer it on its own.")
+        waited = sum(f.pending for f in group_members(result, group_key))
+        done = apply_to_waiting(result, group_key, other=other)
+        # Nothing left to decide is no write. The other reading refused for every place is one:
+        # each is a question of its own now.
+        return done.changes if done.changes or other else None
+
     try:
         if not other and action != ("accept" if same else "reject"):
-            message = (
+            raise refused(
                 "Keep all of them, or open one to answer it on its own."
                 if same
                 else "Choose “Keep”: these pictures have nothing else to accept."
             )
-            raise ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
-        with session_scope(get_ctx(request).factory) as session:
-            job = job_access(session, job_id, user, REVIEW, lock=True)
-            owned_id = job.id  # redirects are built from the owned row, not the request
-            require_done(job)
-            result = DocumentResult.model_validate(job.result_json or {})
-            members = [m.element_id for m in group_members(result, group_key)]
-            refuse_stale(session, job, version, members)
-            doubt = doubt_shared(result, group_key) if other else None
-            if other and doubt is None:
-                message = "Open each place to answer it on its own."
-                raise ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
-            waited = [f for f in group_members(result, group_key) if f.pending]
-            outcome = apply_to_waiting(result, group_key, other=other)
-            if outcome.changes:  # nothing left to decide: no write, no re-render
-                output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                written = store_change(request, job, result, outcome.changes)
-                restart_owner_clock(job, user, get_ctx(request).settings, request)
-                _decision_events(request, session, user, job, result, "group", outcome.changes)
-                session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
-            elif other:  # refused for every place: each is a question of its own now
-                store_change(request, job, result, [])
+        result, owned_id = write_review(
+            request,
+            job_id,
+            user,
+            version,
+            make,
+            kind="group",
+            acts_on=lambda stored: [m.element_id for m in group_members(stored, group_key)],
+        )
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as exc:
@@ -1675,17 +1751,17 @@ def _one_answer_action(
         log_event(logger, "review_invalid", job_id=job_id, action="group_unknown")
         return _invalid_page(request, job_id, user, group_key, exc)
     log_event(
-        logger, "review_one_answer", job_id=job_id, group=group_key, changed=len(outcome.changes)
+        logger, "review_one_answer", job_id=job_id, group=group_key, changed=len(done.changes)
     )
-    n = len(waited) - len(outcome.left)
+    n = waited - len(done.left)
     if n and same:
         message = f"Changed {n} to {doubt.other}." if doubt else f"Kept {n} as they are."
-        if outcome.left:
-            message += f" {len(outcome.left)} left to answer one by one."
+        if done.left:
+            message += f" {len(done.left)} left to answer one by one."
     elif n:
         kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
         message = f"{kept}, marked “Not converted”."
-    elif outcome.left:
+    elif done.left:
         message = "Nothing changed: answer each place on its own."
     else:
         message = "Nothing changed: none of these were waiting for an answer."
@@ -1695,39 +1771,12 @@ def _one_answer_action(
         element_id=CARD_FLASH + group_key,
         kind="success" if n else "info",
     )
-    if other and outcome.left:  # they come next
+    if other and done.left:  # they come next
         from readablestem.web.routes.split import review_url
 
-        item = outcome.left[0].element_id
+        item = done.left[0].element_id
         return RedirectResponse(review_url(owned_id, item=item), status_code=303)
     return _split_redirect(owned_id, result, group_key)
-
-
-def _decision_events(
-    request: Request,
-    session: Session,
-    user: CurrentUser,
-    job: Job,
-    result: DocumentResult,
-    kind: str,
-    changes: list[ReviewChange],
-) -> None:
-    """Usage events of a review write (web/events.py), in its transaction and before its
-    ReviewEdits are made: `decision_outcome` for what it did (`web.outcomes`),
-    `decision_made`, and `review_completed` when no decision is left open."""
-    settings = get_ctx(request).settings
-    outcomes.record_write(
-        session, settings, user_id=user.id, job=job, result=result, changes=changes, write_mode=kind
-    )
-    events.add_decision(
-        session,
-        settings,
-        user_id=user.id,
-        job=job,
-        kind=kind,
-        changed=1 if kind == "single" else len(changes),
-        open_after=triage.open_decisions(result.fixes),
-    )
 
 
 MOVED_NAMED = 5  # name up to this many moved headings; count any more
@@ -1757,9 +1806,7 @@ def drop_crops(session: Session, job_id: str, element_ids: list[str]) -> None:
         )
 
 
-def _review_edit(
-    job_id: str, user: CurrentUser, change: ReviewChange | StructureChange, version: int
-) -> ReviewEdit:
+def _review_edit(job_id: str, user: CurrentUser, change: Change, version: int) -> ReviewEdit:
     """One fix's change. Its `after` snapshot also records the review version the write
     made (`web.review.WRITE_KEY`): the edits of the last write are the ones Undo puts
     back."""

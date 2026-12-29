@@ -179,7 +179,7 @@ class ReviewInvalid(Exception):
         # meaning: the form offers "Use my edit anyway" (`apply_review(..., anyway=True)`).
         self.override = False
         # The id of the job row the write found for its owner, set by the writer
-        # (`routes/edits.write_review`, `write_structure`) once the ownership check has
+        # (`routes.review.write_review`) once the ownership check has
         # passed: a redirect after a refusal is built from it, never from the request.
         self.job_id = ""
 

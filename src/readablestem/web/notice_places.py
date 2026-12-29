@@ -11,7 +11,7 @@ that out again each time from the result as it is now:
   "Table 3", "Page 4");
 - `snippet`: for a notice about a paragraph, its first words, so two notices on one page
   are told apart;
-- `query`: the Split View address of its place (the part after `/jobs/{id}/review?`): the
+- `query`: the review screen address of its place (the part after `/jobs/{id}/review?`): the
   item's own panel when the element has a fix, a panel for the notice when it is about
   text (`note=<code>:<element id>`, with a mark on the page), the page when it is about a
   page, nothing when it is about the whole document.
@@ -54,7 +54,7 @@ class Place:
     notice: Notice
     names: tuple[str, ...] = ()
     snippet: str = ""
-    query: str = ""  # "page=3&note=link_text_unclear%3Ap3-e4": the Split View address
+    query: str = ""  # "page=3&note=link_text_unclear%3Ap3-e4": the review screen address
     key: str = ""  # "link_text_unclear:p3-e4", the `note` of a notice about text
 
     @property
@@ -118,7 +118,7 @@ def place_of(
     fixes: dict[str, Fix],
     labels: dict[str, str],
 ) -> Place:
-    """The names and the Split View address of one notice."""
+    """The names and the review screen address of one notice."""
     shown = notice.page + 1 if notice.page is not None else None
     page = f"page={shown}" if shown is not None else ""
     element = elements.get(notice.element_id or "")
