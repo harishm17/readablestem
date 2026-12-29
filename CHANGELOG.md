@@ -1,112 +1,66 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
+- **Every page of a PDF is read the same way,** typed, scanned, handwritten or only a drawing. There is no box to
+  check for scans, no file held for a question and no “Read the pages” button.
 - Scanned pages that lie on their side or upside down are turned upright before they are read.
-- The check of every finished page against its picture costs a little over half of what it did (1.2 cents a page, not
-  1.8) and finds as much: 27 of 35 known faults, and nothing on 36 pages without one.
-- A new account's document is read as fast as everybody else's. Its daily limit used to let at most four pages be read at a
-  time, not eight, because each page set aside twice what the dearest page has cost.
-- Up to 16 pages of a document are read at a time, not 8: a 50-page file takes about four minutes, not five.
+- Up to 16 pages of a document are read at a time, not 8, also on a new account, which had at most four. A 50-page file
+  takes about four minutes.
+- The check of every finished page against its picture costs 1.2 cents a page, not 1.8, and finds as much: 27 of 35
+  known faults, and nothing on 36 pages without one. When it finds more than it can list, a note says so.
+- “Try again” and “Convert it again” ask the model only what it has not answered for the document yet, also after a new
+  version of the site.
+- **One review screen.** The list view is gone, and what only it did is on the screen: “All items” lists every item and
+  page with its state, and “Details” has what the checks found. Addresses of the old list lead to the same item.
+  LaTeX and Word documents use the same screen.
+- “Accept many equations”, “Accept many figures”, “Accept all … tables with no problem found”, the Symbols screen and
+  the card for a heading that repeats are gone: a document has a handful of questions now. Answers given that way stay.
+- Going back to an item and choosing another answer saves it. It was taken for a second click on the first one.
+- You are no longer asked about an exam in a file without a described figure, nor about a language that was detected, and
+  the page reader's notes are no longer things to do, except values estimated from a chart.
+- The check of a typed page against the file's own text also sees a sign or number changed at the start or the end of a
+  line (“-5” read as “5”) or in a table, and pages that lie sideways. When neither check of a page could be made, you
+  are asked to compare it with the original.
+- A correct edit of an equation inside a list item or a paragraph is no longer refused, and “could not be checked
+  automatically” is no longer said of an equation on a page with its own text.
 - Listen reads the bonds of a formula in a reaction as bonds: “C H 2 double bond C H 2”, not “equals”.
-- Word export: a binomial coefficient is no longer written as a fraction with a line. The lines between the
-  columns and rows of a matrix are kept, and so are the numbers in front of a nuclide.
-- The check of a typed page against the file's own text also sees a sign or a number that was changed at the start or
-  the end of a line (“-5” read as “5”), and a sign that was changed in a table.
-- When neither of the two checks of a typed page could be made, you are asked to compare that page with the original.
-  Neighboring pages are one question. When only one could be made, a note says which.
-- When the second look at a page finds more than it can list, a note says that there was more.
-- A page that lies sideways is compared with the file's own text like any other. Text that was missing from its
-  reading is put back or pointed out.
-- When a figure could not be looked at again up close, a note on it says that its description comes from the first
-  reading.
-- A table that goes on over a page break has its column headers on every page again, and the later part is
-  named “…, continued”.
-- Word files: headings, quotations, code, definitions and tables inside a table cell or a note are read. They were
-  left out, and the count of words not read said 0. That count now includes every word that is not on the page.
-- Word and LaTeX files: words beside a formula in a table cell keep their signs. “25% off $80” lost the % and the
-  $, and “file_name” its underscore, on the page, in Listen, in Word and in EPUB. The same holds for a
-  cell you edit.
-- `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
-  to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
-  `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
-- **For people who run the project:** an upload that did not fit what a person or the service may store is logged as
-  `upload_rejected` once, not twice.
-- **For people who run the project:** the OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to
-  start and says what to set; `anthropic` and no value work as before. It ran without the page reader,
-  and nobody had measured how accurate it was. `OPENAI_API_KEY`, `MAIN_MODEL` and `CHEAP_MODEL` are no
-  longer read (`ANTHROPIC_MAIN_MODEL` and `ANTHROPIC_CHEAP_MODEL` are), `eval pipeline` has no
-  `--provider` and no `--judge-provider`, and the `openai` package is not installed. Documents an OpenAI
-  model converted still open, with their cost.
-- "Try again" and "Convert it again" ask the model only what it has not answered for the document yet,
-  for equations, figures and tables as for whole pages, also after a new version of the site. Before,
-  a new version asked for every equation, figure and table again. An answer that failed is asked for again.
-- From 2027-01-04 the answers about equations, figures and tables stay with a finished document until it is
-  deleted, like those about its pages. The privacy page says so.
-- Scanned and handwritten pages are always read, like typed ones. There is no box to check, no file held for a
-  question and no "Read the pages" button; the finished page still says it was read from a picture. A file that
-  waited for that question keeps its page and can be converted from it. `readablestem convert` reads them too
-  (`FEATURE_IMAGE_PAGES=false` turns it off).
-- An equation set on its own line inside a list item or a paragraph keeps only its own characters from the PDF, or
-  none, so a correct edit of it is no longer refused and the review no longer says that text is missing.
-- A long file on a new account can be continued on as many days as it needs: a stop for the day's limit uses none
-  of the three tries. It says that the account's own limit was reached, and the time until the document is deleted
-  starts again when more of it is converted.
-- Edits made by hand stay when a document stopped by the day's limit, or canceled, is continued.
-- "This equation could not be checked automatically" is no longer said of an equation on a page with its own text.
-- One wrong file among several no longer stops the others: they are sent, and it is named with the reason.
-- After an upload of several files, the next step is first the file that waits for its pages.
-- The exam choice is only asked about in a file with a described figure. The page reader's notes stand beside their
-  page and are no longer things to do, except values estimated from a chart. The language is asked only when it was
-  not detected, or the text is in several.
-- Today's pages are one number everywhere: the limit that ends first. The page for accessibility offices states it.
-- The sample says what it holds and offers "Compare with the PDF".
-- “Accept many equations”, “Accept many figures”, “Accept all … tables with no problem found” and the Symbols screen
-  are gone: a document has a handful of questions now, and each is answered on its own. Answers given that way
-  before stay as they are, on the record too.
-- The card that asked once for a heading that repeats is gone; no conversion has made one since 5 December 2026. A
-  document that still holds one opens with its headings as they were suggested.
-- Going back to an item in the review and choosing another answer is no longer taken for a second click on the first
-  one, which saved nothing and said nothing.
-- There is one review screen. The list view is gone, and what only it did is on the screen: “All items” under a
-  question lists every item with its state (waiting, optional, answered or accepted) and every page, each a
-  link; “Details” has what the checks found, the words round an equation and what was read each time.
-  Addresses of the old list lead to the same item.
-- A LaTeX or Word document is reviewed on the same screen, without a page beside the question, and its
-  sentences say “LaTeX source” or “Word file” where they said “PDF”.
-- The pictures of the next question are no longer drawn ahead; each is drawn when its question is opened.
-- The address `/app/upload/{id}`, which only led on to the batch page for an hour after an upload, is gone.
-- A typed page is no longer said to have been read from a picture because of a drawing or a little ink on it:
-  the note, with its picture of the page, stands only where the page is a scan, or where handwriting was
-  found and read. Two chapters of a textbook lose three such notes, and their files are 16 and 60 percent
-  smaller.
-- A page kept as a picture shows its typed words as the file stores them, such as the title on a photograph.
-- A page that holds only a drawing is read like any other. It was kept as a picture unless the box for scanned
-  pages was ticked.
-- **For people who run the project:** every page of a PDF with something on it is read by the page reader, and
-  this is no longer a choice. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` or `PAGE_READER_TYPED_PAGES` set to
-  false refuses to start and says to remove it. PDFs need a Claude model.
-- **For people who run the project:** the layout analysis, its table search, the table model and the page order
-  step are deleted; the page reader does their work. `pymupdf-layout` and `onnxruntime` are not installed, no model
-  file is downloaded, and an installation is about 145 MB smaller. `make table-model` is gone, and `make fuzz-tables`
-  is `make fuzz-pdf`. `TABLE_SEARCH_UNLIMITED`, `PRELOAD_TABLE_MODELS`, `TABLE_MODEL_DIR` and a `page_order` entry in
-  `ANTHROPIC_STEP_MODELS` do nothing and can be removed.
-- **For people who run the project:** the older pass that read a scanned page into blocks is deleted; the page
-  reader reads those pages. `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`,
-  `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CHECKS` and
-  `ANTHROPIC_EFFORT_IMAGE_PAGES` are no longer read and can be removed. Documents it converted open as before.
-- **For people who run the project:** the steps that repaired boxes the layout analysis cut wrongly are deleted (one
-  formula in two boxes, a box that is no equation, answer options run together, maths cells read on their own), and
-  so is the separate model call for a table: tables are read with their page. No conversion reached them any more;
-  decisions they left in older documents stay and are answered as before. A conversion no longer keeps the glyphs
-  beside an equation either: the page's own check compares it with the file's text. A `table` entry in `ANTHROPIC_STEP_MODELS` does
-  nothing and can be removed.
-## Unreleased, render 22: figures on a phone
-
+- A table that goes on over a page break has its column headers on every page again, and the later part is named
+  “…, continued”.
 - On a phone a figure wider than the screen is shown whole. Tapping it, or reaching it with the Tab key, shows it full
-  size, and it scrolls sideways as before.
-- A finished document names the table with no headers above the download and links to it. A table whose page shows
-  none is told apart from one whose headers were not marked.
+  size.
+- A finished document names a table with no headers above the download and links to it.
+- A page is no longer said to have been read from a picture because of a drawing or a little ink on it, which made some
+  files several times larger. A page kept as a picture shows its typed words as the file stores them.
+- Word export: a binomial coefficient is no longer a fraction with a line, and the lines inside a matrix and the numbers
+  in front of a nuclide are kept.
+- Word files: headings, quotations, code, definitions and tables inside a table cell or a note are read, and the count of
+  words not read includes every word that is not on the page.
+- Word and LaTeX files: words beside a formula in a table cell keep their signs. “25% off $80” lost the % and the $.
+- A document stopped by the day's limit can be continued on as many days as it needs, keeps the edits made by hand, and
+  says that the account's own limit was reached.
+- One wrong file among several no longer stops the others, and the next step after several files is the one that waits
+  for its pages.
+- Today's pages are one number everywhere. The page for accessibility offices states the limit.
+- From 2027-01-04 the answers about equations, figures and tables stay with a finished document until it is deleted, like
+  those about its pages. The privacy page says so.
+
+For people who run the project:
+
+- `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` or `PAGE_READER_TYPED_PAGES` set to false refuses to start: PDFs are read by
+  the page reader and need a Claude model. `FEATURE_IMAGE_PAGES=false` still leaves scans unread.
+- The layout analysis, its table search, the table model, the page order step, the older pass over scans and the steps
+  that repaired their boxes are deleted. `pymupdf-layout` and `onnxruntime` are not installed, no model file is
+  downloaded, and an installation is about 145 MB smaller. Documents they converted open as before.
+- The OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to start and says what to set.
+- These settings are no longer read and can be removed: `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL`,
+  `TABLE_SEARCH_UNLIMITED`, `PRELOAD_TABLE_MODELS`, `TABLE_MODEL_DIR`, `ANTHROPIC_EFFORT_IMAGE_PAGES`,
+  `page_order` and `table` in `ANTHROPIC_STEP_MODELS`, and every `IMAGE_PAGES_…` setting but the two spending limits
+  (`IMAGE_PAGES_USD_PER_PAGE`, `IMAGE_PAGES_MAX_USD_PER_JOB`).
+- `readablestem eval` keeps one command, `eval burden`, the replay CI holds a pull request to. The evals of single steps,
+  the `gold` commands, `make reproduce` and `make table-model` are gone; the tag `evals-component-2026-12` has them.
+  `make fuzz-tables` is `make fuzz-pdf`.
+- An upload that did not fit what a person or the service may store is logged as `upload_rejected` once, not twice.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

@@ -357,6 +357,8 @@ So roll back across such a release only before anything was converted, and other
 
 | From | Back to the one before |
 |---|---|
+| 0.5.46 | At any time. The second look's count of further pages is lost when a result is saved, and a document stopped by the account's daily limit says "stopped for an unknown reason"; "Try again" works |
+| 0.5.45 | At any time |
 | 0.5.44 | At any time. Formulas in notes made since read as LaTeX |
 | 0.5.43 | Only if you must. Marks and footnote links in table cells with maths are lost when a result is saved; convert such documents again |
 | 0.5.42 | At any time. The day a person recorded their read-through is lost when a result is saved |
