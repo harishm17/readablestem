@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -133,7 +133,7 @@ IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
 # A display equation of a page the page reader built whose page has no text layer and whose box
-# is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
+# is usable (`image_page._add_equation`, not `typed`): the reader's LaTeX (`page_latex`) is the
 # proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
 # Without this reason the crop is the proposal. Reading it again replaces it with the next one.
 IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
@@ -144,13 +144,9 @@ IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
 # Whose reading `EquationFix.other_latex` is: the crop's (the reader's reading is the proposal), or
 # the page reader's (the crop's reading is the proposal, once read again).
 OtherSource = Literal["crop", "page_reader"]
-# Every element read from an image page whose last reader was not the configured page model
-# (the router's fallback answered): nothing else read the page, so what was made of it asks
-# (`fallback_not_reread`).
-IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
-# A figure element standing for a stretch of the page's ink that no block of the reading
-# accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
-# decision that says the reading left something out.
+# A figure element standing for a part of the page the reading left out
+# (`image_page.add_omitted_region`): its region is cropped, and it is a required decision that
+# says so.
 IMAGE_PAGE_OMISSION_REASON = "image page omission"
 
 # `Fix.reason` of a heading fix that is not a heading: its text is the same as the heading
@@ -264,14 +260,6 @@ class ModelCall(BaseModel):
         (`shared`), so it has no cost, tokens or time; who read the page stays."""
         nothing = dict.fromkeys(PAID_FIELDS, 0) | {"cost_usd": 0.0, "billed_unseen_usd": 0.0}
         return self.model_copy(update=nothing | {"shared": True})
-
-
-def answered_by(calls: Sequence[ModelCall]) -> str | None:
-    """The model that gave the answer of a request made with fallback: the last call that
-    answered, else the last call; None without calls."""
-    answered = [c for c in calls if c.outcome == "ok"]
-    last = answered[-1] if answered else (calls[-1] if calls else None)
-    return None if last is None else last.served_model
 
 
 class EquationFix(BaseModel):
@@ -1517,7 +1505,7 @@ class SecondLookSummary(BaseModel):
 
 
 class ImagePageRecord(BaseModel):
-    """What the image page pass did for one page (ADR 0007). Content-free: a code, counts,
+    """What reading one page from its picture gave (ADR 0007). Content-free: a code, counts,
     cost. `outcome` is "converted" or why the page stayed an image: a `ModelCall.outcome`
     code ("refused", "invalid_output", "timeout", "api_error", "budget_exceeded"), "empty"
     (no usable block), "no_image" (the page could not be drawn) or "error"."""
@@ -1534,10 +1522,10 @@ class ImagePageRecord(BaseModel):
     # The blocks by kind ("paragraph": 4) as the model gave them, and what became of them.
     by_kind: dict[str, int] = Field(default_factory=dict)
     illegible: int = 0  # "[illegible]" markers in the page's text
-    low_confidence: int = 0  # blocks the model called medium or low
+    low_confidence: int = 0  # (older results) blocks the model called medium or low
     kept_as_image: int = 0  # blocks whose LaTeX, grid or box could not be used
     omitted: int = 0  # regions of ink the blocks leave out: each a required decision
-    recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
+    recovered: int = 0  # (older results) blocks read from a left-out region's picture
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
     # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
@@ -1592,8 +1580,8 @@ class PageRoute(BaseModel):
 
 
 class ImagePagesSummary(BaseModel):
-    """The image page pass for a document (ADR 0007). Content-free; `cost_usd` is also in
-    `DocumentStats.cost_usd`."""
+    """The pages of a document read from their pictures (ADR 0007). Content-free;
+    `cost_usd` is also in `DocumentStats.cost_usd`."""
 
     pages: int = 0  # pages the model was asked about
     converted: int = 0
@@ -1749,7 +1737,7 @@ class DocumentResult(BaseModel):
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
+    # The pages read from their pictures (ADR 0007); None when none was, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The second look at the finished pages; None when the switch was off or no page was read
     # from its picture.

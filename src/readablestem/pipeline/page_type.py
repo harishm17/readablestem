@@ -2386,12 +2386,12 @@ def ink_stops(pages: Mapping[int, PageTypeResult]) -> dict[int, str]:
 
 
 def image_kind(page: PageTypeResult | PageType) -> str | None:
-    """What the image page pass reads this page as ("scanned", "handwritten" or "unread"), or
+    """What the page reader reads this page as ("scanned", "handwritten" or "unread"), or
     None when it does not read it (ADR 0007). The one predicate for every place that asks:
-    the pass itself (`image_page.kept_reads`) and the count (`count_image_pages`). A kept page
-    whose content is a picture or ink is read when the instructor asked for scans and
-    handwriting to be converted: a scanned or handwritten page, a picture of a page under a
-    text layer that does not cover it (`TEXT_NOT_COVERING`: a scan as far as the pass is
+    the route (`reader_route`) and the count (`count_image_pages`). A kept page
+    whose content is a picture or ink is read where the deployment reads scans
+    and handwriting: a scanned or handwritten page, a picture of a page under a
+    text layer that does not cover it (`TEXT_NOT_COVERING`: a scan as far as the reader is
     concerned), and an unread page of vector ink (notes under a typed title whose ink was not
     analysed, a page over the drawings cap). Not a full-page picture with a few typed
     characters and nothing hidden: it may be a title slide on a photo (`kept_reason`). Works
@@ -2411,7 +2411,7 @@ def image_kind(page: PageTypeResult | PageType) -> str | None:
 
 
 def reads_image(page: PageTypeResult | PageType) -> bool:
-    """Is this page one the image page pass reads (`image_kind`)?"""
+    """Is this page one the page reader reads (`image_kind`)?"""
     return image_kind(page) is not None
 
 
@@ -2419,7 +2419,7 @@ def keeps_text(page: PageTypeResult | PageType) -> bool:
     """A kept page whose visible typed text is still read (layout): a little text and a
     picture or ink of something unread (`unread_page`), or a text layer that does not cover
     the page's content (`TEXT_NOT_COVERING`: a watermark over handwriting, a stamp on a
-    scan). If the image page pass reads the page, what it reads replaces that text
+    scan). If the page reader reads the page, what it reads replaces that text
     (`pipeline.run`)."""
     reason = kept_reason(page)
     if not _visible_chars(page):
@@ -2692,7 +2692,7 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
 
 @dataclass(frozen=True)
 class ImagePageCount:
-    """How many pages the image page pass reads (`image_kind`), by kind, and `unanalysed`
+    """How many pages the page reader reads (`image_kind`), by kind, and `unanalysed`
     pages whose ink was not analysed, any of which may be one more."""
 
     scanned: int = 0
@@ -2711,7 +2711,7 @@ class ImagePageCount:
 
 
 def count_image_pages(pages: Iterable[PageTypeResult | PageType]) -> ImagePageCount:
-    """The count by kind of the pages the image page pass reads (`image_kind`) among classifier
+    """The count by kind of the pages the page reader reads (`image_kind`) among classifier
     results or page records: the one place a count is made, for the upload probe and for a stored
     result. A
     page the pass does not read whose ink was not analysed is counted apart: it may be

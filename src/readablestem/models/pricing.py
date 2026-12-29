@@ -218,7 +218,6 @@ RESERVATIONS: dict[tuple[str, str], float] = {
     # for at the model's output price (`reservation_usd`).
     ("figure", "claude-opus-5-6"): 0.13,
     ("figure", "claude-sonnet-5-6"): 0.065,
-    ("image_page", "claude-opus-5-6"): 0.142,  # 14: $0.0707
     ("table", "claude-opus-5-6"): 0.12,  # 12: $0.060
     ("table", "claude-sonnet-5-6"): 0.06,
     # The page steps are sized at what 99 of 100 calls stay under, not at twice the dearest: that
@@ -236,7 +235,6 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 # - equation: `equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS`; every recorded call asked for it;
 # - figure: the long-answer limit (`figure_step.LONG_MAX_OUTPUT_TOKENS`), the largest a figure
 #   call asks for before the roomy second ask of a cut-off answer;
-# - image_page: `image_page.MAX_OUTPUT_TOKENS`;
 # - table: the table step asks per table (`table_step.output_tokens`, 4,096 to 16,384). The
 #   recorded calls asked for 4,096 to 6,888, and the dearest of them cost $0.082 on opus, under
 #   its row; a table of more than about 150 cells asks for more room (one recorded ask of
@@ -245,7 +243,6 @@ RESERVATIONS: dict[tuple[str, str], float] = {
 RESERVATION_OUTPUT_TOKENS: dict[str, int] = {
     "equation": 1024,
     "figure": 6144,
-    "image_page": 6144,
     "table": 8192,
 }
 

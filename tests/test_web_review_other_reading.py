@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, fetch, job_id_from, login, token, upload
-from image_page_support import block, scan_pdf, text
+from image_page_support import scan_pdf
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Check, EquationFix, Status
@@ -174,7 +174,6 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         text_responders={"page_reader": lambda request: answer},
         responders={
             "equation": lambda request: CROP,
-            "image_page": lambda request: {"blocks": [block("paragraph", runs=[text("Hi")])]},
         },
     )  # fmt: skip
     config = {

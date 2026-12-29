@@ -37,7 +37,6 @@ UNRECORDED = {
     "equation_line-4e07e581",
     "equation_notation-a19c76fc",
     "figure_exam_part-bfadbd3d",
-    "image_page-e6e1985e",
     "second_look-5cebd8b8",
 }
 

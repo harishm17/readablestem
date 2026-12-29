@@ -82,6 +82,10 @@
   false refuses to start and says to remove it. PDFs need a Claude model.
 - **For people who run the project:** a conversion no longer runs the layout analysis, its table search or the
   page order step. The new `pipeline/layout/page_facts.py` states what the converter needs to know of a file.
+- **For people who run the project:** the older pass that read a scanned page into blocks is deleted; the page
+  reader reads those pages. `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`,
+  `IMAGE_PAGES_OMISSION_CHECK`, `IMAGE_PAGES_RECOVER_OMISSIONS`, `IMAGE_PAGES_VECTOR_CHECKS` and
+  `ANTHROPIC_EFFORT_IMAGE_PAGES` are no longer read and can be removed. Documents it converted open as before.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

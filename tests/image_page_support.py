@@ -1,11 +1,8 @@
-"""Shared builders for the image page tests: a model's blocks as it sends them, a page as the page
-reader writes it, and scans."""
+"""Shared builders for the image page tests: a page as the page reader writes it, and scans."""
 
 from __future__ import annotations
 
 import io
-import random
-from typing import Any
 
 import pymupdf
 from PIL import Image, ImageDraw
@@ -25,40 +22,6 @@ NOTES_PAGE = (
 )
 
 
-def block(kind: str, **kw: Any) -> dict[str, Any]:
-    """A block as the model sends it: every field present, the ones that do not apply empty."""
-    base: dict[str, Any] = {
-        "kind": kind,
-        "x0": 100,
-        "y0": 100,
-        "x1": 900,
-        "y1": 160,
-        "confidence": "high",
-        "level": 0,
-        "marker": "",
-        "runs": [],
-        "latex": "",
-        "label": "",
-        "description": "",
-        "caption": "",
-        "rows": [],
-    }
-    base.update(kw)
-    return base
-
-
-def text(value: str) -> dict[str, str]:
-    return {"kind": "text", "value": value}
-
-
-def math(value: str) -> dict[str, str]:
-    return {"kind": "math", "value": value}
-
-
-def cell(text_: str, header: str = "none", **kw: Any) -> dict[str, Any]:
-    return {"text": text_, "latex": "", "header": header, "row_span": 1, "col_span": 1, **kw}
-
-
 def png_of(boxes: list[tuple[int, int, int, int]] | None = None) -> bytes:
     """A white 600 x 800 page with a dark bar at each box (pixels)."""
     image = Image.new("RGB", (600, 800), "white")
@@ -67,26 +30,6 @@ def png_of(boxes: list[tuple[int, int, int, int]] | None = None) -> bytes:
         draw.rectangle(box, fill=(20, 20, 20))
     out = io.BytesIO()
     image.save(out, format="PNG")
-    return out.getvalue()
-
-
-def notebook_jpeg(seed: int = 1) -> bytes:
-    """A photographed notebook page: paper tone, sixteen lines of pen scribble."""
-    rnd = random.Random(seed)
-    image = Image.new("RGB", (1000, 1400), (235, 232, 222))
-    draw = ImageDraw.Draw(image)
-    for row in range(16):
-        y, x = 120 + row * 75, 90
-        while x < 900:
-            w = rnd.randint(30, 120)
-            draw.line(
-                [(x + i * w / 8, y + rnd.randint(-22, 22)) for i in range(9)],
-                fill=(25, 30, 90),
-                width=5,
-            )
-            x += w + rnd.randint(15, 40)
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=80)
     return out.getvalue()
 
 

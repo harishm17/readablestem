@@ -53,7 +53,7 @@ class VisionRequest:
     # client's own setting for the model (`Settings.anthropic_effort_for`).
     effort: str | None = None
     # Seconds one send may take, when this step needs longer than `Settings.model_timeout_s`
-    # (the image page pass writes a whole page: ADR 0007). None: the client's own setting. A
+    # (the page reader writes a whole page). None: the client's own setting. A
     # send never gets less than its output room needs either (`send_timeout_s`). Not part of
     # the recorded request key.
     timeout_s: float | None = None

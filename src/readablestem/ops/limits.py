@@ -106,30 +106,9 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 largest = max(largest, reservation_usd(step, model, worst, tokens))
         except UnknownModelError:  # refused at the first call anyway
             continue
-    # The image page pass (ADR 0007), offered: one page picture and a page of output on the
-    # model that reads pages (the main model unless IMAGE_PAGES_MODEL says otherwise).
-    if settings.feature_image_pages:
-        from readablestem.pipeline import image_page
-
-        page_model = settings.image_pages_model or settings.main_model
-        with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
-            largest = max(
-                largest,
-                reservation_usd(
-                    "image_page",
-                    page_model,
-                    estimate_max_cost_usd(
-                        page_model,
-                        n_images=1,
-                        text_chars=0,
-                        max_output_tokens=image_page.MAX_OUTPUT_TOKENS,
-                    ),
-                ),
-            )
     # The page reader (wave 16) reserves on its own model, not the main model: one whole-page
     # call (the picture, the page's text layer, `max_tokens` with thinking included) and the
-    # figure close-up (a 400 dpi picture, the reader's figure as the draft). The image-page
-    # entry above stays for the pages that pass goes on to read.
+    # figure close-up (a 400 dpi picture, the reader's figure as the draft).
     if settings.feature_page_reader:
         from readablestem.pipeline import page_reader, page_reader_figures, second_look
 

@@ -691,7 +691,7 @@ the PDF object's `Width` and `Height` with MuPDF) and does not decode one over
 `core.images.MAX_IMAGE_PIXELS` (40 million): the layout step treats it as "not plain" and
 keeps the picture, the figure and image-page steps leave the image as it is, and the docx
 export skips it. The sites are `pipeline/layout/figures.py`,
-`pipeline/image_page.py`, `pipeline/image_page_check.py`, `pipeline/figure_images.py`,
+`pipeline/image_page.py`, `pipeline/figure_images.py`,
 `pipeline/export_docx.py`, `source/figures.py` and `models/images.py`; new
 code opens images through `core.images.open_within_budget`. In the layout step a page's
 picture list is read once per document (a picture shown on every page is decoded or hashed

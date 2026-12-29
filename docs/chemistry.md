@@ -99,8 +99,8 @@ converted reading. `clean_latex` itself does not convert: the proof applies it t
 arms' recorded LaTeX, whose numbers must not move.
 
 `read_latex` is the one entry on every path that takes LaTeX from a model or a person: the
-equation step, the table step (cells), the image-page reader and its second reading
-(`image_page`, `image_page_check`), the table HTML's words-and-formulas cells, and the review screen's edit box for an equation and for a
+equation step, the table step (cells), the page reader
+(`page_reader_build`), the table HTML's words-and-formulas cells, and the review screen's edit box for an equation and for a
 table cell (`web.edit_check`). Each stores the converted LaTeX, so an edited `\ce{H2O}` is
 saved, shown and exported as `\text{H}_2\text{O}`. A `\ce` outside the subset stays as it is and
 fails the LaTeX check with the code `unsupported_ce` (check `latex.allowed_commands`; any other

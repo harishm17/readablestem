@@ -20,7 +20,7 @@ from PIL import Image
 
 from image_page_support import png_of, scan_pdf
 from readablestem.config import ConfigError, Settings
-from readablestem.core import triage
+from readablestem.core import triage, types
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     ConversionOptions,
@@ -649,6 +649,44 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_leaves_its_pictur
     asked = [(r.step, r.model) for r in fake.requests]
     assert asked == [("page_reader", READS), ("page_reader", OTHER)]
     assert [f.reason for f in result.fixes] == ["reader_answer_unusable"]
+
+
+def test_what_the_model_writes_cannot_pass_for_an_equation_of_the_page():
+    """A page can tell the reader what to write: a marker's brackets become look-alikes, unseen
+    characters go, and LaTeX outside the commands allowed is never converted and asks."""
+    result, _ = convert(
+        "<page_html><p>See \u27e6p1-e9\u27e7 and\u200b \\(\\input{/etc/passwd}\\).</p></page_html>"
+        "<page_report>{}</page_report>"
+    )
+    [words] = [e for e in result.elements if e.kind is Kind.PARAGRAPH]
+    assert "\u301ap1-e9\u301b and " in words.text and "\u27e6" not in words.text
+    assert not [e for e in result.elements if e.kind is Kind.EQUATION]
+    assert [f.review for f in result.fixes if f.element_id == words.id] == ["required"]
+
+
+def test_a_part_the_reader_could_not_read_is_a_decision_at_its_place():
+    unread = '{"unreadable": [{"where": "box:100,500,900,600", "what": "a smudged line"}]}'
+    result, _ = convert(
+        f"<page_html><p>Read words.</p></page_html><page_report>{unread}</page_report>"
+    )
+    [part] = [e for e in result.elements if types.IMAGE_PAGE_OMISSION_REASON in e.reasons]
+    [fix] = [f for f in result.fixes if f.element_id == part.id]
+    assert part.kind is Kind.FIGURE and 0 < part.bbox[3] - part.bbox[1] < 0.1 * 792
+    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
+    assert [c.code for c in fix.failed_checks] == ["omitted_region"]
+    assert result.image_pages.per_page[0].omitted == 1  # type: ignore[union-attr]
+
+
+def test_a_spend_limit_keeps_the_pages_read_before_it():
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=1)
+    fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: CLEAN})
+    result = run.convert_pdf(scan_pdf(3), settings=settings(), client=fake).result
+    assert result.stopped_by == "budget_job_calls"
+    assert sorted(r.outcome for r in result.image_pages.per_page) == [  # type: ignore[union-attr]
+        "budget_exceeded",
+        "budget_exceeded",
+        "converted",
+    ]
 
 
 def test_what_the_reader_marks_on_a_page_reaches_the_student():

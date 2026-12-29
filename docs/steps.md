@@ -84,7 +84,6 @@ hallucinations.
 | Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (the accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
 | Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
 | Table | `main_model`, every table ([tables.md](tables.md)) | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
-| Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
 
 Why the main model reads first (2026-12-05, review 98): a cheap start added a call and a delay
 to every equation the main model then read again for want of any other reader, and the checks
@@ -92,11 +91,11 @@ that pass on a cheap answer (letters and digits against the text layer) say noth
 structure. Only the main model's reading, or a reading a second reader agrees with, is
 accepted. The cheap model reads as the router's fallback.
 
-**A main-model request that the fallback answered (equations, figures, tables, image pages).**
+**A main-model request that the fallback answered (equations, figures, tables).**
 The router tries the other model when a call fails, so a request that went to `main_model`
 can come back from `cheap_model`. Such an answer is held to every check (an equation's also to
 the accept bar, `auto_accept_confidence`) and says so: the check `equation.fallback_reading` /
-`figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
+`figure.fallback_reading` / `table.fallback_reading`. An
 equation answer is a decision (`fallback_not_reread`) when it is the only reading
 (`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
 reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
@@ -104,9 +103,9 @@ the text layer was compared (that comparison checks symbols, not structure). It 
 too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
 page reader's reading (`_needs_escalation`, kept for the answers the fallback gave): the second reading
 cannot be made, since the main model has just failed and no new call is made. Otherwise the
-answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
-and an image page's answer from the fallback model is a decision, whatever its checks say:
-no listed check holds a description, a structure or a page's reading against the file. A
+answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's
+and a table's answer from the fallback model is a decision, whatever its checks say:
+no listed check holds a description or a structure against the file. A
 resumed job asks the main model again, which may be back (its failure is not an answer, so none
 was kept: `web/step_cache.py`).
 

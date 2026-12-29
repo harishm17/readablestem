@@ -664,7 +664,7 @@ def _kept_and_final(result_json: dict[str, Any] | None) -> tuple[dict[str, list[
     return final, handwriting
 
 
-# A scanned or handwritten page the image page pass tried and kept as a picture. Its fix keeps
+# A scanned or handwritten page the page reader tried and kept as a picture. Its fix keeps
 # the reason the page was kept for ("scanned_page", ...), as for a page never sent, so what is
 # said of it comes from the pass's record of it (`ImagePageRecord.outcome`): it "could not be
 # read this time".
@@ -676,7 +676,7 @@ READ_AGAIN_OUTCOMES = frozenset({"refused", "invalid_output", "timeout", "api_er
 
 
 def tried_pages(records: Iterable[tuple[int, str]]) -> dict[int, str]:
-    """The 0-based pages the image page pass tried and did not convert, with the outcome, from
+    """The 0-based pages the page reader tried and did not convert, with the outcome, from
     its records as `(page, outcome)` (`ImagePagesSummary.per_page`)."""
     return {page: outcome for page, outcome in records if outcome != "converted"}
 

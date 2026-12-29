@@ -1470,21 +1470,13 @@ def _read_pages(
     built = {n: outcome.built for n, outcome in outcomes.items() if outcome.built is not None}
     unread = {n: outcome.reason for n, outcome in outcomes.items() if outcome.built is None}
     reads = {
-        number: image_page.PageRead(
-            number,
-            None,
-            outcome.calls,
-            outcome.outcome,
-            outcome.png,
-            model=outcome.model,
-            route="page_reader",
-        )
+        number: image_page.PageRead(number, outcome.calls, outcome.outcome, outcome.model)
         for number, outcome in outcomes.items()
     }
     stopped = next((outcome.stopped for outcome in outcomes.values() if outcome.stopped), None)
     for number, read in reads.items():
         measured.extend(step_facts.of_calls(read.calls, number))
-    return built, unread, image_page.summarise(reads, built, settings, stopped)
+    return built, unread, image_page.summarise(reads, built, stopped)
 
 
 def _convert(
@@ -1938,5 +1930,5 @@ def _convert(
     if look_summary is not None:
         result.prompt_versions["second_look"] = second_look.PROMPT_VERSION
     if image_summary is not None:
-        result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
+        result.prompt_versions["page_reader"] = page_reader.PROMPT_VERSION
     return ConversionOutput(result=result, crops=run.crops, facts=facts)

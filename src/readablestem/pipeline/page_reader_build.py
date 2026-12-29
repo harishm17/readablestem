@@ -1,11 +1,10 @@
 """The page reader's answer as one page of elements and fixes (`image_page.Built`).
 
-`page_reader_answer` gives the answer as nodes; this module lands them where an image page's
-blocks land today, through the same builder (`image_page._Builder`) and the same checks, so
-everything after it (the equation step reading each display equation's crop, the heading
-step, the review) is unchanged:
+`page_reader_answer` gives the answer as nodes; this module makes the page's elements and fixes
+of them, with the builder and the checks of `image_page`. After it come the heading step, the
+equation step (which reads the crop of a display equation that has no fix yet) and the review:
 
-- headings, paragraphs and list items become elements with the image-page tier
+- headings, paragraphs and list items become elements, with a decision only where one asks
   (`image_page._prose_fix`); a printed label (`data-label`) is read where the element that
   carries it is (`_Walker._label`): a list item's is its `list_marker` (also in a figure's
   long description), a paragraph's the start of its text or its display equation's number;
@@ -19,7 +18,7 @@ step, the review) is unchanged:
   is its own paragraphs (its label is in their text);
 - maths is converted by the existing path (`equation_step`): `\\( \\)` is an inline equation
   element in the text, `\\[ \\]` on its own is a display equation element (read again from its
-  crop like every image-page equation), `\\cancel` and `\\boxed` stay in the LaTeX;
+  crop on a page with no text of its own), `\\cancel` and `\\boxed` stay in the LaTeX;
 - a table is a grid through `table_step.grid_from_output` and its structure checks
   (`image_page._add_table`); a cell that is all maths or mixes words and maths keeps the maths
   as maths (a mixed cell is one LaTeX line with `\\text{}` around its words);
@@ -111,7 +110,7 @@ from readablestem.pipeline import (
     table_html,
     table_step,
 )
-from readablestem.pipeline.image_page import Block, Built, _Builder
+from readablestem.pipeline.image_page import Built, _Builder
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
@@ -835,31 +834,6 @@ def _alternatives(
     return result, (len(result.symbols) if result else 0)
 
 
-def _carrier(units: tuple[int, int, int, int] | None = None, **fields: object) -> Block:
-    """A `Block` used only to hand a box, a label and a grid to the image-page builder's own
-    functions (its schema is the model's output schema of the image-page path; nothing here
-    changes it)."""
-    x0, y0, x1, y1 = units or (0, 0, 0, 0)
-    base: dict[str, object] = {
-        "kind": "paragraph",
-        "x0": x0,
-        "y0": y0,
-        "x1": x1,
-        "y1": y1,
-        "confidence": "high",
-        "level": 0,
-        "marker": "",
-        "runs": [],
-        "latex": "",
-        "label": "",
-        "description": "",
-        "caption": "",
-        "rows": [],
-    }
-    base.update(fields)
-    return Block.model_validate(base)
-
-
 # ------------------------------------------------------------------------------ the text
 
 
@@ -1116,7 +1090,7 @@ class _Walker:
             for doubt in doubts:
                 self._doubt(doubt.symbol, doubt.alt)
             return
-        element = image_page._inline_equation(clean, parent_id, box, self.builder, _carrier())
+        element = image_page._inline_equation(clean, parent_id, box, self.builder)
         if element is None:  # no formula to hold them: the words they stand in do
             out.invalid += 1
             out.unconverted += 1
@@ -1368,7 +1342,7 @@ class _Walker:
                 continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
                 parent, box, found_equations = marking
-                element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
+                element = image_page._inline_equation(clean, parent, box, self.builder)
                 if element is not None:
                     found_equations.append(element)
                     mark = _apart("".join(pieces), inline_marker(element.id), text[found.end :])
@@ -1708,7 +1682,7 @@ class _Walker:
         illegible = image_page.count_illegible(out.text)
         self.builder.illegible += illegible
         if kind is not Kind.HEADING:
-            fix = image_page._prose_fix(element, _carrier(), illegible, out.invalid)
+            fix = image_page._prose_fix(element, illegible, out.invalid)
             self.builder.fixes[element_id] = fix
         self._tally(out, medium)
         return element
@@ -1802,11 +1776,7 @@ class _Walker:
         self.counts["maths_tags_several"] += several
         request = self.piece.request
         typed = request is not None and request.text_layer_lines > 0  # (a scan has no layer)
-        image_page._add_equation(
-            _carrier(units, kind="equation", latex=clean, label=label or tagged),
-            self.builder,
-            mode="typed" if typed else "untyped",
-        )
+        image_page._add_equation(clean, label or tagged, units, self.builder, typed=typed)
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):
             self.counts["maths_tags_disagree"] += 1
@@ -2109,7 +2079,7 @@ class _Walker:
         self.builder.add(element)
         for equation in out.equations:
             self.builder.add(equation.model_copy(update={"medium": medium}))
-        fix = image_page._prose_fix(element, _carrier(), 0, out.invalid)
+        fix = image_page._prose_fix(element, 0, out.invalid)
         self.builder.fixes[element_id] = fix
         self.counts["code_blocks"] += 1
         self.counts[f"code_{kind}"] += 1
@@ -2319,9 +2289,9 @@ class _Walker:
             whole = part is parts[0]  # (it carries what is the whole table's)
             at = len(self.builder.elements)
             image_page._add_table(
-                _carrier(
-                    units, kind="table", caption=caption or "" if whole else "", rows=part.rows
-                ),
+                part.rows,
+                caption or "" if whole else "",
+                units,
                 self.builder,
                 caption_latex=caption_latex if whole else None,
             )
@@ -2792,7 +2762,7 @@ class _Walker:
         checks = check_alt(
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
-        tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
+        tier, required = image_page._tier_checks(Kind.FIGURE, illegible)
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
@@ -3263,9 +3233,7 @@ def _parts_of_table(
     made = [
         image_page.Row(
             cells=[
-                c.model_copy(update={"header": "col"})
-                if at in columns and c.header != "none"
-                else c
+                replace(c, header="col") if at in columns and c.header != "none" else c
                 for c in row.cells
             ]
         )
@@ -3639,8 +3607,7 @@ def build_page(
     model: str | None,
 ) -> Built | None:
     """The page the answer makes, or None when nothing on it was usable. `png` is the page's
-    picture the first request sent (it trims the boxes to the ink as the image-page path
-    does)."""
+    picture the first request sent (it trims the boxes to the ink)."""
     try:
         ink = image_page.Ink(png) if png else None
     except Exception:  # an unreadable picture only costs the trimming

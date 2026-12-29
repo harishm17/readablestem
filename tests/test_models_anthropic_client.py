@@ -488,7 +488,7 @@ def test_reservation_covers_the_worst_billable_call(model):
 
 @pytest.mark.parametrize(
     ("step", "ordinary", "larger"),
-    [("figure", 6144, 18432), ("table", 8192, 16384), ("image_page", 6144, 12288)],
+    [("figure", 6144, 18432), ("table", 8192, 16384)],
 )
 def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_output(
     step, ordinary, larger

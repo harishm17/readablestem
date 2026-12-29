@@ -98,12 +98,8 @@ KEPT: dict[str, str] = {
     "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "
     "releases; delete it with that test line when web/ is free to change",
     "served_app": "the app `readablestem serve` runs: uvicorn gets it as a string (cli/serve.py)",
-    # The conversion no longer runs the layout analysis, the image-page pass or the page order step.
+    # The conversion no longer runs the layout analysis or the page order step.
     # These go with them, once the recorded pages have been replayed without them.
-    "kept_reads": "the image-page pass (pipeline/image_page.py)",
-    "read_by_fallback": "the image-page pass (pipeline/image_page.py)",
-    "block_readers": "the image-page pass (pipeline/image_page.py)",
-    "recover_omissions": "the image-page pass (pipeline/image_page.py)",
     "PageOrderHook": "the page order step (pipeline/page_order.py)",
 }
 
