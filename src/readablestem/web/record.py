@@ -44,14 +44,13 @@ from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.pipeline.checked_words import plural
 from readablestem.web import exam, job_page, outcome, strings
+from readablestem.web import failed_checks as check_lines
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_when, machine_date
 from readablestem.web.messages import (
     KIND_LABELS,
-    explain_check,
     explain_notice,
     explain_reason,
-    severity_label,
 )
 from readablestem.web.review import (
     BULK_KEY,
@@ -732,9 +731,8 @@ def build(
         for p in summary.converted.pictures
     ]
     failed = [
-        CheckRow(severity_label(c), explain_check(c).text, explain_check(c).code)
-        for c in result.html_checks
-        if not c.passed
+        CheckRow(line.severity, line.text, line.code)
+        for line in check_lines.lines(result, paged=summary.origin == "pdf")
     ]
     open_items = [
         ref(labels.get(unit[0].element_id, unit[0].kind.value.title()), unit[0].element_id)
