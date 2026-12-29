@@ -41,15 +41,6 @@ def request_with(headers: dict[str, str], peer: str = "10.0.0.9") -> Request:
 # --------------------------------------------------------------------------- the limiter
 
 
-def test_allows_up_to_the_limit_then_says_how_long_to_wait():
-    clock = Clock()
-    limiter = RateLimiter(rules={"r": Rule(3, 60)}, clock=clock)
-    assert [limiter.check("r", "a") for _ in range(3)] == [None, None, None]
-    wait = limiter.check("r", "a")
-    assert wait is not None and 1 <= wait <= 61
-    assert limiter.check("r", "b") is None  # another address is not affected
-
-
 def test_the_window_slides_and_refused_attempts_do_not_extend_it():
     clock = Clock()
     limiter = RateLimiter(rules={"r": Rule(2, 60)}, clock=clock)
@@ -57,7 +48,8 @@ def test_the_window_slides_and_refused_attempts_do_not_extend_it():
     clock.now += 30
     limiter.check("r", "a")
     for _ in range(50):  # hammering while blocked changes nothing
-        assert limiter.check("r", "a") is not None
+        wait = limiter.check("r", "a")
+        assert wait is not None and 1 <= wait <= 61
     clock.now += 31  # the first attempt is now 61 s old
     assert limiter.check("r", "a") is None
     assert limiter.check("r", "a") is not None

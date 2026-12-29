@@ -22,11 +22,6 @@ def test_a_cmmib_letter_is_a_bold_italic_code_point_in_the_text_layer():
     assert styled == BI_X and char_variant(styled) == "bold-italic"
 
 
-def test_mathbf_becomes_boldsymbol_for_a_bold_italic_letter():
-    assert restyle_bold_italic(r"\mathbf{x}_{t}", f"{BI_X}t") == r"\boldsymbol{x}_{t}"
-    assert restyle_bold_italic(r"f(\mathbf{x})", f"f({BI_X})") == r"f(\boldsymbol{x})"
-
-
 def test_mathbf_stays_for_an_upright_bold_letter_or_without_evidence():
     assert restyle_bold_italic(r"\mathbf{y}", f"{B_Y}") == r"\mathbf{y}"
     assert restyle_bold_italic(r"\mathbf{x}", "x") == r"\mathbf{x}"

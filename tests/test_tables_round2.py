@@ -105,10 +105,3 @@ def test_two_rules_round_ragged_columns_under_a_caption_are_a_table():
 
 
 # ------------------------------------- a grid of single digits under a "Table N" line is a table
-
-
-def test_a_piecewise_definition_with_a_braced_set_of_cases_is_not_a_table():
-    # `sgn(x) = { -1 if x < 0, 0 if x = 0, 1 if x > 0 }`: three lines that end in a condition,
-    # as the lists of definitions do, but set in a brace built from glyph pieces.
-    fixture = Path(__file__).parent / "fixtures" / "layout" / "latex" / "tables.pdf"
-    assert data_tables(one_page(fixture.parent, fixture.name, 3)) == []

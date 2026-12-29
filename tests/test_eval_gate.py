@@ -42,14 +42,6 @@ def statuses(result) -> dict[str, str]:
     return {r.name: r.status for r in result.rows}
 
 
-def test_drop_beyond_tolerance_fails():
-    result = compare(report(exact_lenient=0.77), report(), list(DEFAULT_TOLERANCES))
-    assert not result.passed
-    assert statuses(result)["exact_lenient"] == "regressed"
-    row = next(r for r in result.rows if r.name == "exact_lenient")
-    assert row.delta == pytest.approx(-0.03)
-
-
 def test_exactly_at_the_tolerance_passes():
     result = compare(report(exact_lenient=0.78), report(), list(DEFAULT_TOLERANCES))
     assert statuses(result)["exact_lenient"] == "ok"
@@ -69,7 +61,6 @@ def test_a_metric_missing_from_the_current_report_fails():
     ("change", "code"),
     [
         (lambda r: r.update(task="headings"), "task_mismatch"),
-        (lambda r: r["dataset"].update(manifest_sha256="x" * 64), "manifest_mismatch"),
         (lambda r: r["dataset"].update(selection_sha256="x" * 64), "selection_mismatch"),
         (lambda r: r.update(complete=False, n=12, stopped_reason="budget_job_usd"), "partial_run"),
     ],

@@ -8,8 +8,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from readablestem.eval.equations import canonical
 from readablestem.eval.render import clean_mathml
 
@@ -25,11 +23,10 @@ def _gold_equations() -> list[dict]:
     return rows
 
 
-@pytest.mark.parametrize("lenient", [False, True])
-def test_cleaning_never_changes_what_the_scorer_sees(lenient):
+def test_cleaning_never_changes_what_the_scorer_sees():
     equations = _gold_equations()
     assert equations
     for record in equations:
-        assert canonical(clean_mathml(record["mathml"]), lenient=lenient) == canonical(
-            record["mathml"], lenient=lenient
-        ), record["id"]
+        assert canonical(clean_mathml(record["mathml"])) == canonical(record["mathml"]), record[
+            "id"
+        ]

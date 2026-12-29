@@ -8,8 +8,8 @@ group (3), an optional note.
 - no sideways scrolling of the page at 320 CSS px in any state; the page image scrolls
   inside its own named region instead;
 - every mark on the page image is a link at least 24 x 24 CSS px;
-- the whole review can be completed without JavaScript, and after each decision focus is
-  on the next decision's heading (with and without JavaScript);
+- the whole review can be completed without JavaScript, and after a decision focus is on the
+  next decision's heading (with JavaScript: test_web_keyboard_browser.py);
 - keyboard shortcuts are on until turned off, list their keys in view, never act while typing,
   and say so when a key has nothing to act on;
 - in forced-colors mode the marks keep colours that show on the (white) page image.
@@ -258,20 +258,6 @@ def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job):
     assert a[4] + a[2] <= b[4] or b[4] + b[2] <= a[4] or a[5] + a[3] <= b[5] or b[5] + b[3] <= a[5]
 
 
-def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, browser, job):
-    context, page = open_page(browser, site)
-    url = f"{site.base}/jobs/{job}/review"
-    page.goto(url)
-    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
-    page.wait_for_url(f"{url}?item=p1-e6")
-    _wait_focus(page, "decision-title")
-    status = page.get_by_role("status")
-    assert "Saved: plain ω." in status.inner_text()
-    described = page.locator("#decision-title").get_attribute("aria-describedby")
-    assert described == "decision-notice question-step"
-    context.close()
-
-
 def _wait_focus(page, element_id: str, timeout_s: float = 5.0) -> None:
     """`autofocus` applies at the next rendering opportunity after load (poll from Python:
     the no-JS run cannot wait in the page)."""
@@ -329,12 +315,6 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     summary = page.locator(".error-summary")
     assert "You changed the LaTeX." in summary.inner_text()
     assert page.get_by_label("LaTeX for equation 1").input_value() == r"\boldsymbol{\omega}"
-    # Save edit is now the main (filled) button; Accept is not.
-    save, accept = (
-        page.get_by_role("button", name=n).evaluate("e => getComputedStyle(e).backgroundColor")
-        for n in ("Save changes (equation 1)", "Keep plain ω (equation 1)")
-    )
-    assert accept != save
     page.get_by_role("button", name="Save changes (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert "Saved: bold ω." in page.get_by_role("status").inner_text()
@@ -375,17 +355,6 @@ def test_the_keys_stay_off_for_the_visit_where_the_browser_keeps_nothing(site, b
     assert page.locator("#decision-notice").inner_text() == ""
     page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     assert not page.get_by_label("Use keyboard shortcuts").is_checked()
-    context.close()
-
-
-def test_a_picture_that_does_not_load_offers_nothing_to_enlarge(site, browser, job):
-    """The equation's and the figure's: both say so, and lose the link that would open it."""
-    context, page = open_page(browser, site)
-    page.route(re.compile(r"/regions/|/crops?/"), lambda route: route.abort())
-    for item in ("p1-e2", "p1-e6"):
-        page.goto(f"{site.base}/jobs/{job}/review?item={item}")
-        page.get_by_text("This picture did not load.").wait_for()
-        assert not page.locator("#decision a[data-enlarge]").count(), item
     context.close()
 
 

@@ -45,6 +45,7 @@ PASS means every sandbox check held. If it fails, uploaded TeX must not be run i
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import re
@@ -55,6 +56,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -209,26 +211,61 @@ def _check_sandbox(report: Report, tmp: Path) -> bool:
     return True
 
 
-def _task_growth_killed(tmp: Path) -> bool:
-    """120 threads of this process exist while the sandbox works out its task limit and are gone a
-    second later; the program then tries to make 60 children. It must be killed for having more
-    tasks than its allowance (`Outcome.over_tasks`), however much room the limit then gives."""
-    release = threading.Event()
+# A program that uses the room `room_appears` makes: it says it runs, waits until the room is
+# there, and then keeps asking for children until it has 60. Its own tasks are over the allowance
+# long before that, unless nothing stops it.
+FORK_WHEN_ROOM_APPEARS = r"""
+open(my $ready, ">", "$ARGV[0]/ready") or die; close $ready;
+select(undef, undef, undef, 0.05) until -e "$ARGV[0]/room";
+my $n = 0;
+while ($n < 60) {
+    my $p = fork();
+    if (!defined $p) { select(undef, undef, undef, 0.05); next }
+    if ($p == 0) { sleep 60; exit 0 }
+    $n++;
+}
+sleep 60;
+"""
+
+
+@contextlib.contextmanager
+def room_appears(out: Path) -> Generator[None]:
+    """120 threads of this process exist while the sandbox works out its task limit, and end once
+    the program runs (`out`/ready): the limit then gives it their room (`out`/room says so)."""
+    ready, room = out / "ready", out / "room"
+    over, release = threading.Event(), threading.Event()
     waiters = [threading.Thread(target=release.wait, daemon=True) for _ in range(120)]
+
+    def leave() -> None:
+        while not ready.exists():
+            if over.wait(0.05):
+                return
+        release.set()
+        for thread in waiters:
+            thread.join()
+        room.touch()
+
     for thread in waiters:
         thread.start()
-    dropper = threading.Timer(1.0, release.set)
-    dropper.start()
+    leaver = threading.Thread(target=leave, daemon=True)
+    leaver.start()
     try:
-        outcome, _ = _perl(
-            "sleep 2; my $n = 0; for (1..60) { my $p = fork(); last unless defined $p;"
-            " if ($p == 0) { sleep 5; exit 0 } $n++ } sleep 3;",
-            tmp=tmp,
-            limits=sandbox.Limits(wall_s=20, pids=4),
-        )
+        yield
     finally:
+        over.set()
         release.set()
-        dropper.cancel()
+        leaver.join()
+
+
+def _task_growth_killed(tmp: Path) -> bool:
+    """Whether a program that finds more room than it was meant to have is killed for having more
+    tasks than its allowance (`Outcome.over_tasks`)."""
+    out = tmp / "out"
+    out.mkdir(exist_ok=True)
+    with room_appears(out):
+        outcome, _ = _perl(
+            FORK_WHEN_ROOM_APPEARS, tmp=tmp, limits=sandbox.Limits(wall_s=20, pids=16)
+        )
     return outcome.over_tasks
 
 
@@ -261,18 +298,18 @@ def _check_limits(report: Report, tmp: Path) -> None:
         limits=limits,
     )
     report.add("sandbox_output_cap", "ok" if outcome.over_quota or not outcome.ok else "fail")
-    # Tasks: a program that forks without end is stopped at the limit.
-    _outcome, text = _perl(
+    # Tasks: a program that forks without end is stopped at the limit. (Landlock: the user's other
+    # tasks that end meanwhile leave room for more. A program that got more waits to be killed.)
+    limits = sandbox.Limits(wall_s=20, pids=32)
+    allowed = limits.task_bound(sandbox.backend())
+    outcome, text = _perl(
         "my $n = 0; for (1..200) { my $p = fork(); last unless defined $p; "
-        "if ($p == 0) { sleep 3; exit 0 } $n++; } print $n;",
+        f"if ($p == 0) {{ sleep 60; exit 0 }} $n++; }} sleep 60 if $n > {allowed}; print $n;",
         tmp=tmp,
-        limits=sandbox.Limits(wall_s=20, pids=16),
+        limits=limits,
     )
-    # (Landlock: the user's own threads start and stop meanwhile, so a few more are allowed.)
-    allowed = sandbox.Limits(pids=16).task_bound(sandbox.backend())
-    report.add(
-        "sandbox_task_cap", "ok" if text.strip().isdecimal() and int(text) <= allowed else "fail"
-    )
+    held = text.strip().isdecimal() and int(text) <= allowed
+    report.add("sandbox_task_cap", "ok" if held or outcome.over_tasks else "fail")
     # Files: opens stop at the limit.
     _outcome, text = _perl(
         'my $n = 0; for (1..600) { open(my $f, "<", "/usr/bin/perl") or last; push @h, $f; $n++ }'
@@ -294,9 +331,7 @@ def _check_limits(report: Report, tmp: Path) -> None:
         ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } }'
         ' print "forked:$n\\n"; sleep 20;',
         tmp=tmp,
-        limits=sandbox.Limits(
-            wall_s=20, memory_bytes=300_000_000, pids=8, group_memory_bytes=150_000_000
-        ),
+        limits=sandbox.Limits(wall_s=20, memory_bytes=300_000_000, group_memory_bytes=150_000_000),
     )
     report.add("sandbox_group_memory_cap", "ok" if outcome.over_memory else "fail")
     if not outcome.over_memory:  # why: how many of the three tasks could be made, and the end

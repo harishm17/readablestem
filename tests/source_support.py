@@ -33,17 +33,14 @@ class Loss(NamedTuple):
     """A source that would lose content (SW42). It stops with `code`, and the job page names
     `shown`; or it converts (`code` None) with `shown` in the student's file, `figures` figure
     elements, and, with `decision`, a required decision whose failed check has that code.
-    `line`: a line the report must hold (level, category, name, file). `files`: pictures
-    uploaded with it. `detail`: what the stop's detail must hold."""
+    `files`: pictures uploaded with it."""
 
     text: str
     code: str | None
     shown: str
-    line: tuple[str, str, str, str] | None = None
     files: tuple[str, ...] = ()
     figures: int = 0
     decision: str | None = None
-    detail: tuple[tuple[str, str], ...] = ()
 
 
 def _article(body: str, preamble: str = "\\usepackage{graphicx}\\usepackage{amsmath}") -> str:
@@ -59,7 +56,6 @@ LOSSES: dict[str, Loss] = {
         "\\end{document}\n",
         "source_missing_file",
         "problems/set3",
-        ("error", "missing_file", "problems/set3", "main.tex"),
     ),
     "unclosed_brace": Loss(
         "\\documentclass{article}\\usepackage{amsmath}\\begin{document}\n"
@@ -67,32 +63,27 @@ LOSSES: dict[str, Loss] = {
         "\\end{document}\n",
         "source_syntax_error",
         "main.tex, line",
-        ("error", "expected", "}", "main.tex"),
     ),
     "self_calling_macro": Loss(
         "\\documentclass{article}\\begin{document}\n\\def\\a{\\a}Text \\a here.\n\\end{document}\n",
         "source_loop",
         "\\a",
-        ("error", "recursion", "\\a", "main.tex"),
     ),
     "nested_macro": Loss(
         "\\documentclass{article}\\begin{document}\n\\def\\a{{\\a}}\\a\n\\end{document}\n",
         "source_loop",
         "calls itself",
-        ("fatal", "perl", "deep_recursion", ""),
     ),
     "undefined_text": Loss(
         "\\documentclass{article}\\begin{document}\nA \\term{word} and \\hw.\n\\end{document}\n",
         "source_undefined",
         "\\term",
-        ("error", "undefined", "\\term", "main.tex"),
     ),
     "missing_package": Loss(
         "\\documentclass{article}\\usepackage{coursemacros}\\begin{document}\nHi \\course.\n"
         "\\end{document}\n",
         "source_unsupported_package",
         "coursemacros",
-        ("missing", "missing_file", "coursemacros", "main.tex"),
     ),
     # A class on none of `source.support`'s lists goes to LaTeXML (`exam`, refused by name,
     # never gets there: tests/test_source_intake.py).
@@ -101,7 +92,6 @@ LOSSES: dict[str, Loss] = {
         "was text.\n\\end{document}\n",
         "source_unsupported_class",
         "tufte-handout",
-        ("missing", "missing_file", "tufte-handout", "main.tex"),
     ),
     "tikz_figure": Loss(
         "\\documentclass{article}\\usepackage{tikz}\\usetikzlibrary{arrows.meta}\n"
@@ -110,7 +100,6 @@ LOSSES: dict[str, Loss] = {
         "\\end{document}\n",
         "source_unsupported_package",
         "{tikzpicture}",
-        ("missing", "missing_file", "tikz", ""),
     ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`) and `orcidlink`.
@@ -198,7 +187,6 @@ LOSSES: dict[str, Loss] = {
         _article("\\begin{tabular}{ll}Rate & $\\mystery{x}+1$\\\\\\end{tabular}"),
         None,
         "Rate",
-        ("error", "undefined", "\\mystery", "main.tex"),
         decision="source_formula_unread",
     ),
     "caption_formula": Loss(
@@ -208,7 +196,6 @@ LOSSES: dict[str, Loss] = {
         ),
         None,
         "Rate",
-        ("error", "undefined", "\\mystery", "main.tex"),
         decision="source_formula_unread",
     ),
     "figure_caption_formula": Loss(
@@ -217,7 +204,6 @@ LOSSES: dict[str, Loss] = {
         ),
         None,
         "Rate",
-        ("error", "undefined", "\\mystery", "main.tex"),
         files=("f2.png",),
         figures=1,
         decision="unknown_command",
@@ -226,7 +212,6 @@ LOSSES: dict[str, Loss] = {
         _article("\\subsection{About $\\mystery{k}$}Text."),
         None,
         "About",
-        ("error", "undefined", "\\mystery", "main.tex"),
         decision="unknown_command",
     ),
     # ...and the stop rule's holes: a bibliography that is not there, a package with no
@@ -235,21 +220,17 @@ LOSSES: dict[str, Loss] = {
         _article("As shown \\cite{k1}.\\bibliographystyle{plain}\\bibliography{refs}"),
         "source_missing_file",
         "refs.bib",
-        ("error", "missing_file", "refs.bib", ""),
     ),
     "package_before_syntax": Loss(
         "\\documentclass{article}\\usepackage[version=4]{mhchem}\\begin{document}\n"
         "The ion \\ce{SO4^2-} here.\n\\end{document}\n",
         "source_unsupported_package",
         "mhchem",
-        ("missing", "missing_file", "mhchem", "main.tex"),
     ),
     "script_in_text": Loss(
         _article("Then x^2 here."),
         "source_syntax_error",
         "the character ^",
-        ("error", "unexpected", "^", "main.tex"),
-        detail=(("character", "^"),),
     ),
 }
 

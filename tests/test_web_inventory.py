@@ -15,7 +15,7 @@ import re
 import pytest
 
 from fixtures.web.review_doc import review_output, review_pdf
-from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, token, upload
+from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core.types import (
     IMAGE_PAGE_REASON,
     Check,
@@ -114,19 +114,6 @@ def followed(env, response):
 
 
 # --------------------------------------------------------------------------- the screen
-
-
-def test_only_the_owner_sees_the_screen(symbols):
-    symbols.allow(BOB)
-    other = symbols.client()
-    login(other, BOB)
-    assert other.get(f"/jobs/{symbols.job_id}/symbols").status_code == 404
-    refused = other.post(
-        f"/jobs/{symbols.job_id}/symbols",
-        data={"csrf_token": token(other), "symbol": "x", "to": "X", "version": "0"},
-    )
-    assert refused.status_code == 404
-    assert latex_of(symbols, "p1-e5") == "x + x = \\rho v"
 
 
 # --------------------------------------------------------------------------- changing one

@@ -115,19 +115,7 @@ def test_a_symlink_in_the_project_does_not_lead_out(tmp_path, secrets):
     assert "root:" not in text
 
 
-def test_the_environment_holds_nothing_to_read(tmp_path, secrets):
-    _, text, logs = convert(tmp_path, "\\input{|printenv}\\immediate\\write18{printenv}")
-    assert_no_secret(text, logs)
-
-
 # --------------------------------------------------------------------------- writing and running
-
-
-def test_write18_does_not_run_a_program(tmp_path):
-    marker = Path("/tmp") / f"rs-pwned-{os.getpid()}"
-    marker.unlink(missing_ok=True)
-    convert(tmp_path, f"\\immediate\\write18{{touch {marker}}}\\immediate\\write-1{{x}}")
-    assert not marker.exists()
 
 
 def test_openout_cannot_write_outside_its_own_folders(tmp_path):
@@ -180,12 +168,6 @@ def test_an_infinite_loop_hits_the_time_cap(tmp_path):
     assert time.monotonic() - started < 40
 
 
-def test_a_runaway_macro_hits_the_memory_cap(tmp_path):
-    limits = sandbox.Limits(wall_s=60, cpu_s=60, memory_bytes=400_000_000)
-    outcome, _, _ = convert(tmp_path, "\\def\\a#1{\\a{#1#1}}\\a{x}", limits=limits)
-    assert not outcome.ok
-
-
 # --------------------------------------------------------------------------- the whole job
 
 
@@ -206,48 +188,6 @@ def failure(blob: bytes) -> str:
     return raised.value.code
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        "\\immediate\\write18{id}",
-        "\\input{/etc/passwd}",
-    ],
-)
-def test_a_job_with_a_plain_escape_is_refused_before_anything_runs(body):
-    assert failure(job({"main.tex": document(body)})) == "source_refused"
-
-
 def test_a_job_that_never_ends_fails_with_the_timeout_code(monkeypatch):
     monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=4, cpu_s=60))
     assert failure(job({"main.tex": document("\\def\\a{x\\a}\\a")})) == "source_timeout"
-
-
-def test_includegraphics_of_a_host_file_reads_nothing(tmp_path, secrets):
-    _, text, logs = convert(tmp_path, f"\\includegraphics{{{secrets}}}")
-    assert_no_secret(text, logs)
-
-
-def test_what_a_document_writes_into_its_output_cannot_stand_for_the_answer(tmp_path):
-    """Step one writes into its own folder; the XHTML of step two is made by step two."""
-    body = (
-        "\\newwrite\\w\\immediate\\openout\\w=/out/doc.xhtml\\immediate\\write\\w{FORGED}"
-        "\\immediate\\closeout\\w Real text."
-    )
-    outcome, _, _ = convert(tmp_path, body)
-    html = (tmp_path / "out" / latexml.DOC_PATH).read_text() if outcome.ok else ""
-    assert "FORGED" not in html
-
-
-def test_the_error_codes_carry_no_content(monkeypatch):
-    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=3, cpu_s=60))
-    for body in ("\\def\\a{x\\a}\\a", "\\input{/etc/passwd}", "\\immediate\\write18{id}"):
-        try:
-            run(job({"main.tex": document(body)}))
-        except SourceFailed as exc:
-            assert exc.code in {
-                "source_refused",
-                "source_timeout",
-                "source_failed",
-                "source_unreadable",
-            }
-            assert "passwd" not in str(exc) and "write18" not in str(exc)

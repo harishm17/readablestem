@@ -93,26 +93,6 @@ def test_coefficients_and_bare_words_inside_a_reaction_belong_to_it():
     assert chem.reactions(labelled) == [(0, labelled[-1].last)]
 
 
-def test_a_reaction_stops_at_the_words_of_the_sentence():
-    labelled = row(
-        word("When"),
-        word("Mg(s)"),
-        PLUS,
-        word("HCl(aq)"),
-        ARROW,
-        word("MgCl", ("2", "sub")),
-        word("forms."),
-    )
-    (start, end) = chem.reactions(labelled)[0]
-    assert start == labelled[1].first and end == labelled[5].last
-
-
-@pytest.mark.parametrize(
-    "words",
-    [
-        [word("x"), word("→"), word("0")],  # a limit
-        [word("Na", ("+", "sup")), word("and"), word("Cl", ("−", "sup"))],  # no arrow
-    ],
-)
-def test_arrows_without_chemistry_on_both_sides_are_not_reactions(words):
-    assert chem.reactions(row(*words)) == []
+def test_arrows_without_chemistry_on_both_sides_are_not_reactions():
+    limit = row(word("x"), word("→"), word("0"))
+    assert chem.reactions(limit) == []

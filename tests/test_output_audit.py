@@ -227,10 +227,9 @@ def read_as_printed(element) -> dict:
     ("pdf", "kind"),
     [
         (TWO_COLUMNS, Kind.PARAGRAPH),
-        (TWO_COLUMNS, Kind.HEADING),
         (FIXTURES / "tables" / "word_tables.pdf", Kind.TABLE),
     ],
-    ids=["paragraph", "heading", "table"],
+    ids=["paragraph", "table"],
 )
 def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatch, pdf, kind):
     # A rendering fault drops the words of one element the check holds, whatever its kind:

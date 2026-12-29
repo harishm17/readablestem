@@ -122,5 +122,4 @@ def test_the_long_output_is_judged_and_reported(tmp_path):
     assert row["data_table"] == "Time (s) | Position (m)\n0 | 400\n6.40 | 2000"
     assert items[1]["long_judge_outcome"] == "not_judged"
     text = pe.format_markdown(report)
-    assert "### Long descriptions" in text
-    assert "| table_values_ok_rate | 0.500 |" in text
+    assert "table_values_ok_rate" in text

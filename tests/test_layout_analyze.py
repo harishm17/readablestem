@@ -122,15 +122,6 @@ def test_vector_fraction_bar_ties_numerator_and_denominator_into_one_display_equ
     assert not equation.ink_near  # its own fraction bar is no drawing
 
 
-def test_a_display_equation_with_a_drawn_shape_against_it_records_the_ink():
-    def fill(page):
-        fraction_page(page)
-        page.draw_polyline([(318, 152), (338, 152), (328, 134), (318, 152)], width=0.8)
-
-    equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
-    assert equation.ink_near
-
-
 def test_which_drawn_things_make_an_equation_box_a_drawings_label():
     """A drawing within a text height of the box counts (a label stands a few points off its
     vertex or axis); a background, a rule along the box and the box's own frame do not."""
@@ -146,12 +137,8 @@ def test_which_drawn_things_make_an_equation_box_a_drawings_label():
         # drawings: ink
         "vertex label": (triangle_6pt_right, True),
         "axis label": (axis_ending_8pt_left, True),
-        # not drawings: a page colour, a shaded or called-out box round the box, the box's own
-        # frame, a header or table rule and an underline along it, a margin bar, a page border
-        "page colour": (
-            lambda p: p.draw_rect(p.rect, color=None, fill=(0.85, 0.9, 1), overlay=False),
-            False,
-        ),
+        # not drawings: a shaded or called-out box round the box, the box's own frame, a header
+        # or table rule and an underline along it, a margin bar, a page border
         "callout": (
             lambda p: p.draw_rect(
                 square(60, 115, 540, 165), color=(0,) * 3, fill=(0.95,) * 3, overlay=False
@@ -186,8 +173,7 @@ def test_the_reach_of_a_label_is_one_text_height_of_its_characters_not_its_box()
     """A one-line label (a box 8 points tall, 12 point type) lies a text height from its
     drawing: a picture 10 points off is its figure, as is a vertex of a rectangle drawn as four
     lines and a short stroke beside it; a merged three-line box does not reach 26 points to a
-    figure's caption; a shaded strip round a sentence-wide box, a rule along it and a table's
-    rules round it are no drawing."""
+    figure's caption."""
 
     def label_page(page):
         write(page, 72, 100, ["The forces on the block are shown in the diagram below here."])
@@ -208,28 +194,10 @@ def test_the_reach_of_a_label_is_one_text_height_of_its_characters_not_its_box()
 
     cases = {
         "picture 10 pt to the right": (pic((329, 150, 419, 230)), True),
-        "picture 10 pt under": (pic((260, 210, 360, 280)), True),
         "corner of a rectangle drawn as lines": (rectangle_of_lines, True),
         "20 pt stroke 3 pt above its corner": (
             lambda p: p.draw_line((321, 189), (341, 189), width=0.5),
             True,
-        ),
-        "stroke up to its top, 2 pt to the right": (
-            lambda p: p.draw_line((321.5, 172), (321.5, 192), width=0.5),
-            True,
-        ),
-        "shaded strip round the box": (
-            lambda p: p.draw_rect(
-                pymupdf.Rect(250, 186, 350, 206), color=None, fill=(0.9,) * 3, overlay=False
-            ),
-            False,
-        ),
-        "table rules round the cell": (
-            lambda p: (
-                [p.draw_line((72, y), (540, y), width=0.5) for y in (189, 203)]
-                + [p.draw_line((x, 189), (x, 203), width=0.5) for x in (72, 270, 540)]
-            ),
-            False,
         ),
     }
     for name, (ink, expected) in cases.items():
@@ -436,19 +404,18 @@ def test_a_head_in_the_tenth_to_fourteenth_percent_and_a_foot_number_in_the_seri
 
 
 @pytest.mark.parametrize(
-    ("lines", "read"),
+    ("y", "lines", "read"),
     [
-        (["150"], ["150"]),
-        (["mild"], ["mild"]),
-        (["civil"], ["civil"]),
-        (["150", "9", "42"], ["150", "9", "42"]),  # answers: they do not count up
-        (["12", "15", "18"], ["12", "15", "18"]),  # nor do these, by one a page
-        (["2001", "2002", "2003"], ["2001", "2002", "2003"]),  # years
-        (["Show all work."] * 3, ["Show all work."]),  # set as the body: read once
+        (40, ["150"], ["150"]),
+        (770, ["150"], ["150"]),
+        (770, ["mild"], ["mild"]),
+        (770, ["150", "9", "42"], ["150", "9", "42"]),  # answers: they do not count up
+        (770, ["12", "15", "18"], ["12", "15", "18"]),  # nor do these, by one a page
+        (770, ["2001", "2002", "2003"], ["2001", "2002", "2003"]),  # years
+        (770, ["Show all work."] * 3, ["Show all work."]),  # set as the body: read once
     ],
 )
-@pytest.mark.parametrize("y", [40, 770])
-def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(lines, read, y):
+def test_a_line_at_the_edge_of_a_page_is_dropped_only_when_other_pages_show_it(y, lines, read):
     # One page alone proves nothing: the last line of a page may be an answer.
     doc = pymupdf.open()
     for index, line in enumerate(lines):

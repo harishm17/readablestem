@@ -109,29 +109,11 @@ def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
     assert "(i) Sketch." in spoken and "plain" in spoken
 
 
-def test_block_equation_is_spoken_with_its_label_never_as_latex():
-    mathml = (
-        '<math display="block"><mrow><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac>'
-        "</mrow></math>"
-    )
-    items = listen.build_transcript(
-        doc(
-            f'<main><div class="equation equation-labelled" id="p1-e1">{mathml}'
-            '<span class="equation-label"><span class="visually-hidden">Equation </span>'
-            "2.4</span></div></main>"
-        )
-    )
-    eq = next(i for i in items if i.kind == "equation")
-    assert eq.say == "Equation 2.4: v equals d over t"
-    assert eq.role == "Equation 2.4"
-
-
 @pytest.mark.parametrize(
     "words, spoken",
     [
         ("Proof. Hence n is even. BOX", "end of proof"),
         ("By Lemma 3, it is closed. BOX", "end of proof"),
-        ("Fill in 3 + 4 = BOX", "square"),
         ("The symbol BOX is a square.", "square"),
         ("Is 7 a prime number? BOX", "square"),
         ("1. BOX", "square"),

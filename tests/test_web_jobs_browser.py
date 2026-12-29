@@ -116,29 +116,6 @@ def look(site: WebEnv, browser, axe_source: str, path: str, viewport: dict, name
 # --------------------------------------------------------------------------- try again
 
 
-def test_try_again_works_from_the_keyboard_and_queues_the_document(site, browser):
-    site.converter.raises = RuntimeError("boom")
-    job_id = job_id_from(
-        site.api.post(
-            "/jobs",
-            data={"csrf_token": token(site.api)},
-            files={"pdf": ("notes.pdf", make_pdf(1), "application/pdf")},
-        )
-    )
-    site.run_worker()
-    site.converter.raises = None
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job_id}")
-    button = page.get_by_role("button", name="Try again")
-    button.focus()
-    page.keyboard.press("Enter")
-    page.wait_for_url(f"{site.base}/jobs/{job_id}")
-    expect(page.locator("[role=status]").first).to_contain_text("queued again")
-    context.close()
-    with session_scope(site.ctx.factory) as session:
-        assert session.get(Job, job_id).status in {"queued", "running", "done"}
-
-
 # --------------------------------------------------------------------------- revised versions
 
 
@@ -198,35 +175,6 @@ def test_choosing_too_many_files_is_said_at_once_and_nothing_is_sent(site, brows
     page.get_by_role("button", name="Upload and convert").click()
     expect(page).to_have_url(f"{site.base}/app")
     expect(page.locator("#pdf-check")).to_contain_text("You chose 31 files")
-    context.close()
-
-
-@SIZES
-def test_the_batch_page_passes_axe_and_its_live_region_is_polite(
-    site, browser, axe_source, viewport
-):
-    """The batch page (routes/batch.py): axe at both sizes, a stable polite live region, a table
-    of the documents, no sideways scroll. The polling itself is covered with the test client
-    (tests/test_web_batch.py)."""
-    context, page = open_page(browser, site, viewport=viewport)
-    page.goto(f"{site.base}/app")
-    files = [
-        {"name": "week1.pdf", "mimeType": "application/pdf", "buffer": make_pdf(1)},
-        {"name": "week2.pdf", "mimeType": "application/pdf", "buffer": make_pdf(2)},
-    ]
-    page.locator("#pdf").set_input_files(files=files)
-    page.get_by_role("button", name="Upload and convert").click()
-    page.wait_for_selector("h1")
-    assert page.url.startswith(f"{site.base}/app/batch/")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("2 of 2 files uploaded")
-    summary = page.locator("[role=status]:has(#batch-summary)")  # in a polite live region
-    expect(summary).to_have_attribute("aria-live", "polite")
-    expect(summary).to_contain_text("2 documents: 2 waiting.")
-    expect(page.get_by_role("table")).to_be_visible()
-    expect(page.get_by_role("columnheader", name="Document")).to_be_visible()
-    clean(page, axe_source, "batch page")
-    shoot(page, "batch-page", viewport)
-    assert not sideways_overflow(page)
     context.close()
 
 

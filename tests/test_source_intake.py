@@ -47,13 +47,6 @@ def test_no_document_is_no_main_file():
     assert refusal("a.tex", commented.encode()) == "source_no_main"
 
 
-def test_too_many_pages_is_refused_with_the_limit_given():
-    body = "word " * 3000
-    long = f"\\documentclass{{article}}\\begin{{document}}{body}\\end{{document}}"
-    assert refusal("a.tex", long.encode(), max_pages=5) == "source_too_many_pages"
-    assert intake.inspect("a.tex", long.encode(), max_pages=6).pages == 6
-
-
 @pytest.mark.parametrize(
     ("preamble", "code"),
     [

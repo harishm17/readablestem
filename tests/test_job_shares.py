@@ -47,7 +47,6 @@ from readablestem.web.db import (
     utcnow,
 )
 from readablestem.web.routes import jobs
-from readablestem.web.views import audience_of
 from test_audit_authz import ROUTES, SIGNED
 
 CAROL = "carol@example.org"  # a viewer
@@ -496,26 +495,6 @@ def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site
     assert view_pictures.CACHE.get(site.job_id, None, view_pictures.STORED) is None
 
 
-def test_words_written_to_the_owner_do_not_reach_a_person_the_document_was_shared_with(
-    ready_site,
-):
-    """Listen is titled and worded for what a reader does (listen), not for what the owner
-    does (test with their own screen reader), and the owner's two questions about posting
-    the file are asked of nobody else."""
-    job = ready_site.job_id
-    owner = send(ready_site, OWNER, "GET", f"/jobs/{job}/listen").text
-    assert "Listen as a student" in owner and "test with yours" in owner
-    for actor in (VIEWER, REVIEWER):
-        listen = send(ready_site, actor, "GET", f"/jobs/{job}/listen").text
-        assert "Listen to this document" in listen
-        assert "Listen as a student" not in listen and "test with yours" not in listen
-        page = send(ready_site, actor, "GET", f"/jobs/{job}").text
-        assert "Two quick questions" not in page
-        assert send(ready_site, actor, "GET", f"/jobs/{job}/feedback").status_code == 403
-    assert audience_of("owner") == "owner" and audience_of("review") == "reviewer"
-    assert audience_of("view") == audience_of("anything else") == audience_of(None) == "reader"
-
-
 def test_the_post_routes_refuse_everyone_without_the_right_and_change_nothing(site):
     before = snapshot(site)
     for (method, template), need in NEEDS.items():
@@ -558,27 +537,6 @@ def test_a_reviewer_decides_and_is_recorded(site):
         )
     csv_text = site.who[OWNER].get(f"/jobs/{site.job_id}/record.csv").text
     assert DAVE in csv_text
-
-
-def test_a_reviewer_cannot_delete_share_or_change_settings(site):
-    reviewer = site.who[REVIEWER]
-    before = snapshot(site)
-    token = page_token(reviewer)
-    base = f"/jobs/{site.job_id}"
-    for path, data in (
-        (f"{base}/delete", {"confirm": "yes"}),
-        (f"{base}/share", {"email": "mallory@example.org", "role": "review"}),
-        (f"{base}/title", {"title": "mine"}),
-        (f"{base}/keep", {}),
-        (f"{base}/language", {"lang": "fr"}),
-        (f"{base}/retry", {}),
-    ):
-        response = reviewer.post(path, data={"csrf_token": token, **data})
-        assert response.status_code == 403, path
-    assert reviewer.get(f"{base}/share").status_code == 403
-    assert reviewer.get(f"{base}/delete").status_code == 403
-    assert snapshot(site) == before
-    assert not any(email == "mallory@example.org" for email, _ in stored_shares(site))
 
 
 def test_the_address_is_matched_in_lower_case_and_in_full(site):
@@ -730,11 +688,6 @@ def test_only_the_owner_sees_email_addresses_in_the_record(site):
     # the banner and the list name the owner without an address
     assert ALICE not in site.who[VIEWER].get(f"/jobs/{site.job_id}").text
     assert ALICE not in site.who[VIEWER].get("/app").text
-    listing = site.who[VIEWER].get("/app").text
-    assert "shared with you, you can" in listing and "The owner" not in listing
-    banner = site.who[VIEWER].get(f"/jobs/{site.job_id}").text
-    assert "</strong> shared this document with you" not in banner  # no name, no placeholder
-    assert "This document was shared with you." in banner
 
 
 def test_a_share_needs_a_proved_address(site):

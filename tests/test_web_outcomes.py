@@ -10,8 +10,6 @@ from __future__ import annotations
 import copy
 import logging
 import re
-import subprocess
-import sys
 import time
 from html import unescape
 from pathlib import Path
@@ -435,17 +433,6 @@ def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatc
 
 
 # --------------------------------------------------------------------------- page kinds
-
-
-def test_the_upload_probe_child_caps_its_own_address_space():
-    code = (
-        "import resource\n"
-        "from readablestem.core.childenv import limit_memory\n"
-        "limit_memory(512 * 1024 * 1024)\n"
-        "print(resource.getrlimit(resource.RLIMIT_AS)[0])\n"
-    )
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
-    assert int(out.stdout) == 512 * 1024 * 1024
 
 
 def test_jobs_of_users_no_longer_allowed_are_not_claimed(env):

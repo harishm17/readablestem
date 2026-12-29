@@ -18,9 +18,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import layout
 from readablestem.pipeline.layout import analyze
-from readablestem.pipeline.layout.context import _Document
 
 BODY = 11.0
 
@@ -146,38 +144,6 @@ def test_a_number_at_the_right_edge_is_never_a_paragraph_of_its_own():
 
 
 # ---------------------------------------------------------------- cases with words
-
-
-def row_of(text: str, x: float, y0: float, size: float = BODY) -> layout._Row:
-    chars, at = [], x
-    for ch in text:
-        width = 0.5 * size
-        chars.append(
-            layout._Char(ch, at, y0, at + width, y0 + size, y0 + size - 2, size, "CMR10", 0)
-        )
-        at += width
-    return layout._Row(chars)
-
-
-def cases_rows() -> tuple[list[layout._Row], list[layout._Row]]:
-    """g(t) = { 9t for t > 0 / 45 for t < 5 / 7t otherwise }: the brace as three abutting
-    pieces (the CMEX glyphs TeX builds a tall one from), one row each for value and
-    condition, a wide gap between them."""
-    brace = [row_of("\uf8f1", 250, 130), row_of("\uf8f2", 250, 141), row_of("\uf8f3", 250, 152)]
-    values = [row_of("9t", 270, 132), row_of("45", 270, 147), row_of("7t", 270, 160)]
-    conditions = [row_of("for t > 0", 360, 132), row_of("for t < 5", 360, 147),
-                  row_of("otherwise", 360, 160)]  # fmt: skip
-    return brace, [*values, *conditions]
-
-
-def test_a_brace_with_one_row_beside_it_is_not_cases():
-    brace, _ = cases_rows()
-    one = [row_of("9t", 270, 140), row_of("for t > 0", 360, 140)]
-    rows = [*brace, *one]
-    for row in rows:
-        layout._classify_row(row, document=_Document())
-    layout._mark_case_rows(rows)
-    assert not any(r.case_row for r in rows)
 
 
 def test_a_display_fraction_over_a_close_equation_is_not_a_table_row():

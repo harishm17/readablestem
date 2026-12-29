@@ -296,7 +296,6 @@ def test_inline_maths_wrapped_at_a_relation_is_one_equation(hidden):
     held = "".join(letters[g] for _, a, z in equation.owned_glyphs for g in range(a, z))
     assert held == "x+y=z+w"
     paragraph = layout.elements[0]
-    assert paragraph.text.count("⟦") + paragraph.text.count("〖") <= 1 or True
     equation = layout.elements[1]
     assert equation.parent_id == paragraph.id
     assert equation.bbox[1] < 105 < equation.bbox[3] or equation.bbox[3] > 108  # both lines

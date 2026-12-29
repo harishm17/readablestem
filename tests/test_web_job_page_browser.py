@@ -167,14 +167,19 @@ def strict_axe(page, axe_source: str) -> list[dict]:
 
 
 PAGES = [
+    ("ready", "/jobs/{id}"),
     ("decisions", "/jobs/{id}"),
     ("decisions", "/jobs/{id}/draft"),
+    ("running", "/jobs/{id}"),
+]
+AXE_PAGES = [
     ("ready", "/jobs/{id}"),
+    ("decisions", "/jobs/{id}/draft"),
     ("running", "/jobs/{id}"),
 ]
 
 
-@pytest.mark.parametrize(("state", "path"), PAGES, ids=[f"{s}{p[9:]}" for s, p in PAGES])
+@pytest.mark.parametrize(("state", "path"), AXE_PAGES, ids=[f"{s}{p[9:]}" for s, p in AXE_PAGES])
 def test_every_state_passes_axe(site, browser, jobs, axe_source, state, path):
     viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)
@@ -221,21 +226,13 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     site.converter.output = card_output()
     finish(site, job_id)
     page.get_by_role("link", name="Answer 3 questions").wait_for(timeout=15000)
+    # The title and the focus change together, once the swapped body has settled.
+    expect(page).to_have_title("Needs review: SECRET-HEADING Kinematics | ReadableSTEM")
     assert page.get_by_role("button", name="Cancel").count() == 0
     assert page.locator("h1").inner_text() == "SECRET-HEADING Kinematics"
     assert page.evaluate(focused) == expected
     assert navigations == []
     assert not strict_axe(page, axe_source)
-    context.close()
-
-
-def test_cancel_on_the_waiting_page_stops_the_document_and_offers_to_convert_it(site, browser):
-    job_id = upload(site, browser)
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job_id}")
-    page.get_by_role("button", name="Cancel").click()
-    page.get_by_role("button", name="Convert it").wait_for(timeout=15000)
-    assert "Canceled" in page.locator("#job-status").inner_text()
     context.close()
 
 

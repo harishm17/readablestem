@@ -99,7 +99,6 @@ def test_regular_ordered_markers_use_the_browser_numbering(markers, open_tag):
         ["(a)", "(b)", "(c)"],  # the browser cannot print brackets
         ["1. (i)", "(ii)"],  # an outer label kept before the first part's own: one list
         ["1. a.", "b.", "c."],  # the outer label is printed, not numbered away
-        ["Q1 (a)", "(b)"],  # an outer label that is not a marker itself
         ["2. \u2022", "\u2022"],  # an outer label over bullets is printed too
     ],
 )

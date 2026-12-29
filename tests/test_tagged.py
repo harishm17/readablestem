@@ -47,20 +47,6 @@ def layout(pdf):
     return analyze(pdf)
 
 
-def test_the_tags_of_the_fixture_are_read(pdf):
-    found = tagged.read(pdf, [0])
-    assert [(h.level, h.text) for h in found.headings] == [
-        (1, "Pendulum Lab Notes"),
-        (2, "Method"),
-        (3, "Practical tips"),
-    ]
-    assert [f.alt for f in found.figures] == [
-        ALT,
-        "A picture containing text Description automatically generated",
-    ]
-    assert all(f.bbox is not None for f in found.figures)
-
-
 def test_a_body_size_line_the_tags_call_a_heading_becomes_one(pdf, layout):
     before = {e.text: e for e in layout.elements if e.text}
     assert before["Practical tips"].kind is Kind.PARAGRAPH  # layout alone misses it

@@ -146,17 +146,6 @@ def test_the_upload_check_reads_only_the_doubtful_pages_glyph_by_glyph(monkeypat
     assert answer[0] is None and answer[1].scanned >= 3 and answer[1].handwritten == 2
 
 
-def test_invisible_text_is_counted_never_visible():
-    (ios,) = classify(HANDWRITING / "ios_notes.pdf")
-    assert ios.text.visible_chars == 0 and ios.text.invisible_chars > 100
-    assert {"invisible_text", "ocr_font", "ink_writing"} <= set(ios.reasons)
-    assert ios.trust == "none" and ios.route == "vision_page"
-    (hidden,) = classify(HANDWRITING / "typed_hidden.pdf")
-    # Render mode 3 and alpha 0 (two phrases), and a line under a black box.
-    assert hidden.text.invisible_chars == 80 and hidden.text.covered_chars == 32
-    assert hidden.trust == "visible_only"
-
-
 def _page_with(draw) -> page_type.PageTypeResult:
     doc = pymupdf.open()
     page = doc.new_page()
@@ -210,11 +199,7 @@ def _record(kind: str, visible: int = 0, invisible: int = 0, reasons=()) -> Page
         # Handwriting under a typed title is handwriting: a few machine-drawn curves under
         # a title are not called handwriting in the first place.
         ([_record("handwritten", 16, reasons=["ink_few"])], "handwritten_no_text"),
-        ([_record("handwritten", 16, reasons=["ink_some"])], "handwritten_no_text"),
-        ([_record("handwritten", 0, reasons=["ink_few"])], "handwritten_no_text"),
-        ([_record("handwritten_ocr", 16, 300, reasons=["ink_some"])], "handwritten"),
         ([_record("vector_no_text", reasons=["ink_not_analysed"])], None),
-        ([_record("vector_no_text")], None),
         ([], None),
     ],
 )

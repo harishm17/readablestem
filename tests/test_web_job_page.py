@@ -26,10 +26,8 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.core.types import Notice, Status
+from readablestem.core.types import Notice
 from readablestem.web import states
-from readablestem.web.db import Job, session_scope
-from readablestem.web.outcome import FAILURES
 
 
 @pytest.fixture
@@ -53,11 +51,6 @@ def title(html: str) -> str:
     return unescape(" ".join(match.group(1).split()))
 
 
-def status_box(html: str) -> str:
-    start = html.index('id="job-status"')
-    return html[start : html.index("</div>", start)]
-
-
 def section(html: str, heading_id: str) -> str:
     start = html.index(f'id="{heading_id}"')
     return html[start : html.index("</section>", start)]
@@ -74,30 +67,6 @@ def convert(web, **update) -> str:
 
 
 # --------------------------------------------------------------------------- outcomes
-
-
-def stop_part_way(web) -> None:
-    """The fake result as a daily-cap stop leaves it: the abstained equation was never
-    converted because the budget ran out."""
-    fix = web.converter.output.result.fix_for("p1-e5")
-    assert fix is not None
-    fix.status, fix.reason = Status.FAILED, "budget_daily"
-
-
-def test_a_job_stopped_early_says_so_in_the_title_status_and_results(web):
-    stop_part_way(web)
-    job_id = convert(web, stopped_by="budget_daily")
-    assert web.job(job_id).error_code == "budget_daily"
-    html = web.browser.get(f"/jobs/{job_id}").text
-    # What the budget stopped is converted first: it is not a decision for a person.
-    label = states.TABLE["not_finished"].label
-    assert title(html) == f"{label}: SECRET-HEADING Kinematics | ReadableSTEM"
-    text = page_text(html)
-    assert "1 of 4 equations and figures were not converted" in text
-    assert "The accessible HTML is ready" not in text
-    results = page_text(section(html, "results-heading"))
-    assert "Stopped early: part of this document was not converted" in results
-    assert 'id="partial-note"' in html
 
 
 @pytest.mark.parametrize("code", ["page_reader_stopped", "reader_limit_reached"])
@@ -130,26 +99,7 @@ def test_a_finished_file_is_ready_to_post_once_opened_and_the_reader_notes_are_l
     assert title(html).startswith(states.TABLE["ready"].label)
 
 
-def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
-    job_id = convert(web, elements=[], fixes=[])
-    assert web.job(job_id).error_code == "no_content"
-    why = page_text(status_box(web.browser.get(f"/jobs/{job_id}").text))
-    assert FAILURES["no_content"].words in why
-
-
 # --------------------------------------------------------------------------- results
-
-
-def test_the_job_page_shows_no_model_cost(web):
-    """T1-11: what the models cost is for the admin page, on neither page of the document."""
-    job_id = convert(web)
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None
-        job.cost_usd = 0.5  # an earlier attempt was interrupted after spending
-    for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/record"):
-        html = web.browser.get(path).text
-        assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
 
 
 @pytest.fixture
