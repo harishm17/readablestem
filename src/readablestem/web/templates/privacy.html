@@ -287,6 +287,10 @@
   <li>Not before {{ m.starts_text }} (UTC), and not sent yet; to be sent to
     {{ m.to|join(" and ") }}: {{ m.what }} {{ m.stored }} Stated here on {{ m.stated_text }} (UTC).</li>
   {% endfor %}
+  <li>Not before December 30, 2026 (UTC), and not sent yet; to be sent to {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }}: a picture of every scanned or
+    handwritten page of a PDF, and of every page of drawings with no text ReadableSTEM can use, with any text the
+    file holds for it, to read the page, without a box to check first. Until then these pages are sent only when
+    you ask for it. Stated here on December 29, 2026 (UTC).</li>
   {% if not answers_kept %}
   <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
     pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
