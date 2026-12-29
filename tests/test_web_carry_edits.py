@@ -352,6 +352,12 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     decide(web, web.first, "p1-e2", action="accept")
     fix, _ = convert_again(read_whole(r"\beta"))
     assert (fix.status, fix.equation.latex) == (Status.NEEDS_REVIEW, r"\beta")
+    # In a new version the correction stays where the page looks the same, and only there.
+    decide(web, web.first, "p1-e2", action="edit", latex=r"\Omega")
+    for changed, latex in ((2, r"\Omega"), (0, r"\beta")):
+        drawn = pdf_with(lambda doc, page=changed: doc[page].insert_text((72, 700), "."))
+        second = revise(web, web.first, drawn, output=read_whole(r"\beta"))
+        assert stored(web, second).fix_for("p1-e2").equation.latex == latex
 
 
 def test_an_answered_doubt_of_the_reader_is_not_asked_again(web):

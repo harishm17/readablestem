@@ -10,15 +10,16 @@ a decision on the wrong equation is worse than one more question.
 An equation in the same place with another reading is a changed item (`Matched.replaced`): it does
 not get the decision, and `carry.carry_decisions` asks about it again.
 
-Only for a job converted again and for the same file uploaded again. In a revised file the same
-place says nothing about what stands there.
+In a revised file the same place says nothing about what stands there, unless the page is the
+same: drawn from both files it has the same pixels (`same_pages`). Only the pages that may be are
+drawn (`pages_to_draw`), before the result is stored (`worker.Worker._same_pages`).
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
@@ -158,6 +159,40 @@ def _only_ones(
     }
 
 
+def pages_to_draw(
+    old: DocumentResult,
+    old_crops: Mapping[str, carry.Crop],
+    rows: Sequence[carry_edits.EditRow],
+    new: DocumentResult,
+    new_crops: Mapping[str, carry.Crop],
+) -> tuple[list[int], list[int]]:
+    """The pages of the earlier file and of a revised one that may look the same as a page a
+    person decided or edited something on: an equation with no picture has the same place on it,
+    whatever was read there."""
+
+    def marks(place: _Place) -> set[Hashable]:
+        return {place.box, (place.words, place.number)} if place.words else {place.box}
+
+    work = {f.element_id for f in old.fixes if carry._decided(f)} | {r.element_id for r in rows}
+    worked = {e.page for e in old.elements if e.id in work}
+    before, after = _places(old, old_crops, rows, {}), _places(new, new_crops, (), {})
+    asked = {mark for p in before.values() if p.page in worked for mark in marks(p)}
+    then, now = ({p.page for p in s.values() if marks(p) & asked} for s in (before, after))
+    return sorted(then), sorted(now)
+
+
+def same_pages(old: Mapping[int, str | None], new: Mapping[int, str | None]) -> dict[int, int]:
+    """The new page by the earlier one, of the pages drawn, where the two look the same and no
+    other of them does."""
+
+    def once(looks: Mapping[int, str | None]) -> dict[str, int]:
+        seen = Counter(looks.values())
+        return {look: page for page, look in looks.items() if look and seen[look] == 1}
+
+    there = once(new)
+    return {page: there[look] for look, page in once(old).items() if look in there}
+
+
 def match(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
@@ -165,11 +200,16 @@ def match(
     readings: Mapping[str, str | None],
     new: DocumentResult,
     new_crops: Mapping[str, carry.Crop],
+    pages: Mapping[int, int] | None = None,
 ) -> Matched:
-    """Match the equations without a picture of two conversions of one file. Call it before
+    """Match the equations without a picture of two conversions of one file, or of a revised file
+    on the pages that are the same (`pages`, the new one by the earlier one). Call it before
     anything is carried: `new` is as the pipeline made it."""
     before = _places(old, old_crops, rows, readings)
     after = _places(new, new_crops, (), {})
+    if pages is not None:
+        before = {i: replace(p, page=pages[p.page]) for i, p in before.items() if p.page in pages}
+        after = {i: p for i, p in after.items() if p.page in pages.values()}
     matched = Matched(dict(old_crops), dict(new_crops))
     same = _only_ones(before, after, lambda p: p if p.reading is not None else None)
     for number, (old_id, new_id) in enumerate(same.items()):
