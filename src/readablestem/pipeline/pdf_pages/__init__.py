@@ -64,7 +64,6 @@ from readablestem.pipeline.pdf_pages.page_text import (
 )
 from readablestem.pipeline.pdf_pages.page_visit import _meaningful_title
 from readablestem.pipeline.pdf_pages.shared import (
-    REASON_HALF_FRACTION,
     _Row,
 )
 
@@ -72,7 +71,6 @@ __all__ = [
     "CROP_PAD",
     "MIN_IMAGE_PT",
     "REASON_ABSTRACT",
-    "REASON_HALF_FRACTION",
     "REASON_IMAGE_HEADING",
     "REASON_LARGER_FONT",
     "REASON_NUMBERED",

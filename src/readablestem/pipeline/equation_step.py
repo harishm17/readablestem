@@ -16,12 +16,12 @@ wrong digit, a misread Greek letter, a dropped variable) is a failed warning che
 needs a decision; a strong mismatch, the cheapest signal of a hallucinated
 transcription, also lowers the confidence. The text layer is deliberately not sent to
 the model, so the cross-check stays independent. Letter styles are compared too
-(`text_layer_style`): a bold vector read as a plain scalar (or a letter known to be
-plain read as a bold vector), or a double-struck, script or fraktur letter read as a
-plain one, is meaning-level and is treated like a symbol mismatch; any other style
-difference (the bold subscript of a bold symbol, a bold digit, a double-struck R from
-a font layout does not know) is cosmetic, an optional note only. Signs and relations are
-compared as well (`signs.compare_signs`, check `equation.text_layer_signs`): a minus
+(`text_layer_style`): a bold vector read as a plain scalar (or a letter the text layer shows
+plain, a math italic code point, read as a bold vector), or a double-struck, script or
+fraktur letter read as a plain one, is meaning-level and is treated like a symbol mismatch;
+any other style difference (the bold subscript of a bold symbol, a bold digit, a double-struck
+R from a font whose name does not say so) is cosmetic, an optional note only. Signs and
+relations are compared as well (`signs.compare_signs`, check `equation.text_layer_signs`): a minus
 that was dropped or added, ± read as +, ≤ read as <, = read as ≈, a dot product read
 as a cross product. That is meaning-level too, and asked only when the
 letters and digits mostly agree with the text layer (so it can be trusted). When the
@@ -32,14 +32,6 @@ reading's species and arrows are compared as well (`chem_check`, check
 `equation.text_layer_species`): a subscript read as a coefficient, a flipped charge sign,
 a changed state or arrow, a neighbour word in a formula, a reaction cut short; meaning-level
 too.
-
-A job converted before 2026-12-29 may hold the glyphs under the box and beside it
-(`Element.glyphs`), and two things are added for it. A reading that goes on past the box is
-compared with the glyphs it covers, not the box's text (`reading_layer`,
-`text_layer_compare.extend_text_layer`): every check below uses that layer. And the style of each
-letter in the reading's LaTeX is compared with its glyph's font (`glyph_style_check`: italic
-against upright, bold against bold italic, script, double-struck): the meaning-level
-`glyph_style_mismatch`.
 
 Course notation (`pipeline.notation_memory`, the job's course list in the run's options): the
 list goes to the model as a fenced block of the untrusted context, under a prompt version of
@@ -52,9 +44,9 @@ Accents are checked last (`accent_check`, check `equation.text_layer_accents`, c
 `accent_mismatch`), after the second-reading decision and on every acceptance path, so a failed
 one asks no model for anything: the letter comparison leaves a hat or tilde out, and a model
 reading that drops or adds a hat or tilde, or puts a tilde for a hat or a check for a breve
-is accepted unseen otherwise. The PDF's accents are the modifier characters in the text and in
-the glyphs under the box. Primes, script l, bars, vector arrows, dots, acute and grave accents
-are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs a decision.
+is accepted unseen otherwise. The PDF's accents are the modifier characters in the text. Primes,
+script l, bars, vector arrows, dots, acute and grave accents are not compared
+(`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs a decision.
 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
@@ -96,7 +88,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import defusedxml.ElementTree as DET
@@ -129,11 +121,9 @@ from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
 from readablestem.pipeline import (
     equation_images,
-    glyph_reconcile,
     math_canonical,
     not_equation,
     notation_memory,
-    pdf_pages,
 )
 from readablestem.pipeline.chem import expand_ce as chem_expand_ce
 from readablestem.pipeline.chem_check import compare_species
@@ -142,10 +132,7 @@ from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
 from readablestem.pipeline.text_layer_compare import (
-    Glyph,
     compare_case,
-    compare_letter_styles,
-    extend_text_layer,
     numbers_differ,
 )
 from readablestem.pipeline.validate import (
@@ -437,23 +424,17 @@ def drop_neighbour_marks(latex: str, text_layer: str | None) -> str:
 _MATHBF_LETTER = re.compile(r"\\mathbf\s*\{\s*([A-Za-z])\s*\}")
 
 
-def restyle_bold_italic(latex: str, text_layer: str | None, glyphs: Sequence[Glyph] = ()) -> str:
+def restyle_bold_italic(latex: str, text_layer: str | None) -> str:
     r"""`\mathbf{x}` written `\boldsymbol{x}` for a letter the PDF draws in a bold italic font.
 
     A crop shows a bold vector as bold; whether it is upright (`\mathbf`, CMBX) or italic
     (`\boldsymbol`, `\bm`, CMMIB) is small, and every reading says `\mathbf`. The layout
     step writes the text layer's bold-italic letters as bold-italic code points, so the
-    letter's face is known. A letter drawn in both faces is left as the model wrote it.
-    `glyphs` (`Element.glyphs`) say the face of every letter,
-    including those of a font whose name the text layer does not call bold italic
-    (`LMMathItalic10-Bold`: bold and italic flags), and are used instead of the text."""
+    letter's face is known. A letter drawn in both faces is left as the model wrote it."""
     if not text_layer or "\\mathbf" not in latex:
         return latex
     faces: dict[str, set[str]] = {}
-    for ch, style in glyphs:
-        if style in ("bold", "bold-italic"):
-            faces.setdefault(base_char(ch), set()).add(style)
-    for ch in text_layer if not faces else "":
+    for ch in text_layer:
         variant = char_variant(ch)
         if variant in ("bold", "bold-italic"):
             faces.setdefault(base_char(ch), set()).add(variant)
@@ -576,11 +557,6 @@ NOT_COMPARED = "equation.not_compared"
 # The check of the reading's letters and digits against the text layer.
 TEXT_LAYER_CHECK = "equation.text_layer"
 BOLD_LETTER_CAUSE = "bold_letter"
-# Layout found a fraction bar against the equation's region with the bar's other side
-# holding glyphs of something else (`pdf_pages.REASON_HALF_FRACTION`): the crop shows half of
-# a fraction, so whatever is read from it cannot be trusted. Never accepted without a
-# decision (the listed reason `half_fraction`).
-HALF_FRACTION_CODE = "half_fraction"
 _MATHML_TOKENS = {"mi", "mn", "mo", "mtext", "ms"}
 # Children after the first are scripts (sub/superscripts, limits, a root's index).
 _SCRIPTED = {"msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "mroot"}
@@ -627,7 +603,7 @@ def _group(variant: str | None) -> str:
     return STYLE_GROUPS.get(variant or "", PLAIN)
 
 
-def _layer_letters(text_layer: str, regular: str) -> dict[str, _LetterStyles]:
+def _layer_letters(text_layer: str) -> dict[str, _LetterStyles]:
     out: dict[str, _LetterStyles] = {}
     for ch in text_layer:
         if not ch.isalnum():
@@ -643,9 +619,8 @@ def _layer_letters(text_layer: str, regular: str) -> dict[str, _LetterStyles]:
         if group != PLAIN:
             entry.other.add(group)
             entry.styled[group] += 1
-        # Explicitly plain: a math italic code point (Chromium and Word write them), or a
-        # glyph layout found in a regular font with a bold face (`Element.regular_letters`).
-        if variant == "italic" or base in regular:
+        # Explicitly plain: a math italic code point (Chromium and Word write them).
+        if variant == "italic":
             entry.known_plain = True
     return out
 
@@ -704,7 +679,7 @@ def _letter_verdict(pdf: _LetterStyles, got: _MathLetters, letter: str) -> Style
     """Meaning-level for
     - a variable (a one-letter token that is not a bold symbol's label, `_mathml_letters`)
       whose weight differs: a bold letter of the PDF read as a plain variable (a vector
-      read as a scalar), or a letter the PDF shows plain in a known regular font read as
+      read as a scalar), or a letter the PDF shows plain by its own code point read as
       a bold variable;
     - a double-struck, script or fraktur letter of the PDF (its own code point says so,
       as Chromium and Word write them) read without that style: the reals read as a
@@ -759,7 +734,7 @@ def text_layer_style(text_layer: str | None, mathml: str) -> StyleVerdict | None
     what a student reads: see `_letter_verdict`) or "cosmetic" (any other difference). Only the
     letters both sides contain are compared: the text layer may miss or reorder glyphs. An
     equation has more to go by (`text_layer_style_check`)."""
-    letters = _style_by_letter(text_layer, mathml, None, frozenset())
+    letters = _style_by_letter(text_layer, mathml, frozenset())
     if letters is None:
         return None
     verdicts = set(letters.values())
@@ -771,14 +746,13 @@ def text_layer_style(text_layer: str | None, mathml: str) -> StyleVerdict | None
 def _style_by_letter(
     text_layer: str | None,
     mathml: str,
-    regular_letters: str | None,
     course_bold: frozenset[str],
 ) -> dict[str, StyleVerdict] | None:
     """The style verdict of each letter both sides have (and of each course letter the text layer
     cannot show bold, read plain); None when the text layer says nothing about style."""
     if not text_layer:
         return None
-    pdf = _layer_letters(text_layer, regular_letters or "")
+    pdf = _layer_letters(text_layer)
     informative = any(s.bold or s.other or s.known_plain for s in pdf.values())
     expected = _course_bold_unseen(pdf, course_bold)
     if not informative and not expected:
@@ -798,7 +772,6 @@ def text_layer_style_check(
     text_layer: str | None,
     mathml: str,
     *,
-    regular_letters: str | None = None,
     course_bold: frozenset[str] = frozenset(),
 ) -> Check | None:
     """The check `equation.text_layer_style` of a reading, the one place its code is chosen (the
@@ -807,12 +780,11 @@ def text_layer_style_check(
     meaning-level one `style_mismatch`, or `COURSE_NOTATION_CODE` on a letter the course's notation
     memory has settled: all notes (`core.triage.REASONS`).
 
-    `regular_letters`: letters the layout knows to be plain. `course_bold`: letters the course
-    notation writes bold (`notation_memory.course_bold_letters`). When the text layer shows no
-    bold at all, such a letter it does not show to be plain, read as a plain variable and bold
-    nowhere, is a meaning-level difference too: the course says the letter is bold and nothing
-    in the PDF says this one is not (`_course_bold_unseen`)."""
-    letters = _style_by_letter(text_layer, mathml, regular_letters, course_bold)
+    `course_bold`: letters the course notation writes bold (`notation_memory.course_bold_letters`).
+    When the text layer shows no bold at all, such a letter it does not show to be plain, read as
+    a plain variable and bold nowhere, is a meaning-level difference too: the course says the
+    letter is bold and nothing in the PDF says this one is not (`_course_bold_unseen`)."""
+    letters = _style_by_letter(text_layer, mathml, course_bold)
     if letters is None:
         return None
     code = None
@@ -827,7 +799,7 @@ def text_layer_style_check(
 def _course_bold_unseen(pdf: dict[str, _LetterStyles], course_bold: frozenset[str]) -> set[str]:
     """Letters the course writes bold whose weight this text layer cannot show: it shows
     no bold anywhere (a font that does not mark bold), and the letter is not known plain
-    (a regular font with a bold face, a math italic code point)."""
+    (a math italic code point)."""
     if not course_bold or any(s.bold for s in pdf.values()):
         return set()
     return {ch for ch in course_bold if ch in pdf and not pdf[ch].known_plain}
@@ -977,38 +949,32 @@ def _mathml_accents(mathml: str) -> Counter[str]:
     return counts
 
 
-def accent_differences(element: Element, mathml: str) -> list[AccentDifference]:
+def accent_differences(text_layer: str | None, mathml: str) -> list[AccentDifference]:
     """Where the accents the PDF shows for this equation and the reading's differ, for the kinds
     and ways of `COMPARED_ACCENTS`. Every kind of accent is counted (a hat, tilde, bar, vector
     arrow, dot, double dot, breve, check, acute, grave), so a kind in the place of another is
     seen whichever the other is; only the compared ones are reported.
 
-    What the PDF shows, of each kind, is the larger of the text's count and the glyphs' count
-    under the box (`reading_layer`): a wide hat or tilde of a TeX font reaches the text layer as
-    a glyph name that layout turns into the accent character, which the text builder does not
-    always keep. Empty when the PDF has no text for the equation."""
-    layer = reading_layer(element, mathml)
-    if not layer.text:
+    Empty when the PDF has no text for the equation."""
+    if not text_layer:
         return []
-    shown = _accent_counts(layer.text)
-    glyphs = _accent_counts("".join(char for char, _ in layer.glyphs))
-    pdf = {kind: max(shown[kind], glyphs[kind]) for kind in {*shown, *glyphs}}
+    pdf = _accent_counts(text_layer)
     reading = _mathml_accents(mathml)
     kinds = sorted({*pdf, *reading})
-    lost = [kind for kind in kinds if pdf.get(kind, 0) > reading[kind]]
-    gained = [kind for kind in kinds if reading[kind] > pdf.get(kind, 0)]
+    lost = [kind for kind in kinds if pdf[kind] > reading[kind]]
+    gained = [kind for kind in kinds if reading[kind] > pdf[kind]]
     out = []
     for kind in lost + gained:
         way = (SWAPPED if gained else DROPPED) if kind in lost else (SWAPPED if lost else ADDED)
         if way in COMPARED_ACCENTS.get(kind, ()):
-            out.append(AccentDifference(kind, pdf.get(kind, 0), reading[kind]))
+            out.append(AccentDifference(kind, pdf[kind], reading[kind]))
     return out
 
 
-def accent_check(element: Element, mathml: str) -> Check | None:
+def accent_check(text_layer: str | None, mathml: str) -> Check | None:
     """The failed warning `equation.text_layer_accents` when `accent_differences` finds any;
     None otherwise (a passed check is not written: most equations have no accent)."""
-    if not accent_differences(element, mathml):
+    if not accent_differences(text_layer, mathml):
         return None
     return Check(name=ACCENT_CHECK, passed=False, severity="warning", code=ACCENT_CODE)
 
@@ -1024,12 +990,6 @@ class _Candidate:
     speech: str = ""
     checks: list[Check] = field(default_factory=list)
     confidence: float | None = None
-    # The corrections made from the PDF's glyphs (codes of
-    # `glyph_reconcile.CODES`), the reading before the first, and the equation number a display
-    # had read into its LaTeX (`glyph_reconcile.edge_label`).
-    corrections: list[str] = field(default_factory=list)
-    model_latex: str | None = None
-    label: str | None = None
 
     @property
     def valid(self) -> bool:
@@ -1094,61 +1054,6 @@ def _speech(mathml: str, spoken: dict[str, str] | None = None) -> tuple[str, Che
     )
 
 
-# A letter's style in the reading differs from the glyphs it covers (italic against upright,
-# bold against bold italic, plain against script or double-struck): meaning-level.
-GLYPH_STYLE_CODE = "glyph_style_mismatch"
-GLYPH_STYLE_CHECK = "equation.glyph_style"
-
-
-@dataclass(frozen=True)
-class TextLayer:
-    """The text layer a reading is compared with: the span's text, or the text of the glyphs the
-    reading covers when it reaches past the span, and the style of each glyph."""
-
-    text: str | None
-    glyphs: tuple[Glyph, ...] = ()
-
-
-def evidence(element: Element) -> TextLayer:
-    """The characters the PDF gives for this formula, before any reading reaches past them: the
-    one source of that evidence. `Element.text` with the span's glyphs."""
-    context = element.glyphs
-    return TextLayer(element.text, context.span_glyphs if context is not None else ())
-
-
-def reading_layer(element: Element, mathml: str, base: TextLayer | None = None) -> TextLayer:
-    """The text layer to compare `mathml` with: the evidence (`evidence`; `base`, when the caller
-    has it already, as the step has after taking an equation number off it), except that an
-    inline reading that goes on past the span (`T = 2\\pi` boxed, `\\sqrt{m/k}` after it) is
-    compared with the glyphs it covers (`extend_text_layer`). Every text-layer check of one
-    reading goes through this, the step's, a reviewer's edit (`web.edit_check`) and the review
-    screen's table (`web.compare`), so they never disagree about what the PDF says."""
-    base = evidence(element) if base is None else base
-    context = element.glyphs
-    if context is None:
-        return base
-    if context.before or context.after:
-        extent = extend_text_layer(
-            base.text,
-            mathml,
-            base.glyphs,
-            context.before_glyphs,
-            context.after_glyphs,
-        )
-        if extent is not None:
-            return TextLayer(extent.text, extent.glyphs)
-    return base
-
-
-def glyph_style_check(layer: TextLayer, latex: str) -> Check | None:
-    """The failed check when a letter's style in `latex` differs from the glyphs of `layer`
-    (`text_layer_compare.compare_letter_styles`), else None. Not made for the equation that
-    says nothing about styles."""
-    if not layer.glyphs or not compare_letter_styles(layer.glyphs, latex):
-        return None
-    return Check(name=GLYPH_STYLE_CHECK, passed=False, severity="warning", code=GLYPH_STYLE_CODE)
-
-
 def _evaluate(
     output: EquationOutput | None,
     calls: list[ModelCall],
@@ -1164,46 +1069,24 @@ def _evaluate(
     candidate = _Candidate(output, calls, confidence=output.confidence)
     if not output.is_equation:
         return candidate
-    span = element.glyphs.span_glyphs if element.glyphs is not None else ()
-    base = evidence(element)  # the characters the PDF gives; an equation number leaves it below
-    candidate.latex = restyle_bold_italic(read_latex(output.latex), base.text, span)
-    if element.glyphs is not None:
-        candidate.latex = glyph_reconcile.restyle_script(candidate.latex, element.glyphs.scr)
+    candidate.latex = restyle_bold_italic(read_latex(output.latex), element.text)
     if display == "inline":
         candidate.latex = strip_trailing_punctuation(candidate.latex)
-        candidate.latex = drop_neighbour_brackets(candidate.latex, base.text)
-        candidate.latex = drop_neighbour_marks(candidate.latex, base.text)
+        candidate.latex = drop_neighbour_brackets(candidate.latex, element.text)
+        candidate.latex = drop_neighbour_marks(candidate.latex, element.text)
     candidate.mathml, candidate.checks = convert_reading(candidate.latex, display)
     if candidate.mathml is None:
         return candidate
-    _reconcile(candidate, element, display, base)
-    if candidate.label:  # the number is no part of the formula the glyphs are checked against
-        base = replace(base, text=glyph_reconcile.without_label(base.text, candidate.label))
     candidate.speech, speech_check = _speech(candidate.mathml, spoken)
     candidate.checks.append(speech_check)
-    compared = layer_checks(
-        _compared_layer(element, candidate.mathml, base),
-        candidate.latex,
-        candidate.mathml,
-        regular_letters=element.regular_letters,
-        course_bold=course_bold,
-    )
+    # A crop that holds a picture (outlined maths, an image) holds ink the text layer does not: the
+    # characters it has are part of the formula and cannot be compared with the whole.
+    text_layer = None if equation_images.REASON in element.reasons else element.text
+    compared = layer_checks(text_layer, candidate.mathml, course_bold=course_bold)
     candidate.checks.extend(compared.checks)
     if candidate.confidence is not None:
         candidate.confidence *= compared.factor
-    candidate.checks.extend(
-        glyph_reconcile.NOTES[code].model_copy() for code in dict.fromkeys(candidate.corrections)
-    )
     return candidate
-
-
-def _compared_layer(element: Element, mathml: str, base: TextLayer) -> TextLayer:
-    """The layer a reading's checks compare it with (`reading_layer`), or none: a crop that holds
-    a picture (outlined maths, an image) holds ink the text layer does not, so the characters it
-    has are part of the formula and cannot be compared with the whole."""
-    if equation_images.REASON in element.reasons:
-        return TextLayer(None)
-    return reading_layer(element, mathml, base)
 
 
 @dataclass(frozen=True)
@@ -1216,25 +1099,22 @@ class LayerChecks:
 
 
 def layer_checks(
-    layer: TextLayer,
-    latex: str,
+    text_layer: str | None,
     mathml: str,
     *,
-    regular_letters: str | None = None,
     course_bold: frozenset[str] = frozenset(),
     species: bool = True,
 ) -> LayerChecks:
-    """A reading against the characters the PDF gives for it (`reading_layer`): the one
+    """A reading against the characters the PDF gives for it (`Element.text`): the one
     comparison, for the model's reading (`_evaluate`) and for a reviewer's edit
-    (`web.edit_check`). `species`: also the
-    chemistry check (a table's cell has none)."""
+    (`web.edit_check`). `species`: also the chemistry check (a table's cell has none)."""
     checks: list[Check] = []
     factor = 1.0
     meaning = False  # a meaning-level difference from the text layer
     mismatch = False  # the strong symbol mismatch: the text layer is no use for signs
-    differ = text_layer_symbols_differ(layer.text, mathml)
+    differ = text_layer_symbols_differ(text_layer, mathml)
     if differ is not None:
-        similarity = text_layer_similarity(layer.text, mathml)
+        similarity = text_layer_similarity(text_layer, mathml)
         mismatch = similarity is not None and similarity < TEXT_LAYER_MISMATCH_BELOW
         # A strong mismatch (likely a hallucination) also lowers the confidence; any
         # other difference in the symbols (a wrong digit, a misread Greek letter) keeps
@@ -1252,33 +1132,21 @@ def layer_checks(
             # scale towards half confidence as the symbol overlap goes to zero
             factor = 0.5 + 0.5 * similarity
     else:
-        checks.append(not_compared(layer.text))
+        checks.append(not_compared(text_layer))
     if differ is False:
         # The letters and digits agree as multisets: are the numbers the same numbers,
         # and the capitals the same capitals?
-        extra = text_layer_number_case_checks(layer.text, mathml)
+        extra = text_layer_number_case_checks(text_layer, mathml)
         checks.extend(extra)
         meaning = any(not c.passed for c in extra)
-    style = text_layer_style_check(
-        layer.text, mathml, regular_letters=regular_letters, course_bold=course_bold
-    )
+    style = text_layer_style_check(text_layer, mathml, course_bold=course_bold)
     if style is not None:
         checks.append(style)
         meaning = meaning or style.code in (COURSE_NOTATION_CODE, "style_mismatch")
-    # Letter styles the text of the layer cannot show (italic against upright, bold against
-    # bold italic): from the glyphs' fonts. Only when the symbols agree and the text-based
-    # style check has not said so already.
-    if differ is False and (
-        style is None or style.code not in (COURSE_NOTATION_CODE, "style_mismatch")
-    ):
-        glyph_style = glyph_style_check(layer, latex)
-        if glyph_style is not None:
-            checks.append(glyph_style)
-            meaning = True
     # Signs and relations: only against a text layer whose letters and digits mostly
     # agree with the transcription (it has some, and no strong mismatch), so a garbled
     # layer or a different equation never adds a sign flag on top.
-    signs = compare_signs(layer.text, mathml) if differ is not None and not mismatch else None
+    signs = compare_signs(text_layer, mathml) if differ is not None and not mismatch else None
     if signs is not None:
         checks.append(
             Check(
@@ -1292,7 +1160,7 @@ def layer_checks(
     # Chemistry: the species (formulas with their counts, charges and states) and arrows of
     # the text layer against the reading's, in order. Only a text layer with chemistry
     # evidence is asked, and not one the symbol check already found to be another equation.
-    named = compare_species(layer.text, mathml) if species and not mismatch else None
+    named = compare_species(text_layer, mathml) if species and not mismatch else None
     if named is not None:
         checks.append(
             Check(
@@ -1304,61 +1172,6 @@ def layer_checks(
         )
         meaning = meaning or named.differ
     return LayerChecks(checks, factor * MEANING_MISMATCH_FACTOR if meaning else factor)
-
-
-def _reconcile(candidate: _Candidate, element: Element, display: Display, base: TextLayer) -> None:
-    """Correct a valid reading from the glyphs where they are plain (`glyph_reconcile`).
-    Each rule that fires re-converts the reading and is kept only if the result converts; the
-    checks that follow then compare the corrected reading with the PDF, so a correction that is
-    not the PDF's is still flagged. In any doubt, nothing."""
-    context = element.glyphs
-    if context is None or candidate.mathml is None:
-        return
-    first = candidate.latex
-
-    def take(latex: str | None, code: str, label: str | None = None) -> None:
-        if latex is None or latex == candidate.latex:
-            return
-        mathml, checks = _convert(latex, display)
-        if mathml is None:
-            return
-        candidate.model_latex = candidate.model_latex or first
-        candidate.latex, candidate.mathml, candidate.checks = latex, mathml, checks
-        candidate.corrections.append(code)
-        if label is not None:
-            candidate.label = label
-
-    if display == "inline":
-        take(
-            glyph_reconcile.drop_unit_past_box(
-                candidate.latex,
-                candidate.mathml,
-                base.text,
-                context.span_glyphs,
-                context.after_glyphs,
-            ),
-            glyph_reconcile.UNIT_CODE,
-        )
-        take(
-            glyph_reconcile.keep_slash(
-                candidate.latex,
-                base.text,
-                fraction_bar="fraction bar" in element.reasons,
-            ),
-            glyph_reconcile.SLASH_CODE,
-        )
-    else:
-        numbered = glyph_reconcile.edge_label(candidate.latex, context.labels.split())
-        if numbered is not None:
-            take(numbered[0], glyph_reconcile.NUMBER_CODE, numbered[1])
-    if candidate.mathml is not None:
-        layer = reading_layer(element, candidate.mathml, base)
-        take(
-            glyph_reconcile.reconcile_symbol(
-                candidate.latex, candidate.mathml, layer.text or "", context.tex
-            ),
-            glyph_reconcile.SYMBOL_CODE,
-        )
 
 
 def _served(candidate: _Candidate) -> str | None:
@@ -1381,10 +1194,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
         return False
     if not candidate.output.is_equation:
         return True  # "not an equation" counts only from the main model
-    disagrees = any(
-        not c.passed and c.code not in SPEECH_CODES and c.code not in glyph_reconcile.CODES
-        for c in candidate.checks
-    )
+    disagrees = any(not c.passed and c.code not in SPEECH_CODES for c in candidate.checks)
     return (
         candidate.confidence < settings.auto_accept_confidence or not candidate.usable or disagrees
     )
@@ -1399,13 +1209,11 @@ def _owes_main_reading(
     layer was compared with it too: that comparison checks the letters and digits, not the
     structure (a stray piece, a fraction put as two lines, a script on the wrong symbol pass
     it). A reading the main model gave, or that the page reader's reading agrees
-    with, is not owed; nor is a box that asks whatever a second reading says (half a fraction)."""
+    with, is not owed."""
     if candidate.output is None or not candidate.output.is_equation or not candidate.usable:
         return False
     if _served(candidate) == settings.model_for("equation"):
         return False
-    if pdf_pages.REASON_HALF_FRACTION in element.reasons:
-        return False  # asks anyway (`HALF_FRACTION_CODE`); a second reading cannot show the rest
     # A second reading counts only when another model made it, and which model made it is what
     # the call that made it says (`Element.page_model`), not what the settings name: in an
     # outage the page reader falls back to the same cheap model, and the cheap model agreeing
@@ -1431,12 +1239,31 @@ def _page_stream(element: Element) -> list[str] | None:
     ) or math_canonical.latex_stream(element.page_latex)
 
 
+def without_own_label(latex: str, label: str) -> str | None:
+    """The reading without the equation's own printed number (`label`, "2.4", "A.1" or "3a") where
+    it stands apart from the formula at either end, after a comma or a space wider than the one
+    before an argument; None when it does not. `f(4)` in equation (4) keeps its 4."""
+    number = rf"\(\s*{re.escape(label.strip('() '))}\s*\)"
+    apart = r"(?:\s|~|(?<!\\),|\\[;: ]|\\q?quad(?![A-Za-z]))"
+    # (where such a run starts)
+    start = r"(?<![\s~])(?<!(?<!\\),)(?<!\\[;: ])(?!(?<=\\) )(?<!\\quad)(?<!\\qquad)"
+    ends = r"(?P<end>(?:\\end\{[a-z*]+\}\s*)?)"
+    trailing = re.search(rf"{start}(?P<lead>{apart}+){number}\s*{ends}$", latex)
+    if trailing is not None and trailing["lead"].strip():
+        kept = latex[: trailing.start()].rstrip()
+        return f"{kept} {trailing['end']}".strip() if kept else None
+    leading = re.match(rf"\s*{number}(?P<tail>{apart}+)", latex)
+    if leading is not None and leading["tail"].strip():
+        return latex[leading.end() :].strip() or None
+    return None
+
+
 def _without_number(latex: str | None, label: str | None) -> list[str] | None:
     """The stream of a reading that has the equation's own printed number in its formula, without
     the number (the other reading may have it beside the formula). None when it has none."""
     if not latex or not label:
         return None
-    kept = glyph_reconcile.without_own_label(latex, label)
+    kept = without_own_label(latex, label)
     return math_canonical.latex_stream(kept) if kept is not None else None
 
 
@@ -1573,7 +1400,6 @@ def _fix(
                 speech=candidate.speech,
                 speech_version=SPEECH_VERSION,
                 display=display,
-                model_latex=candidate.model_latex if candidate.corrections else None,
             )
         return Fix(
             element_id=element.id,
@@ -1740,15 +1566,6 @@ def transcribe(
         )
         if rereading and agrees is False and element.page_latex:
             other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
-    if pdf_pages.REASON_HALF_FRACTION in element.reasons:
-        candidate.checks.append(
-            Check(
-                name="equation.region",
-                passed=False,
-                severity="warning",
-                code=HALF_FRACTION_CODE,
-            )
-        )
     if (
         candidate.usable
         and candidate.mathml is not None
@@ -1757,12 +1574,9 @@ def transcribe(
     ):
         # After the second-reading decision, so a failed accent check asks the main model for
         # nothing; before `_fix`, so it holds the fix for a decision on every acceptance path.
-        accent = accent_check(element, candidate.mathml)
+        accent = accent_check(element.text, candidate.mathml)
         if accent is not None:
             candidate.checks.append(accent)
-    if candidate.label and not element.equation_label:
-        # The number a display had read into its LaTeX is its number (`glyph_reconcile.edge_label`).
-        element.equation_label = candidate.label
     fix = _fix(element, candidate, calls, display, settings)
     if other is not None and fix.equation is not None:
         fix = fix.model_copy(

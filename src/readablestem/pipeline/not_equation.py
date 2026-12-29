@@ -30,8 +30,6 @@ EQUATION_ONLY: Final = {
     "display": None,
     "parent_id": None,
     "equation_label": None,
-    "regular_letters": None,
-    "glyphs": None,
     "ink_near": False,
     "page_latex": None,
     "page_status": None,

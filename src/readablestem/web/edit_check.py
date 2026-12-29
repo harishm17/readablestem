@@ -43,7 +43,6 @@ logger = logging.getLogger(__name__)
 _SAID_FOR = {
     "style_mismatch": ("style",),
     "course_notation_mismatch": ("style",),
-    "glyph_style_mismatch": ("style",),
     "symbol_mismatch": ("symbol",),
     "text_layer_mismatch": ("symbol",),
     "sign_mismatch": ("sign",),
@@ -105,12 +104,9 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
         display = (element.display if element else None) or "block"
     # (typed: a browser sends the lines of a text box with CRLF, and a tab is a space)
     latex = equation_step.read_latex(tex_white_space(typed))
-    layer = (
-        equation_step.evidence(element) if element is not None else equation_step.TextLayer(None)
-    )
     if display == "inline":
         latex = equation_step.strip_trailing_punctuation(latex)
-    text = layer.text
+    text = element.text if element is not None else None
     out = EditCheck(latex=latex, mathml=None, speech="", checks=[], display=display)
     out.has_text_layer = bool(text and any(ch.isalnum() for ch in text))
     if not latex:
@@ -193,7 +189,7 @@ def evaluate(
     """(MathML or None, speech, checks) for already cleaned LaTeX: the equation step's
     `_evaluate` without a model answer, step by step in the same order with the same
     check names and codes. `species`: also the chemistry check (a table's cell has none);
-    `accents`: also the accent check (a cell's text has no glyphs to see accents in)."""
+    `accents`: also the accent check (a table's cell has none)."""
     from readablestem.pipeline import equation_step, notation_memory, validate
 
     # The course notation in force (web.notation.in_force), as the step reads it: its
@@ -215,23 +211,10 @@ def evaluate(
         return None, "", checks
     speech, speech_check = _speech(mathml, spoken)
     checks.append(speech_check)
-    layer = (
-        equation_step.reading_layer(element, mathml)
-        if element is not None
-        else equation_step.TextLayer(None)
-    )
-    compared = equation_step.layer_checks(
-        layer,
-        latex,
-        mathml,
-        regular_letters=element.regular_letters if element is not None else None,
-        course_bold=course_bold,
-        species=species,
-    )
+    text = element.text if element is not None else None
+    compared = equation_step.layer_checks(text, mathml, course_bold=course_bold, species=species)
     checks.extend(compared.checks)
-    accent = (
-        equation_step.accent_check(element, mathml) if accents and element is not None else None
-    )
+    accent = equation_step.accent_check(text, mathml) if accents else None
     if accent is not None:
         checks.append(accent)
     return mathml, speech, checks

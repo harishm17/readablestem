@@ -116,7 +116,7 @@ never checked.
 ### Letter-style check
 
 Whether a letter is bold, script or double-struck is compared with the PDF's fonts
-(`text_layer_style`). A difference is a note (`style_mismatch`, `glyph_style_mismatch`, `style_cosmetic`), never a question:
+(`text_layer_style`). A difference is a note (`style_mismatch`, `style_cosmetic`), never a question:
 fonts often do not say what they draw, and most such questions had nothing wrong behind them.
 
 ### Glyph checks

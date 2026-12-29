@@ -237,7 +237,6 @@ def _merge(out: Joined, tail: Element, head: Element, line_break: LineBreak) -> 
                 *moved["later_parts"],
             ],
             "doubts": [*tail.doubts, *head.doubts],
-            "owned_glyphs": [*tail.owned_glyphs, *head.owned_glyphs],
             "reasons": list(reasons),
             "last_page": head.last_page or head.page,
         }

@@ -282,10 +282,6 @@ class EquationFix(BaseModel):
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
     other_source: OtherSource | None = Field(default=None, exclude_if=lambda v: v is None)
-    # The model's reading before the equation step corrected it from
-    # the PDF's own glyphs (`pipeline.glyph_reconcile`; the fix's `equation.pdf_correction` note
-    # says which rule). `latex` is the corrected reading. None: nothing was corrected.
-    model_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 # --------------------------------------------------------------------------- tables
@@ -921,106 +917,6 @@ class ReadingAlternatives(BaseModel):
         return sum(len(s.options) for s in self.symbols)
 
 
-# One character per letter style in `GlyphContext`: "-" is a glyph with no style to tell.
-GLYPH_STYLE_CODES = {
-    "italic": "i",
-    "upright": "u",
-    "bold": "b",
-    "bold-italic": "B",
-    "script": "s",
-    "double-struck": "d",
-    "fraktur": "f",
-}
-_GLYPH_STYLES = {code: style for style, code in GLYPH_STYLE_CODES.items()}
-
-
-class GlyphContext(BaseModel):
-    """What the PDF's glyphs say about an equation, kept with it so every check of a reading
-    (the equation step's, and the review screen's of an edit) compares with the same evidence.
-
-    Three runs of glyphs, each a string of character pairs: the glyph as `Element.text` writes it
-    (a bold letter as the Unicode bold letter) and the code of its letter style
-    (`GLYPH_STYLE_CODES`). `span`: the glyphs under the element's box. `before` and `after`: an
-    inline equation's neighbours on its row, left and right of the box, nearest first, the
-    glyphs a reading that reaches past the box may cover (`text_layer_compare.extend_text_layer`).
-    Only results stored before 2026-12-29 hold it; None on an element converted since."""
-
-    span: str = ""
-    before: str = ""
-    after: str = ""
-    # For the corrections from the glyphs (`pipeline.glyph_reconcile`): `tex`, the PDF is
-    # TeX-made and every non-ASCII glyph of the span is in a TeX font, so the text layer names
-    # its symbols exactly; `labels`, the equation numbers "(N)" printed at an edge of the box
-    # apart from the formula, space-separated; `scr`, the capitals drawn in an RSFS or EUSM
-    # script face (`\mathscr`, not CMSY's `\mathcal`). Empty or False when layout found none.
-    tex: bool = Field(default=False, exclude_if=lambda v: not v)
-    labels: str = Field(default="", exclude_if=lambda v: not v)
-    scr: str = Field(default="", exclude_if=lambda v: not v)
-    # The font of each pair of `span`, `before` and `after`, while the conversion runs
-    # (`text_layer_compare.stored_wrongly`): never stored with the element.
-    fonts: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]] = Field(
-        default=((), (), ()), exclude=True, repr=False
-    )
-
-    @staticmethod
-    def encode(glyphs: Iterable[tuple[str, str | None]]) -> str:
-        return "".join(c[:1] + GLYPH_STYLE_CODES.get(style or "", "-") for c, style in glyphs if c)
-
-    @staticmethod
-    def decode(pairs: str) -> tuple[tuple[str, str | None], ...]:
-        return tuple(
-            (pairs[i], _GLYPH_STYLES.get(pairs[i + 1])) for i in range(0, len(pairs) - 1, 2)
-        )
-
-    @property
-    def span_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.span)
-
-    @property
-    def before_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.before)
-
-    @property
-    def after_glyphs(self) -> tuple[tuple[str, str | None], ...]:
-        return self.decode(self.after)
-
-
-# A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
-# `stop` (older results only). A glyph is one inked character of the page's text
-# layer, numbered per page as layout first reads it (`pdf_pages.page_text.number_glyphs`).
-GlyphRange = tuple[int, int, int]
-
-# Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
-# place that drops, and a glyph that is neither held by an element nor on the page's record with
-# one of these is a fault.
-GLYPH_REASONS = (
-    "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt
-    # painted over afterwards by an image or a filled shape; also white-on-white ("flat") text and
-    # clip text nothing was painted through (`page_type.TextStats.covered`)
-    "covered",
-    "contents",  # the leaders and page numbers of a contents line (`blocks._contents_rows`)
-    "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
-    "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
-    "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
-    "image_page",  # read by the image page pass in place of the file's own text (`pipeline.run`)
-    "page_kept",  # the page is kept whole as its picture: nothing on it is read
-    "page_failed",  # the page could not be read (a step raised on it)
-    "furniture",  # a running head or foot, a page number, a watermark
-    "repeated_header",  # a continued table's header rows (and caption) printed again, unsaid
-)
-
-
-class PageGlyphs(BaseModel):
-    """The glyphs of one analysed page and what layout let go of: how many glyphs the page has
-    and, for each reason in `GLYPH_REASONS`, the id ranges ([first, stop) pairs) dropped for it.
-    Every other glyph is held by an element (`Element.owned_glyphs`). Content-free: ids and
-    counts, never text."""
-
-    page: int = Field(ge=0)  # 0-based
-    glyphs: int = Field(ge=0)
-    left_out: dict[str, list[tuple[int, int]]] = Field(default_factory=dict)
-
-
 class LaterPart(BaseModel):
     """Where the words of a further page begin in a text that goes on over page breaks."""
 
@@ -1075,14 +971,6 @@ class Element(BaseModel):
     # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
     # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # Equations: letters of `text` the PDF draws, not bold, in a font known to have a bold
-    # face (Computer Modern, Times, ...), sorted, no repeats. Such a letter is known to be
-    # plain, so a bold reading of it (a scalar read as a vector) is a real difference.
-    # None when layout did not record it (older results, equations built outside layout).
-    regular_letters: str | None = None
-    # Equations: the glyphs under the box and beside it, with each letter's style, for the
-    # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
-    glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
     # diagram, or a figure's box), recorded by layout. Nothing reads it now; stored results
     # carry it.
@@ -1172,12 +1060,6 @@ class Element(BaseModel):
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
-    # The glyphs of the page's text layer this element holds (older results only):
-    # ranges with the page of each (a paragraph joined across a page break holds glyphs of two
-    # pages). An inline equation holds its own glyphs and the paragraph around it the rest. Set by
-    # layout; empty on an element that holds none (a picture) and on every element of a result
-    # stored before it existed, and left out of the JSON then.
-    owned_glyphs: list[GlyphRange] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @field_validator("lang")
     @classmethod
@@ -1707,9 +1589,6 @@ class DocumentResult(BaseModel):
     # One record per analysed page (`PageType`), in page order. Empty in results stored
     # before page types existed.
     page_types: list[PageType] = Field(default_factory=list)
-    # One record per analysed page of what layout let go of (`PageGlyphs`), in page order. Left
-    # out of the JSON when empty: every result stored before it existed reads the same.
-    page_glyphs: list[PageGlyphs] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Pages the reviewer left out (`OmittedPage`); empty for every result before the
     # option existed, and left out of the JSON then.
     omitted: list[OmittedPage] = Field(default_factory=list, exclude_if=lambda v: not v)

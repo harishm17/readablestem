@@ -31,7 +31,6 @@ from readablestem.pipeline.chem_check import compare_species
 from readablestem.pipeline.equation_step import (
     LETTER_STYLES,
     AccentDifference,
-    TextLayer,
     _layer_letters,
     _letter_verdict,
     _LetterStyles,
@@ -39,12 +38,9 @@ from readablestem.pipeline.equation_step import (
     _mathml_letters,
     _symbol_bag,
     accent_differences,
-    evidence,
-    reading_layer,
 )
 from readablestem.pipeline.text_layer_compare import (
     compare_case,
-    compare_letter_styles,
     numbers_differ,
 )
 
@@ -112,7 +108,7 @@ class EquationCompare:
 
     @property
     def weight_only(self) -> bool:
-        """All that differs is how a letter is set (bold or plain, upright or italic), which is
+        """All that differs is how a letter is set (bold or plain), which is
         a note and never the question (core.triage); a script letter is another symbol."""
         return bool(self.rows) and all(
             row.what == "Style"
@@ -192,9 +188,7 @@ def compare_equation(
     out = EquationCompare()
     if element is None or fix.kind is not Kind.EQUATION or fix.equation is None:
         return out
-    # The glyphs the reading covers when it goes on past the span, as the step reads them.
-    layer = reading_layer(element, fix.equation.mathml)
-    text = layer.text or ""
+    text = element.text or ""
     if not any(ch.isalnum() for ch in text):
         return out
     mathml = fix.equation.mathml
@@ -204,7 +198,7 @@ def compare_equation(
         got = _mathml_letters(mathml)
     except Exception:  # unparsable MathML: the checks say so; nothing to compare
         return out
-    pdf = _layer_letters(text, element.regular_letters or "")
+    pdf = _layer_letters(text)
     sentences: list[tuple[int, str, str]] = []  # (priority, about, sentence): meaning first
     for letter in sorted(pdf.keys() & got.keys()):
         verdict = _letter_verdict(pdf[letter], got[letter], letter)
@@ -279,44 +273,13 @@ def compare_equation(
         # The letters and digits agree as multisets: the step then asks whether the
         # numbers are the same numbers and the capitals the same capitals.
         _numbers_and_case(out, sentences, text, mathml, other)
-        _glyph_styles(out, sentences, layer, fix.equation.latex, other)
     _species(out, sentences, text, fix.equation.mathml, other)
-    _accents(out, sentences, accent_differences(element, fix.equation.mathml), other)
+    _accents(out, sentences, accent_differences(text, fix.equation.mathml), other)
     if sentences:
         out.summary = min(sentences, key=lambda s: s[0])[2]
     for _, about, sentence in sorted(sentences, key=lambda s: s[0]):
         out.said.setdefault(about, []).append(sentence)
     return out
-
-
-_STYLE_WORDS = {"bold-italic": "bold italic", "name": "upright (a name)"}
-
-
-def _glyph_words(counts: tuple[tuple[str, int], ...]) -> str:
-    return _join([_STYLE_WORDS.get(style, style) for style, _ in counts])
-
-
-def _glyph_styles(
-    out: EquationCompare,
-    sentences: list[tuple[int, str, str]],
-    layer: TextLayer,
-    latex: str,
-    other: str,
-) -> None:
-    """The rows and sentences for `glyph_style_mismatch` (the step's `compare_letter_styles`):
-    a letter upright in the PDF and italic in the reading, bold against bold italic, plain
-    against script or double-struck. A letter the text-based style rows already name is left."""
-    named = {row.letter for row in out.rows if row.what == "Style"}
-    for row in compare_letter_styles(layer.glyphs, latex):
-        if row.letter in named:
-            continue
-        pdf, got = _glyph_words(row.pdf), _glyph_words(row.reading)
-        out.rows.append(DiffRow("Style", _shown(row.letter, pdf), pdf, got, True, row.letter))
-        out.pdf_marks.add(row.letter)
-        out.proposal_marks.add(row.letter)
-        sentences.append(
-            (0, "style", f"The {row.letter} is {pdf} in the PDF but {got} in {other}.")
-        )
 
 
 MAX_SPECIES_ROWS = 6  # rows of the table, and the first three get a sentence
@@ -572,9 +535,7 @@ def _candidate(element: Element, fix: Fix, row: DiffRow) -> tuple[str, str] | No
     if row.pdf == "bold" and row.proposal == "plain":
         # Upright bold for a Latin letter the PDF has upright (\mathbf{v}); otherwise, and
         # always for Greek (which \mathbf leaves plain in LaTeX), \boldsymbol.
-        variants = {
-            char_variant(ch) for ch in evidence(element).text or "" if base_char(ch) == letter
-        }
+        variants = {char_variant(ch) for ch in element.text or "" if base_char(ch) == letter}
         upright = letter.isascii() and variants == {"bold"}
         wrapped = _wrap_letters(latex, letter, "mathbf" if upright else "boldsymbol")
         return ("bold", wrapped) if wrapped else None
