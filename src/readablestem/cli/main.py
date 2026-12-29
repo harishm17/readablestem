@@ -22,7 +22,7 @@ from readablestem.cli import heldout as heldout_cli
 from readablestem.cli import proof as proof_cli
 from readablestem.cli.args import error as _error
 from readablestem.cli.args import positive_int as _positive_int
-from readablestem.pipeline.run import PIPELINE_VERSION
+from readablestem.pipeline.version import PIPELINE_VERSION
 
 GOLD_DIR = Path("data/gold")
 CACHE_DIR = Path(".cache/openstax")

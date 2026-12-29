@@ -35,15 +35,11 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from readablestem import models
-from readablestem.config import ConfigError, Settings, get_settings
-from readablestem.core import triage
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import Check, ConversionOutput, Fix, Kind, Status
-from readablestem.models.base import VisionClient
-from readablestem.models.pricing import UnknownModelError, price_for
-
 if TYPE_CHECKING:
+    from readablestem.config import Settings
+    from readablestem.core.budget import JobBudget
+    from readablestem.core.types import Check, ConversionOutput, Fix
+    from readablestem.models.base import VisionClient
     from readablestem.web import office_convert
 
 # Shown at the top of the HTML from a --fake run: the offline client's answers are
@@ -161,6 +157,9 @@ def _check_model_setup(settings: Settings) -> None:
     The real client reads the API key lazily and prices each request as it goes, so
     neither problem would surface until the steps run, one element at a time.
     """
+    from readablestem.config import ConfigError
+    from readablestem.models.pricing import UnknownModelError, price_for
+
     try:
         settings.require_provider_key()  # the key itself is not kept or printed
         for model in dict.fromkeys([settings.main_model, settings.cheap_model]):
@@ -171,6 +170,10 @@ def _check_model_setup(settings: Settings) -> None:
 
 def _make_client(settings: Settings, budget: JobBudget, *, fake: bool) -> VisionClient:
     """`models.make_vision_client`, with a setup problem as this command's message."""
+    from readablestem import models
+    from readablestem.config import ConfigError
+    from readablestem.models.pricing import UnknownModelError
+
     try:
         return models.make_vision_client(settings, budget, fake=fake)
     except (ConfigError, UnknownModelError) as exc:
@@ -217,6 +220,8 @@ def _axe_summary(checks: list[Check]) -> str:
 
 
 def _fix_table(output: ConversionOutput) -> list[str]:
+    from readablestem.core.types import Kind, Status
+
     fixes = output.result.fixes
     statuses = [s for s in Status if any(f.status is s for f in fixes)]
     if not statuses:
@@ -235,6 +240,8 @@ def _fix_table(output: ConversionOutput) -> list[str]:
 def _review_summary(fixes: list[Fix]) -> str:
     """'3 decisions needed (1 equation, 2 headings), 18 optional items': what the
     review screen will ask for (a group of repeated headings is one decision)."""
+    from readablestem.core import triage
+
     load = triage.review_load(fixes)
     kinds = ", ".join(
         f"{n} {kind}{'' if n == 1 else 's'}" for kind, n in sorted(load.required_by_kind.items())
@@ -255,6 +262,8 @@ def _print_summary(
     cap_usd: float,
     concurrency: int,
 ) -> None:
+    from readablestem.core.types import Kind
+
     result, stats = output.result, output.result.stats
     kinds = {k: sum(1 for e in result.elements if e.kind is k) for k in Kind}
     print(f"Pages:       {stats.pages}")
@@ -343,6 +352,9 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _convert(args: argparse.Namespace) -> int:
+    from readablestem.config import get_settings
+    from readablestem.core import triage
+    from readablestem.core.budget import InMemorySpendGuard, JobBudget
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks
     from readablestem.pipeline.layout import LayoutError

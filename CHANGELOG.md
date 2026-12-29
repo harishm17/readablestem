@@ -34,6 +34,8 @@
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again
   while the first is still here, is read afresh.
+- On the command line, `readablestem --help`, `--version` and the help of each command answer in about 0.1 seconds,
+  not 1.5, and `users`, `export` and `convert` start 0.4 to 0.7 seconds sooner.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 

@@ -174,13 +174,11 @@ from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline import source_facts as pdf_facts
 from readablestem.pipeline.layout.notices import TABLES_NOT_SEARCHED
+from readablestem.pipeline.version import PIPELINE_VERSION
 from readablestem.source import envelope as source_envelope
 
 log = logging.getLogger(__name__)
 
-# Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
-# release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.45"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
