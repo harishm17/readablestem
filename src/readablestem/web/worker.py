@@ -2051,13 +2051,14 @@ class Worker:
         (`carry.carry_decisions`, `carry_edits`). For a
         revised upload, also record a `ReviewEdit` per carried decision and edit and keep
         the report on the job; for a job tried again the decisions already are its own review
-        edits, so only a report that something was not kept is recorded. Never fails the
+        edits, which follow their items (`carry_rows`), and only a report that something was not
+        kept is recorded. Never fails the
         conversion: a problem here leaves the result as the pipeline made it, with every decision
         to be made again.
 
         A result that cannot be made into a file is such a problem. The file made ahead of the
         store proves that it can (`_page_ahead`); without one it is made here, to see."""
-        from readablestem.web import carry, carry_places
+        from readablestem.web import carry, carry_places, carry_rows
         from readablestem.web.review import rerender_job_html
 
         backup = result.model_copy(deep=True)
@@ -2132,6 +2133,11 @@ class Worker:
                     content=png,
                 )
             )
+        if earlier.own and not ahead:
+            try:
+                carry_rows.follow(session, job, edits.became | report.became, old, result)
+            except Exception as exc:  # the rows stay as they were, and the conversion is kept
+                log_exception(logger, "carry_rows_failed", exc, job_id=job.id)
         if not earlier.own:
             for change in changes:
                 session.add(
