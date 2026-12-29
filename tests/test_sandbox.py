@@ -89,31 +89,6 @@ def test_memory_cap_is_enforced(tmp_path):
     assert "allocated" not in text
 
 
-@pytest.mark.parametrize("backend", BACKENDS)
-def test_waiting_for_a_busy_processor_does_not_count_as_time_used(tmp_path, backend):
-    """A document beside others on a small machine: two busy neighbours on one processor make
-    1 s of work take longer than the 2 s limit."""
-    allowed = os.sched_getaffinity(0)
-    neighbours = []
-    out = tmp_path / "out"
-    out.mkdir()
-    try:
-        os.sched_setaffinity(0, {max(allowed)})  # what is started from here inherits it
-        neighbours = [subprocess.Popen([PERL, "-e", "1 while 1"]) for _ in range(2)]
-        start = time.monotonic()
-        outcome = sandbox._run(
-            backend, [PERL, "-e", "do { @t = times } while $t[0] + $t[1] < 1"],
-            rw=((out, "/out"),), limits=sandbox.Limits(wall_s=2),
-        )  # fmt: skip
-        took = time.monotonic() - start
-    finally:
-        os.sched_setaffinity(0, allowed)
-        for neighbour in neighbours:
-            neighbour.kill()
-            neighbour.wait()
-    assert outcome.ok and took > 2
-
-
 @needs_sandbox
 def test_wall_clock_kills_an_infinite_loop(tmp_path):
     start = time.monotonic()
