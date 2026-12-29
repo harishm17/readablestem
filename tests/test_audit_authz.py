@@ -1,8 +1,9 @@
 """Launch audit: who may call which route.
 
 The table below is the list of every route and who may call it. A route added without a line here
-fails the first test, so a new route is classified (public, user, admin, cron) on purpose. The other tests check the table against
-the running app: anonymous visitors, a second user (IDOR) and a non-admin.
+fails the first test, so a new route is classified (public, user, admin, cron) on purpose.
+The other tests check the table against the running app: anonymous visitors, a second user (IDOR)
+and a non-admin.
 """
 
 from __future__ import annotations

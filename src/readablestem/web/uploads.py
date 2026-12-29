@@ -26,8 +26,8 @@ Uploads are untrusted bytes from the internet, so:
   files, however many requests arrive at once; see docs/deploy-railway.md, "Memory, CPU and
   request size", for the memory to allow. Over the limit the user gets a short "try again in a
   moment" page before any of the body is read. The next PDFs of an upload are checked in the
-  places no upload uses, all but one (`ChecksAhead`). No more than `MAX_CONCURRENT_UPLOADS` files are checked at once,
-  theirs included (`UploadGate.checking`).
+  places no upload uses, all but one (`ChecksAhead`). No more than
+  `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
