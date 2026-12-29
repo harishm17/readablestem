@@ -115,6 +115,7 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
+from readablestem.pipeline.pdf_pages.furniture import MARGIN_PLACE_BAND
 from readablestem.pipeline.table_cells import TYPED_SIGN, TYPED_SIGNS, words_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
@@ -578,6 +579,29 @@ RUNNING: Final = (
 _PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
+
+
+def _says_empty(piece: Piece, ink: image_page.Ink | None, frame: BBox) -> bool:
+    """The answer has no content because the page has none: its report names every line the page
+    stores as left out (a running head, a foot) and nothing it could not read, and between the
+    margins nothing is printed but those lines."""
+    report = piece.answer.report
+    out = {n for x in report.left_out for n in _cited_lines(x.get("where") or "")}
+    lines = piece.request.layer
+    if ink is None or not lines or report.unreadable or report.too_dense:
+        return False
+    if any(line.number not in out for line in lines):
+        return False
+    rest = ink.mask.copy()
+    margin = round(ink.height * MARGIN_PLACE_BAND)
+    rest[:margin] = rest[ink.height - margin :] = False
+    across, down = ink.width / (frame[2] - frame[0]), ink.height / (frame[3] - frame[1])
+    for line in lines:
+        x0, y0, x1, y1 = line.bbox
+        top, left = int((y0 - frame[1]) * down), int((x0 - frame[0]) * across)
+        bottom, right = round((y1 - frame[1]) * down) + 1, round((x1 - frame[0]) * across) + 1
+        rest[max(0, top) : max(0, bottom), max(0, left) : max(0, right)] = False
+    return not rest.any()
 
 
 def keep_head(piece: Piece, frame: BBox) -> None:
@@ -3705,7 +3729,7 @@ def build_page(
             continue
         by_kind[element.kind.value] += 1
     blocks = sum(by_kind.values())
-    if blocks == 0:
+    if blocks == 0 and not _says_empty(piece, ink, box):
         return None
     required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")

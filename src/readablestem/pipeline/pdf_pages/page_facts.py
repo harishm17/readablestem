@@ -8,7 +8,6 @@ lines are joined. No model is asked, and nothing here says what a page holds: th
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -57,8 +56,6 @@ from readablestem.pipeline.pdf_pages.page_visit import (
     _unloaded_size,
 )
 from readablestem.pipeline.pdf_pages.shared import _Display, _Path, _Row
-
-_DIGITS = re.compile(r"\d+")
 
 
 @dataclass

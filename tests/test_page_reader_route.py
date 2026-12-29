@@ -1437,6 +1437,37 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     assert f'id="{kept[0].element_id}"' in out.html
 
 
+@pytest.mark.parametrize(
+    ("where", "drawing", "asked"), [("L1", False, 2), ("", False, 3), ("L1", True, 3)]
+)
+def test_a_page_with_only_its_running_head_is_an_empty_page_when_the_reader_says_so(
+    where: str, drawing: bool, asked: int
+):
+    """An answer without content is asked again and needs a decision, unless its report accounts
+    for every line of the page and nothing else is drawn there."""
+    doc = pymupdf.open()
+    for body in ("The cart rolls along the track.", ""):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 30), "Physics 101", fontsize=10)
+        page.insert_text((72, 200), body, fontsize=11)
+    if drawing:
+        page.draw_circle((300, 400), 60)
+    left = {"left_out": [{"what": "running head", "where": where, "why": "repeats"}]}
+    empty = f"<page_html></page_html><page_report>{json.dumps(left)}</page_report>"
+    first = "<page_html><p>The cart rolls along the track.</p></page_html><page_report>{}"
+    answers = iter([f"{first}</page_report>", empty, empty])
+    client = FakeVisionClient(
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+        text_responders={"page_reader": lambda request: next(answers)},
+    )
+    out = run.convert_pdf(
+        doc.tobytes(), settings=settings(), client=client, options=None, concurrency=1
+    ).result
+    assert len(client.requests) == asked
+    assert len(triage.decisions(out)) == asked - 2
+    assert out.html.count("The cart rolls along the track.") == 1
+
+
 THREE_PAGES = (
     # Each paragraph's words, one to a line, and what its last line ends with.
     [([f"Zebra{i}" for i in range(8)], " and the wag-")],
