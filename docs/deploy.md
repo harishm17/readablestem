@@ -39,7 +39,7 @@ What the client does, all on by default and safe to leave:
   thinking, and none was cut off. The equation step asks for 1,024 answer tokens.
 - One step can have a model of its own, with its own effort: `ANTHROPIC_STEP_MODELS`, for
   example `{"figure": "claude-opus-5-6:high"}` (steps `equation`, `figure`, `table`,
-  `page_order`, `page_reader`, `second_look`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
+  `page_order`, `page_turn`, `page_reader`, `second_look`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
   The main model is its fallback. The page reader starts only on what it was measured on.
 - Refusals: a request that a model's safety classifiers decline is a `refused` outcome, and goes
   once to the other model (`Settings.fallback_for`; a page reader's request to

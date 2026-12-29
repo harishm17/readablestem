@@ -143,6 +143,7 @@ from readablestem.pipeline import (
     page_reader_build,
     page_reader_layer_check,
     page_reader_pass,
+    page_turn,
     page_type,
     reader_route,
     second_look,
@@ -1533,6 +1534,23 @@ def _convert(
             max_pages=settings.max_pages_per_job,
             on_page=lambda done, total: _send(stage_progress, "layout", done, total),
         )
+        turned, turn_calls = page_turn.upright(
+            page_client,
+            settings,
+            pdf_bytes,
+            [
+                r.page
+                for r in doc.routes
+                if r.reason in reader_route.SCANS
+                and reader_route.takes(r, image_pages=options.image_pages)
+            ],
+            concurrency=concurrency,
+        )
+        measured.extend(step_facts.of_calls(turn_calls, None))
+        if turned is not None:  # everything from here on is about the upright pages
+            pdf_bytes = turned
+            cached = _CachedDocument(pdf_bytes)
+            doc = page_facts.read(pdf_bytes, pages=pages, max_pages=settings.max_pages_per_job)
         sizes = dict(zip(doc.pages, doc.page_sizes, strict=True))
         # (the reader builds a page, and draws its figures, in this frame)
         boxes: dict[int, BBox] = {n: (0.0, 0.0, *size) for n, size in sizes.items()}
@@ -1880,6 +1898,9 @@ def _convert(
     if look_summary is not None:
         costs = {look.page: sum(c.cost_usd for c in look.calls if not c.shared) for look in looks}
         stats = _with_costs(stats, costs, look_summary.calls, total=look_summary.cost_usd)
+    if turn_sent := [call for call in turn_calls if not call.shared]:
+        cost = sum(call.cost_usd for call in turn_sent)
+        stats = _with_costs(stats, {}, len(turn_sent), total=cost)
     log.info(
         "convert_pdf done: pages=%d fixes=%d calls=%d cost_usd=%.4f latency_ms=%d",
         stats.pages,
@@ -1935,8 +1956,10 @@ def _convert(
         image_pages=image_summary,
         second_look=look_summary,
     )
+    if turn_calls:
+        result.prompt_versions[page_turn.STEP] = page_turn.PROMPT_VERSION
     if look_summary is not None:
         result.prompt_versions["second_look"] = second_look.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
-    return ConversionOutput(result=result, crops=run.crops, facts=facts)
+    return ConversionOutput(result=result, crops=run.crops, facts=facts, turned_pdf=turned)

@@ -165,6 +165,7 @@ from readablestem.web.db import (
     ReviewEdit,
     User,
     db_safe,
+    new_id,
     session_scope,
     stored_crops,
     upload_of,
@@ -517,6 +518,9 @@ class _Attempt:
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
+    # The upload with its scanned pages upright, when the conversion turned any
+    # (`ConversionOutput.turned_pdf`): what the job's file is about to be.
+    turned_pdf: bytes | None = None
     # Whether each region carry-over asks about looks the same in the earlier file and the new
     # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
@@ -1416,6 +1420,7 @@ class Worker:
 
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
+        attempt.turned_pdf = output.turned_pdf
         attempt.compared = self._compare_ahead(attempt)
         attempt.page = self._page_ahead(attempt, output)
         self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
@@ -1496,6 +1501,8 @@ class Worker:
             ):
                 return False
             self._settle(session, job, attempt, result, output.crops)
+            if output.turned_pdf is not None:
+                self._replace_upload(session, job.id, output.turned_pdf)
             job.opened_at = None  # nobody has seen this one yet
             page = attempt.page
             if page is not None and page.inputs == self._page_inputs(session, job, output.crops):
@@ -1546,6 +1553,20 @@ class Worker:
         if attempt.step_cache is not None:
             attempt.step_cache.log_reuse()
         return True
+
+    @staticmethod
+    def _replace_upload(session: Session, job_id: str, turned: bytes) -> None:
+        """The upload with its scanned pages upright, in its place: the result's boxes are in
+        these pages, and a later run reads them as this one did. It is a new row to whoever keeps
+        pictures by the upload's id (`page_images.render_region`). `moved_sha256` stays that of
+        the file as it was uploaded: it vouches for no other bytes (`upload_of`), and tells the
+        same file uploaded again (`step_cache.DbStepCache`)."""
+        session.execute(
+            update(Blob)
+            .where(Blob.job_id == job_id, Blob.kind == "upload")
+            .values(id=new_id(), content=turned)
+            .execution_options(synchronize_session=False)
+        )
 
     def _settle(
         self,
@@ -1913,7 +1934,7 @@ class Worker:
                 regions = carry_edits.regions_compared(
                     carry_edits.with_omitted_back(earlier.result)
                 )
-                compared = self._unchanged(session, job, earlier, regions)
+                compared = self._unchanged(session, job, earlier, regions, attempt.turned_pdf)
             beaten = time.monotonic()
             for region, same in zip(regions, compared, strict=True):
                 answers[region] = same
@@ -1932,14 +1953,16 @@ class Worker:
         job: Job,
         earlier: Earlier,
         regions: Sequence[carry_snapshot.Region],
+        turned_pdf: bytes | None,
     ) -> Iterator[bool]:
         """Does each region (a page, or a box on it) look the same in the earlier file and in the
         new one? A try-again is the same file, so yes. Else both are drawn the same way, each by
         one child process (two at once, as the review screen may have), and the pictures
-        compared as they come; a file that cannot be read, or a drawing that fails, is "no"."""
+        compared as they come; a file that cannot be read, or a drawing that fails, is "no".
+        `turned_pdf`: the new file as this run is about to store it (`_replace_upload`)."""
         if earlier.own:
             return itertools.repeat(True, len(regions))
-        new_pdf = self._upload_of(session, job.id)
+        new_pdf = turned_pdf or self._upload_of(session, job.id)
         if earlier.looks is not None:  # a snapshot: the earlier PDF is not kept with it
             return carry_snapshot.unchanged_after(earlier, new_pdf, regions)
         old_pdf = self._upload_of(session, earlier.source_id)
@@ -1984,7 +2007,9 @@ class Worker:
                 # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
                 if (page, box) in compared:
                     return compared[(page, box)]
-                return next(self._unchanged(session, job, earlier, [(page, box)]))
+                return next(
+                    self._unchanged(session, job, earlier, [(page, box)], attempt.turned_pdf)
+                )
 
             edits = carry_edits.carry_structure(
                 old,

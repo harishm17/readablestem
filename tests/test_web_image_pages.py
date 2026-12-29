@@ -8,7 +8,12 @@ generated scan); the app runs on its fake converter, which returns that result.
 
 from __future__ import annotations
 
+import io
+from typing import cast
+
+import pymupdf
 import pytest
+from PIL import Image
 
 from fixtures.web.support import (
     ALICE,
@@ -20,9 +25,13 @@ from fixtures.web.support import (
 )
 from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
+from readablestem.core.budget import JobBudget
 from readablestem.core.types import DocumentResult, Kind, Status
+from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
+from readablestem.web.db import session_scope, upload_of
+from readablestem.web.isolated_convert import convert_isolated
 from readablestem.web.pdf_probe import ProbeRejected, inspect
 from steps_support import reader_client
 
@@ -146,3 +155,101 @@ def test_keeping_the_left_out_region_as_an_image_settles_it_and_says_so_in_the_s
     assert after is not None and after.status is Status.REJECTED and not after.pending
     html = web_left_out.browser.get(f"/jobs/{web_left_out.job_id}/view").text
     assert "Part of page 1, not converted." in html and "Not converted." in html
+
+
+# ------------------------------------------------------------- pages that lie on their side
+
+UPRIGHT = (612, 792)
+MARK = (450, 120, 540, 210)  # a black square on each page, near its top right corner
+
+
+def lying_scan(*turned: int) -> bytes:
+    """A scan of a page for each entry, turned clockwise by that much when it was scanned."""
+    out = pymupdf.open()
+    for quarter in turned:
+        with pymupdf.open() as drawn:
+            sheet = drawn.new_page(width=UPRIGHT[0], height=UPRIGHT[1])
+            for line in range(10):
+                sheet.insert_text((72, 100 + 30 * line), f"Scanned line {line}", fontsize=14)
+            sheet.draw_rect(MARK, fill=(0, 0, 0))
+            sheet.set_rotation(quarter)
+            picture = sheet.get_pixmap(dpi=120).tobytes("png")
+            size = sheet.rect
+        page = out.new_page(width=size.width, height=size.height)
+        page.insert_image(page.rect, stream=picture)
+    return out.tobytes()
+
+
+def marked_where(png: bytes) -> tuple[bool, bool]:
+    """Whether a picture is that of an upright page: its shape, and the square in its place."""
+    image = Image.open(io.BytesIO(png)).convert("L")
+    x, y = (MARK[0] + MARK[2]) / 2 / UPRIGHT[0], (MARK[1] + MARK[3]) / 2 / UPRIGHT[1]
+    dark = cast(int, image.getpixel((int(x * image.width), int(y * image.height)))) < 60
+    return image.height > image.width, dark
+
+
+def turning_client(tops: list[str] | None, budget: JobBudget | None = None) -> FakeVisionClient:
+    """The reader sees a figure where the square of an upright page is. `tops`: which way is up on
+    each page (None: that question is refused)."""
+    x0, y0, x1, y1 = MARK
+    box = f"{x0 / 0.612:.0f},{y0 / 0.792:.0f},{x1 / 0.612:.0f},{y1 / 0.792:.0f}"
+    page = (
+        f'<p>Some words.</p><figure data-role="diagram" data-box="{box}">'
+        '<p class="summary">A black square.</p></figure>'
+    )
+    said = None if tops is None else [{"picture": n, "top": t} for n, t in enumerate(tops, 1)]
+    answer = None if said is None else {"pages": said}
+    return reader_client(page, defaults={"page_turn": answer}, budget=budget)
+
+
+def test_scanned_pages_that_lie_wrong_are_turned_for_the_reader_the_crops_and_the_review(tmp_path):
+    """Through the conversion's own process and the store: the picture the reader is sent, the
+    figure cut from the page, the page on the review screen and the kept file are all upright,
+    and the question is part of what the job cost."""
+    env = WebEnv(tmp_path, feature_image_pages=True)
+    clients: list[FakeVisionClient] = []
+
+    def client_for(_settings, budget):
+        clients.append(turning_client(["right", "bottom", "left", "top"], budget))
+        return clients[-1]
+
+    with env.running() as browser:
+        env.allow(ALICE)
+        login(browser, ALICE)
+        job_id = job_id_from(upload(browser, lying_scan(90, 180, 270, 0)))
+        env.worker(converter=convert_isolated, client_factory=client_for).run_once()
+        job = env.job(job_id)
+        assert job.status == "done"
+        read = [r for r in clients[0].requests if r.step == "page_reader"]
+        assert [marked_where(r.images[0]) for r in read] == [(True, True)] * 4
+        stored = DocumentResult.model_validate(job.result_json)
+        assert set(stored.page_sizes.values()) == {(612.0, 792.0)}
+        figures = [e for e in stored.elements if e.kind is Kind.FIGURE]
+        assert [e.page for e in figures] == [0, 1, 2, 3]
+        for figure in figures:
+            crop = browser.get(f"/jobs/{job_id}/crops/{figure.id}.png").content
+            shades = Image.open(io.BytesIO(crop)).convert("L")
+            assert sum(shades.histogram()[:60]) > 0.5 * shades.width * shades.height
+        for number in range(1, 5):
+            shown = browser.get(f"/jobs/{job_id}/pages/{number}.png")
+            assert shown.status_code == 200 and marked_where(shown.content) == (True, True)
+        assert job.model_calls == len(clients[0].requests) == stored.stats.model_calls
+        with session_scope(env.ctx.factory) as session:
+            kept = upload_of(session, job_id)
+    assert kept is not None
+    with pymupdf.open(stream=kept) as doc:
+        assert [page.rotation for page in doc] == [270, 180, 90, 0]
+
+
+def test_a_page_nobody_can_say_the_way_up_of_is_read_as_it_lies():
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    pdf = lying_scan(90)
+    unsure, refused = (
+        run.convert_pdf(pdf, settings=settings, client=turning_client(tops))
+        for tops in (["unsure"], None)
+    )
+    for output in (unsure, refused):
+        assert output.turned_pdf is None and output.result.page_sizes == {0: (792.0, 612.0)}
+        assert output.result.stopped_by is None and "Some words." in output.result.html
+    assert unsure.result.notices == refused.result.notices
+    assert not [n for n in unsure.result.notices if "turn" in n.code]

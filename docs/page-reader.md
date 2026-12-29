@@ -168,6 +168,27 @@ nothing else. A typed page whose facts raised (`page_facts`) is routed as `page_
 `typed_text` in `also`, and is read like any typed page. A fault in what is taken of the whole document
 (the slide steps, how it spells its compounds) is logged by its error type and costs only that.
 
+### Which way up a scan lies
+
+A scan has no text that says which way up it is, and a page that lies on its side is read worse. So
+before anything is read, `pipeline/page_turn.py` shows a model small pictures of the scanned pages
+(at most 500 px, 12 to a request, the requests at the same time) and asks which edge the tops of the
+letters point to. A page that is not upright gets the `/Rotate` that makes it so, in a copy of the
+PDF that differs in nothing else. The conversion works on that copy, and the web app stores it in
+place of the upload, so the boxes, the cut figures, the review's page pictures and a later reading
+all see the page the reader saw. Only the kinds of page `reader_route.SCANS` names, and only where
+the reader takes them, are asked about: a document of typed pages asks nothing and waits for nothing.
+
+A page the model is unsure of, or that gets no usable answer (a refusal, an outage, a budget that is
+used up), stays as it lies, and nobody is told. The step is `page_turn` in the usage records and in
+`ANTHROPIC_STEP_MODELS`. Its answers are kept for a retry like the others, and it counts toward the
+document's budget.
+
+Tried before it was built on 62 scanned pages of 37 course files, half of them turned by us (21 to a
+request): 57 answers matched how we had turned the page, and of the other five, looked at by eye, four
+were right, since those pages lie wrong in the file itself. The one miss called a sideways page upright, so it
+would have stayed as it was. About 0.14 cents a page, 8 to 25 seconds a request.
+
 ## What students get
 
 The page as the reader wrote it: its headings, paragraphs, lists, tables and figures, with the

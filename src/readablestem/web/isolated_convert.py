@@ -151,6 +151,7 @@ _SCHEMA_MODULES = frozenset(
         "figure_step",
         "table_step",
         "page_order",
+        "page_turn",
         "image_page",
     )
 )
@@ -443,6 +444,7 @@ class _Conversion:
         self.held = 0
         self.asking = 0  # the images of model requests not answered yet, held beside those
         self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
+        self.turned_pdf: bytes | None = None  # the PDF with its scanned pages turned upright
         self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
         self.refused = False
@@ -668,7 +670,7 @@ class _Conversion:
                 if item is _EOF:
                     raise self._ended()
                 parts, size = item
-                crops = len(self.crops)
+                held = len(self.crops), self.turned_pdf
                 try:
                     output = self._handle(parts)
                 except _Protocol as exc:
@@ -676,11 +678,12 @@ class _Conversion:
                     raise ConversionCrashed("the child broke the protocol") from None
                 finally:
                     del item, parts  # (the next wait would hold the frame beside its crops)
-                    self._release(size, kept=len(self.crops) > crops)
+                    self._release(size, kept=held != (len(self.crops), self.turned_pdf))
                 if output is not None:
                     return output
         finally:
-            self.crops = {}  # the output has its own; a failure's traceback holds this object
+            # the output has its own; a failure's traceback holds this object
+            self.crops, self.turned_pdf = {}, None
             self.reap()
 
     def _ended(self) -> ConversionFailed:
@@ -791,6 +794,15 @@ class _Conversion:
         if op == "crops":
             crops = self._new_crops(header["ids"], blobs)
             return lambda: self.crops.update(crops)
+        if op == "turned_pdf":
+            (turned,) = blobs
+            if (
+                self.turned_pdf is not None
+                or not turned.startswith(b"%PDF-")
+                or len(turned) > structure_move.moved_cap(len(self.pdf))
+            ):
+                raise _Protocol("turned_pdf")
+            return lambda: setattr(self, "turned_pdf", turned)
         if op == "done":
             output = self._done(header)
             return lambda: output
@@ -905,9 +917,11 @@ class _Conversion:
         free_text = header.get("free_text", False)
         lead_in = header.get("lead_in")
         strict = header.get("strict_picture_size", False)
+        numbered = header.get("number_pictures", False)
         if (
             not isinstance(free_text, bool)
             or not isinstance(strict, bool)
+            or not isinstance(numbered, bool)
             or (lead_in is not None and not isinstance(lead_in, str))
             or (not free_text and (lead_in is not None or strict))
         ):
@@ -916,6 +930,7 @@ class _Conversion:
             free_text=free_text,
             lead_in=lead_in,
             strict_picture_size=strict,
+            number_pictures=numbered,
             step=header["step"],
             model=header["model"],
             prompt_version=header["prompt_version"],
@@ -973,6 +988,7 @@ class _Conversion:
                 result=DocumentResult.model_validate(header["result"]),
                 crops=self.crops,
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
+                turned_pdf=self.turned_pdf,
             )
         except ValueError:  # pydantic's ValidationError
             raise _Protocol("result") from None

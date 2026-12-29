@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Scanned pages that lie on their side or upside down are turned upright before they are read.
 - The check of every finished page against its picture costs a little over half of what it did (1.2 cents a page, not
   1.8) and finds as much: 27 of 35 known faults, and nothing on 36 pages without one.
 - A new account's document is read as fast as everybody else's. Its daily limit used to let at most four pages be read at a

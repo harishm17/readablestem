@@ -646,7 +646,7 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_leaves_its_pictur
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader" and record.outcome == "invalid_output"
     # asked once more of the other model, and no older step reads the page instead
-    asked = [(r.step, r.model) for r in fake.requests]
+    asked = [(r.step, r.model) for r in fake.requests if r.step != "page_turn"]
     assert asked == [("page_reader", READS), ("page_reader", OTHER)]
     assert [f.reason for f in result.fixes] == ["reader_answer_unusable"]
 
@@ -1700,6 +1700,7 @@ def second_look(answer: str, kept: Any = None) -> Any:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(
         budget=budget,
+        responders={"page_turn": lambda r: {"pages": [{"picture": 1, "top": "top"}]}},
         text_responders={"page_reader": lambda r: CLEAN, "second_look": lambda r: answer},
     )
     on = settings(feature_second_look=True)

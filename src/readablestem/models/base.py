@@ -79,6 +79,9 @@ class VisionRequest:
     # of the document (`pipeline.run._CachedClient`), so it is asked again then. A plain function;
     # not part of the recorded request key.
     usable: Callable[[str], bool] | None = None
+    # A request with an answer format: a line "Picture 1", "Picture 2" before each picture, for an
+    # answer that names them by number.
+    number_pictures: bool = False
 
 
 class VisionClient(Protocol):

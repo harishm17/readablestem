@@ -31,7 +31,9 @@ PAGE_READER_MODEL = "claude-sonnet-5-6"
 SignupMode = Literal["allowlist", "open"]
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # The steps whose model can be set on its own (`Settings.anthropic_step_models`).
-ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
+ModelStep = Literal[
+    "equation", "figure", "table", "page_order", "page_turn", "page_reader", "second_look"
+]
 
 
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
@@ -559,6 +561,7 @@ class Settings(BaseSettings):
         """The model `step` asks first: the one set for it, else its role's."""
         role = {
             "page_order": self.cheap_model,
+            "page_turn": PAGE_READER_MODEL,
             "page_reader": PAGE_READER_MODEL,
             "second_look": PAGE_READER_MODEL,
         }

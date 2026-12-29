@@ -96,6 +96,12 @@ def _offline_figure(defaults: dict[str, dict | None]):
     return answer
 
 
+def _offline_turn(request: VisionRequest) -> dict:
+    """The offline answer to which way is up: every page lies as it should."""
+    pictures = range(1, len(request.images) + 1)
+    return {"pages": [{"picture": number, "top": "top"} for number in pictures]}
+
+
 def _offline_page(request: VisionRequest) -> str | None:
     """The offline page reader's answer: each numbered line of the page's own text as a paragraph
     that cites it, so that a page of text goes through as one that was read. None (a refusal) for
@@ -120,7 +126,7 @@ def make_vision_client(
         defaults = copy.deepcopy(OFFLINE_DEFAULTS)
         return FakeVisionClient(
             defaults=defaults,
-            responders={"figure": _offline_figure(defaults)},
+            responders={"figure": _offline_figure(defaults), "page_turn": _offline_turn},
             text_responders={"page_reader": _offline_page},
             budget=budget,
         )
