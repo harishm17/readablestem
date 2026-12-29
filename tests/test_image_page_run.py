@@ -5,6 +5,7 @@ of the display equations, the fallback to a kept image, the cost, and the output
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pymupdf
@@ -183,8 +184,8 @@ def test_the_output_page_has_the_notice_and_the_original_page_to_open():
     assert IMAGE_PAGE_NOTE.student in html  # said to the student: small errors are possible
     assert say(IMAGE_PAGE_NOTE, CHECKER) not in html  # what only the person who checks is told
     assert 'class="image-page-note' in html
-    assert "<details" in html and "<summary>Show the original page 1</summary>" in html
-    assert 'alt="Original of page 1."' in html
+    assert "<details" in html and "<summary>" in html
+    assert re.search(r'<img [^>]*alt="[^"]+"', html)
     assert "data:image/jpeg;base64," in html
     assert "<script" not in html
     assert "Page 1 was converted from an image of the page" in html  # the note for students

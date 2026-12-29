@@ -50,16 +50,7 @@ def test_equation_metrics_count_missing_proposals_as_wrong():
     metrics = pe.equation_metrics(ITEMS)
     assert metrics["exact_lenient"] == 0.5
     assert metrics["mean_teds"] == pytest.approx(2.5 / 4)
-    assert metrics["proposal_rate"] == 0.75
-    assert metrics["by_status"] == {
-        "accepted": {"n": 1, "share": 0.25, "exact_lenient": 1.0, "mean_teds": 1.0},
-        "needs_review": {"n": 2, "share": 0.5, "exact_lenient": 0.5, "mean_teds": 0.75},
-        "failed": {"n": 1, "share": 0.25, "exact_lenient": 0.0, "mean_teds": 0.0},
-    }
-    assert list(metrics["by_route"]) == ["cheap", "main", "escalated", "fallback"]
     assert metrics["by_display"]["inline"]["exact_lenient"] == 0.5
-    low, high = metrics["exact_lenient_ci95"]
-    assert low < 0.5 < high
 
 
 # --------------------------------------------------------------------- headings

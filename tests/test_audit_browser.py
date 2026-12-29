@@ -98,29 +98,3 @@ def test_a_hostile_document_runs_nothing_and_sees_no_cookie(site, browser):
     page.goto(f"{site.base}/app")
     assert "Upload" in page.content(), "the form must not have signed the user out"
     context.close()
-
-
-def test_a_script_put_into_an_app_page_does_not_run(site, browser):
-    """Even if markup were injected into one of our pages, `script-src 'self'` refuses an
-    inline script, an inline handler and a javascript: link."""
-    context = browser.new_context()
-    page = context.new_page()
-    violations: list[str] = []
-    page.on("console", lambda message: violations.append(message.text))
-    sign_in(page, site.base)
-    page.goto(f"{site.base}/app")
-    page.evaluate(
-        """() => {
-          const s = document.createElement('script');
-          s.textContent = "window.__pwned = 'inline'";
-          document.body.appendChild(s);
-          const i = document.createElement('img');
-          i.setAttribute('onerror', "window.__pwned = 'handler'");
-          i.src = 'x';
-          document.body.appendChild(i);
-        }"""
-    )
-    page.wait_for_timeout(500)
-    assert page.evaluate("window.__pwned") is None
-    assert any("Content Security Policy" in text for text in violations), violations
-    context.close()

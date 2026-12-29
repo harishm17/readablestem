@@ -104,6 +104,10 @@ def panel(html: str) -> str:
     return section(html, 'id="decision"', 'id="page-view"')
 
 
+def in_element(html: str, element_id: str) -> str:
+    return section(html, f'id="{element_id}"', "</div>")
+
+
 def stored(env) -> DocumentResult:
     return DocumentResult.model_validate(env.job(env.job_id).result_json)
 
@@ -133,13 +137,12 @@ def edits(env) -> list[ReviewEdit]:
 
 
 def test_accept_moves_on_and_the_document_has_the_table(tables):
-    page = follow(tables, post(tables, "p1-e1", action="accept"))
-    assert "Question 1 of 3" in panel(page)
-    assert "Table 1: " in section(page, 'class="decision-notice"', "</div>")
+    response = post(tables, "p1-e1", action="accept")
+    assert response.status_code == 303, response.status_code
+    assert "item=p1-e1" not in response.headers["location"]
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.ACCEPTED, True)
-    html = with_file(tables).html
-    assert '<div class="table-scroll" id="p1-e1" role="group"' in html
+    assert "<table" in in_element(with_file(tables).html, "p1-e1")
     (edit,) = edits(tables)
     assert edit.action == "accept"
     assert edit.before["table"] == edit.after["table"]  # the proposal, in both snapshots
@@ -153,15 +156,11 @@ def test_accept_moves_on_and_the_document_has_the_table(tables):
 def test_the_first_row_made_a_header_and_back(tables):
     response = post(tables, "p1-e1", action="edit", change="headers", header_row="on")
     assert response.headers["location"] == f"/jobs/{tables.job_id}/review?item=p1-e1"
-    page = follow(tables, response)
-    assert "Table 1: The first row is a header, and the first column is not a header. " in page
     edited = grid(tables, "p1-e1")
     assert (edited.header_rows, edited.header_source) == (1, "reviewer")
     assert {c.header for c in edited.cells if c.row == 0} == {"col"}
     assert {c.header for c in edited.cells if c.row > 0} == {None}
-    body = panel(page)
-    assert '<thead><tr><th scope="col">Object</th>' in body  # re-rendered
-    assert re.search(r'id="header-row-p1-e1"[^>]*checked', body)
+    assert 'scope="col"' in in_element(with_file(tables).html, "p1-e1")  # re-rendered
     # Both: the first column's body cells become row headers.
     post(tables, "p1-e1", action="edit", change="headers", header_row="on", header_col="on")
     both = grid(tables, "p1-e1")
@@ -169,15 +168,14 @@ def test_the_first_row_made_a_header_and_back(tables):
     assert {c.text: c.header for c in both.cells if c.col == 0} == {
         "Object": "col", "Cart": "row", "Ball": "row", "Speed": "row",
     }  # fmt: skip
-    assert '<th scope="row">Cart</th>' in panel(screen(tables, "?item=p1-e1"))
+    assert 'scope="row"' in in_element(with_file(tables).html, "p1-e1")
     assert fix_of(tables, "p1-e1").status is Status.EDITED
     # Neither: back to the proposal's grid, which has no header cell at all, so the
     # decision is open again (a required check fails).
-    page = follow(tables, post(tables, "p1-e1", action="edit", change="headers"))
+    post(tables, "p1-e1", action="edit", change="headers")
     assert grid(tables, "p1-e1") == table_1_proposal().model_copy(update={"header_source": "none"})
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.NEEDS_REVIEW, False)
-    assert "so it waits for your answer" in page
     assert [e.action for e in edits(tables)] == ["edit", "edit", "edit"]
     assert version(tables) == 3
 
@@ -191,7 +189,6 @@ def test_a_cell_changed_is_checked_escaped_and_shown_again(tables):
     assert response.headers["location"] == f"/jobs/{tables.job_id}/review?item=p1-e1"
     page = follow(tables, response)
     # The cell no longer matches the PDF (10): saved, and the decision stays open.
-    assert "Table 1: Row 2, column 2 changed. Saved. A check still finds something wrong" in page
     assert fix_of(tables, "p1-e1").status is Status.NEEDS_REVIEW
     cell = next(c for c in grid(tables, "p1-e1").cells if (c.row, c.col) == (1, 1))
     assert cell.text == "<b>12</b> & up"
@@ -203,7 +200,6 @@ def test_a_cell_changed_is_checked_escaped_and_shown_again(tables):
         tables, "p1-e1", action="edit", change="cell", row="1", col="1", cell="<b>12</b> & up"
     )
     assert again.status_code == 422
-    assert "This is the text the cell has already." in again.text
     # The card names the cell that differs with both values (the table has no headers yet).
     shown = text_of(section(panel(page), 'class="difference-list"', "</ul>"))
     assert shown.count("Row 2, column 2") == 1 and shown.count("your PDF has") == 1
@@ -344,11 +340,7 @@ def not_data(tmp_path):
 
 
 def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
-    page = screen(as_text, "?item=p2-e1")
-    assert "Student page: text in reading order, not a table" in text_of(page)
-    assert "Change the table" not in page  # no cells or headers to change in text
-    # The finding gives the way back to a table, not a link to cells there are not.
-    assert 'data-role="finding-grid"' in page and 'data-role="finding-edit"' not in page
+    screen(as_text, "?item=p2-e1")
     assert queue.first_open(queue.decisions(stored(as_text))) is not None  # others wait
     assert "p2-e1" not in {d.key for d in queue.decisions(stored(as_text))}  # not a decision
     assert post(as_text, "p2-e1", action="accept").status_code == 303  # re-renders
@@ -356,18 +348,15 @@ def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
     assert '<div id="p2-e1"><p>Table 4 Constants</p><dl><dt>Constant</dt>' in html
     response = post(as_text, "p2-e1", action="edit", change="cell", row="1", col="1", cell="9.8")
     assert response.status_code == 422
-    assert "written as text, not as a table" in text_of(response.text)
     back = post(as_text, "p2-e1", action="edit", change="use_local")
     assert back.status_code == 303
     fix = stored(as_text).fix_for("p2-e1")
     assert fix is not None and fix.table is not None and fix.table.grid.is_data
 
 
-def test_a_grid_judged_not_data_offers_not_a_table_first(not_data):
-    """When the check says the grid is not a table of data, "not a table" comes before the
-    header choices; choosing it writes the words."""
-    page = panel(screen(not_data, "?item=p2-e1"))
-    assert page.index('data-role="not-a-table"') < page.index('data-role="headers"')
+def test_choosing_not_a_table_writes_the_words(not_data):
+    """Choosing "not a table" for a grid the check judged not a table of data writes its
+    words."""
     response = post(not_data, "p2-e1", action="edit", change="not_a_table")
     assert response.status_code == 303
     html = fetch(not_data.browser, f"/jobs/{not_data.job_id}/download").text

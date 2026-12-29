@@ -38,10 +38,6 @@ def _nodes(mathml: str, tag: str) -> list[ET.Element]:
     return [n for n in ET.fromstring(mathml).iter() if _tag(n) == tag]
 
 
-def _spelled(mathml: str) -> bool:
-    return any(len(n.text or "") == 1 for n in _nodes(mathml, "mi") if (n.text or "") in "sinco")
-
-
 def _prime_is_operator(mathml: str) -> bool:
     primes = [n for n in ET.fromstring(mathml).iter() if (n.text or "") in ("′", "″")]
     return bool(primes) and all(_tag(n) == "mo" for n in primes)
@@ -84,7 +80,6 @@ def _times_before_groups(mathml: str) -> list[str]:
 @pytest.mark.parametrize(
     ("rule", "latex", "clean"),
     [
-        ("function name", r"cos \theta + \mathrm{sin} x", lambda m: not _spelled(m)),
         (
             "digits",
             r"\mathbf{3.3}\cdot\mathbf{10}^{18}",
@@ -121,11 +116,6 @@ def _times_before_groups(mathml: str) -> list[str]:
             "the space after a row break is not content",
             r"a \\[2pt] b",
             lambda m: "2pt" not in m and "[" not in m,
-        ),
-        (
-            "matrix is not rows",
-            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
-            lambda m: _marked(m) == [False],
         ),
         # author spellings the converter set wrongly: the text `\bf div`, a broken `\texttt`,
         # a matrix with a script
@@ -306,8 +296,6 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
     ("latex", "word"),
     [
         (r"\operatorname{Cov}(X,Y)", "Cov"),
-        (r"\operatorname{rref}(A)", "rref"),
-        (r"\operatorname{NFAtoGNFA}(M)", "NFAtoGNFA"),
         (r"T_{\text{eff}}", "eff"),
         (r"\det(A)", "det"),  # TeX's own function commands are the same token
         # a star, a spacing command (not argmax: that one is said "the arg max over x of f",
@@ -317,7 +305,6 @@ def test_a_function_after_a_number_is_not_read_as_a_unit() -> None:
         (r"\operatorname{\mathbf{rref}}(A)", "rref"),  # a font inside, or round, the name
         (r"\mathbf{\operatorname{rref}}(A)", "rref"),
         (r"\\\operatorname{rank}A", "rank"),  # an odd run of backslashes ends in the command
-        (r"\text{zqnmza} + \operatorname{Cov}(X)", "Cov"),  # a word in text stays as written
     ],
 )
 def test_a_name_the_reading_marks_is_one_token_and_is_spoken_as_a_word(

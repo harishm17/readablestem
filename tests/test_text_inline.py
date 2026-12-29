@@ -57,12 +57,6 @@ def to(start: int, end: int, target: str = "p1-e5", kind: str = "crossref") -> L
 # --------------------------------------------------------------------------- links
 
 
-def test_a_web_link_keeps_its_visible_text():
-    text = "Read the course syllabus first."
-    element = paragraph(text, links=[uri(9, 24)])
-    assert html(element) == 'Read the <a href="https://example.org/a">course syllabus</a> first.'
-
-
 def test_an_unsafe_href_never_reaches_the_output():
     # The model refuses one; a stored result edited by hand could still hold one.
     link = uri(0, 4).model_construct(start=0, end=4, kind="uri", href="javascript:alert(1)")

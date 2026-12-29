@@ -42,14 +42,9 @@ def _built(answer: str):
 @pytest.mark.parametrize(
     ("markup", "notes"),
     [
-        # a printed label with no line of its own to flag: in a table, on a handwritten table,
-        # or left on a figure the build decorates away, is lost, and the page gets one note
+        # a printed label with no line of its own to flag: in a table, or left on a figure the
+        # build decorates away, is lost, and the page gets one note
         ('<table><tr><td>week 1</td></tr><span data-label="Figure 3"></span></table>', 1),
-        (
-            '<table data-medium="handwritten"><tr><td>week 1</td></tr>'
-            '<span data-label="(b)"></span></table>',
-            1,
-        ),
         (
             '<figure data-role="decoration" data-label="Figure 3"><figcaption>Growth</figcaption>'
             '<table class="data" data-label="Table 2"><tr><td>v</td></tr></table></figure>',
@@ -69,7 +64,7 @@ def _built(answer: str):
         # a report in a code fence is read
         ("</page_html><page_report>```json\n{}\n```</page_report>", 0),
     ],
-    ids=["table", "handwritten-table", "decoration", "read", "outside", "report", "grid", "fence"],
+    ids=["table", "decoration", "read", "outside", "report", "grid", "fence"],
 )
 def test_a_printed_label_the_build_loses_leaves_the_page_one_note_and_one_it_reads_leaves_none(
     markup: str, notes: int

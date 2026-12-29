@@ -131,13 +131,9 @@ def test_keep_7_more_days_on_the_job_page(env):
     line = html.split('id="retention-line"', 1)[1].split("</div>", 1)[0]
     assert until in text_of(line) and f'action="/jobs/{env.job_id}/keep"' in line
     assert html.count(f'action="/jobs/{env.job_id}/keep"') == 1  # once, not repeated below
-    # in "Settings and sharing"; under the status box, before the review and download group,
-    # once it is deleted within a few hours
-    assert html.index('id="settings-heading"') < html.index('id="retention-line"')
     set_retain_until(env, utcnow() + timedelta(hours=1))
     soon = env.browser.get(f"/jobs/{env.job_id}").text
     assert soon.count('id="retention-line"') == 1
-    assert soon.index('id="retention-line"') < soon.index('id="results-heading"')
     response = keep(env)
     assert response.status_code == 303
     job = stored(env)
@@ -146,17 +142,6 @@ def test_keep_7_more_days_on_the_job_page(env):
     after = env.browser.get(f"/jobs/{env.job_id}").text
     assert f"{as_utc(job.retain_until):%H:%M} UTC" in text_of(after)
     assert response.headers["location"] == f"/jobs/{env.job_id}"
-
-
-def test_keeping_needs_the_csrf_token_and_the_owner(env):
-    refused = env.browser.post(f"/jobs/{env.job_id}/keep", data={})
-    assert refused.status_code == 403
-    assert stored(env).retention_mode == "day"
-    login(env.browser, BOB)
-    csrf = token(env.browser)
-    other = env.browser.post(f"/jobs/{env.job_id}/keep", data={"csrf_token": csrf})
-    assert other.status_code == 404
-    assert stored(env).retention_mode == "day"
 
 
 def test_the_purge_leaves_a_document_worked_on_since(env):

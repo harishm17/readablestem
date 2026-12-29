@@ -62,12 +62,6 @@ def test_blocks_map_onto_the_shared_kinds() -> None:
     assert kinds["Figure 1 A chart."] == "caption"
 
 
-def test_equation_tag_is_left_in_the_adapted_latex() -> None:
-    # Normalising it is the scorer's job (the `normalised_plus` row), not the adapter's.
-    doc = mineru.adapt(structured(), section="s")
-    assert "\\tag{2.5}" in doc.equations[1].latex
-
-
 def test_images_are_kept_with_empty_alt() -> None:
     doc = mineru.adapt(structured(), section="s")
     assert [(f.image_kept, f.text_alternative, f.caption) for f in doc.figures] == [

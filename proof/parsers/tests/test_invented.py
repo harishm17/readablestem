@@ -63,18 +63,16 @@ def test_a_number_missing_from_the_pdf_is_invented_and_one_present_is_not(
 def test_numbers_in_a_heading_count_and_figure_text_does_not(
     reference: invented.Reference,
 ) -> None:
-    out = doc(("figure_text", "2400 2000 1600"), headings=("Section 77",))
+    out = doc(
+        ("figure_text", "2400 2000 1600"),
+        ("furniture", "A running footer with seven or more words in it 12."),
+        headings=("Section 77",),
+    )
     rates = invented.text_rates(out, reference)
+    assert rates["prose_sentence"]["n"] == 0
     assert (rates["number"]["n"], rates["number"]["unsupported"]) == (1, 1)
     assert rates["figure_text_numbers_not_in_text_layer"]["n"] == 3
     assert rates["figure_text_numbers_not_in_text_layer"]["not_in_text_layer"] == 3
-
-
-def test_furniture_is_not_a_unit(reference: invented.Reference) -> None:
-    out = doc(("furniture", "A running footer with seven or more words in it 12."))
-    rates = invented.text_rates(out, reference)
-    assert rates["prose_sentence"]["n"] == 0
-    assert rates["number"]["n"] == 0
 
 
 def test_a_heading_not_in_the_pdf_is_invented(reference: invented.Reference) -> None:

@@ -33,6 +33,7 @@ from test_web_review import rich_output
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
 
 # Underscores are not break opportunities: without overflow-wrap this file name alone is
 # about 900 px wide in the <h1>.
@@ -199,8 +200,9 @@ def test_a_decision_lands_on_the_next_fix_with_a_link_back(site, browser, job):
     unfold_everything(page)
     page.get_by_role("button", name="Looks right (equation 1)", exact=True).click()
     page.wait_for_url(f"{url}?at=item-p2-e2#item-p2-e2")  # the next card of the list
-    # The landing item has focus, so the next Tab reaches the link back to the change.
-    assert page.evaluate("document.activeElement.id") == "item-p2-e2"
+    # The landing item has focus (once the page is loaded and drawn, which is after its address
+    # changed), so the next Tab reaches the link back to the change.
+    expect(page.locator("#item-p2-e2")).to_be_focused()
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.textContent") == "Equation 1 on page 1"
     page.keyboard.press("Enter")

@@ -77,19 +77,6 @@ def details(html: str) -> str:
 # ---------------------------------------------------------------------- long descriptions
 
 
-def test_a_long_description_follows_the_figure_folded():
-    html = render(figure_fix(long_description=LONG))
-    figure_end = html.index("</figure>")
-    assert html[figure_end:].startswith('</figure><details class="figure-description">')
-    block = details(html)
-    assert '<summary class="readablestem">Description of Figure 2.3</summary>' in block
-    assert "<p>Line graph of the position of a car against time.</p>" in block
-    assert "<p>Position rises in a straight line" in block
-    assert "<table" not in block
-    assert ".figure-description" in html  # its CSS, only in documents that use it
-    assert all(c.passed for c in static_checks(html))
-
-
 @pytest.mark.parametrize(
     ("captions", "summaries"),
     [

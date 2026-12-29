@@ -204,6 +204,8 @@ class Ran:
     ended: str  # "finished", "stopped" (at the time limit) or "died"
     missed: dict[str, int]  # per job: the model answers the recording did not hold
     used: dict[str, list[str]]  # per job: the keys of the recorded answers it read
+    # per job: the processor time the process and what it started had used when it began and ended
+    cpu_s: dict[str, tuple[float, float]]
     own_mb: float  # the most memory the process held
     started_mb: float  # the most held by a program it started (a sandboxed one)
     log: str  # every line it wrote
@@ -284,11 +286,18 @@ class ReplaySite:
         login(browser, email)
         return browser
 
-    def work(self, *, limit_s: float, env: dict[str, str] | None = None) -> Ran:
+    def work(
+        self, *, limit_s: float, env: dict[str, str] | None = None, apart: bool = False
+    ) -> Ran:
         """Runs the queued jobs to the end in a process of its own (`queue_runner.py`),
         stopped with everything it started after `limit_s` seconds. It only replays: it never
         asks a model, even in a live refresh (a hostile file states the parts it leaves
-        unanswered), and the key is not written to its settings file."""
+        unanswered), and the key is not written to its settings file.
+
+        `apart`: in a user namespace of its own (bubblewrap's, everything else as it is). The
+        Landlock sandbox limits the tasks of the whole user, which the kernel counts per
+        namespace: the tests that run beside this one are then not in the count, as nothing
+        runs beside a source's conversion in the app."""
         # Every secret the site holds (a key of a provider, the session and sign-in
         # secrets, found by their type, so one added later is covered too) is replaced in the copy
         # the process reads; the model keys are also taken out of its environment.
@@ -306,9 +315,13 @@ class ReplaySite:
         out = self._folder / "ran.json"
         out.unlink(missing_ok=True)
         log = self._folder / "ran.log"
+        runner = Path(__file__).with_name("queue_runner.py")
+        ids = ["--uid", str(os.getuid()), "--gid", str(os.getgid())]
+        bwrap = ["bwrap", "--unshare-user", *ids, "--dev-bind", "/", "/", "--"]
+        namespace = bwrap if apart else []
         with log.open("wb") as lines:
             child = subprocess.Popen(
-                [sys.executable, str(Path(__file__).with_name("queue_runner.py")), settings, out],
+                [*namespace, sys.executable, str(runner), settings, out],
                 stdout=lines,
                 stderr=subprocess.STDOUT,
                 env={k: v for k, v in os.environ.items() if k not in MODEL_KEYS} | (env or {}),
@@ -327,6 +340,7 @@ class ReplaySite:
             ended=ended,
             missed=said.get("missed", {}),
             used=said.get("used", {}),
+            cpu_s=said.get("cpu_s", {}),
             own_mb=said.get("own_kb", 0) / 1024,
             started_mb=said.get("started_kb", 0) / 1024,
             log=log.read_text(encoding="utf-8", errors="replace"),

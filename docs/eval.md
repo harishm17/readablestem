@@ -1738,13 +1738,14 @@ limits while a second person uploads a two-page syllabus behind it, and checks f
 | Check | What must hold |
 |---|---|
 | ends | the file ends as its case states |
-| bound | the upload request and the job together take no more than the case's time (30 s for a job, 10 s for a refusal), and no process holds more than 600 MB |
-| next | the second person's file is converted, from the recording alone, no later than the hostile job's bound plus 15 s |
+| bound | the upload request and the job together take no more than the case's processor time (30 s for a job, 10 s for a refusal, 60 s for the LaTeX file that works until its memory cap), and no process holds more than 600 MB |
+| next | the second person's file is converted, from the recording alone, after no more processor time than the hostile job's bound plus 15 s |
 | planted | a string the builder planted where it could run (a script, a link that runs its target, an open action) is in no page or download and no log line; planted markup is only ever text; no page or download has a handler attribute or a link that runs its target |
 
 The queue is run by a worker in a process of its own, stopped after twice the bound, so a
 file that hangs the worker or ends it fails its case and not the run. A LaTeX source runs
-once under bubblewrap and once under Landlock, where the machine can start each.
+once under bubblewrap and once under Landlock, where the machine can start each (Landlock in a
+user namespace of its own, so that its limit on tasks does not count the tests beside it).
 
 As of 2026-11-11 the set has 36 files: 6 on the size of pages and pictures, 3 on page
 count, 8 on the structure of the PDF, 5 on content that must stay data, 8 zips and 6 LaTeX

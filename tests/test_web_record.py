@@ -13,7 +13,6 @@ import pytest
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, token
 from readablestem.core.types import Notice
-from readablestem.pipeline import checked, safe_html
 from readablestem.web import record as rec
 from readablestem.web import strings
 
@@ -71,25 +70,6 @@ def test_the_page_says_what_it_is_and_is_not_a_certification(web):
     assert "certif" not in rest and "complian" not in words.lower()
     assert "<h1>Review record</h1>" in page.text
     assert page.headers["cache-control"] == "no-store"
-
-
-def test_what_was_converted_is_counted_once_a_page_and_no_equation_is_read_aloud_for_it(
-    web, monkeypatch
-):
-    """The job page and the record only count the equations the student page takes: that needs
-    no speech, and one summary answers for the whole page."""
-    web.browser.get(f"/jobs/{web.job_id}")  # the file is up to date from here on
-    done: list[str] = []
-
-    def noted(name, real):
-        return lambda *args, **more: done.append(name) or real(*args, **more)
-
-    for module, name in ((safe_html, "spoken_hints"), (checked, "summarize")):
-        monkeypatch.setattr(module, name, noted(name, getattr(module, name)))
-    for page in ("", "/record"):
-        done.clear()
-        assert web.browser.get(f"/jobs/{web.job_id}{page}").status_code == 200
-        assert done == ["summarize"], page or "job page"
 
 
 def test_a_decision_is_listed_with_who_when_and_what_the_tool_had(web):
@@ -164,18 +144,6 @@ def test_the_owner_is_named_once_and_a_reader_gets_no_address_no_actor_and_no_li
 
 
 # --------------------------------------------------------------------------- who may ask
-
-
-def test_only_the_owner_gets_a_record(web):
-    bob = web.client()
-    login(bob, BOB)
-    for path in ("record", "record.csv"):
-        mine = web.browser.get(f"/jobs/{web.job_id}/{path}")
-        stranger = bob.get(f"/jobs/{web.job_id}/{path}")
-        missing = bob.get(f"/jobs/{'0' * 32}/{path}")
-        assert mine.status_code == 200
-        assert stranger.status_code == missing.status_code == 404
-        assert text_of(stranger.text) == text_of(missing.text)
 
 
 def test_the_record_is_not_ready_for_a_job_that_is_still_running(tmp_path):

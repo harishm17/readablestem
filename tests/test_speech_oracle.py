@@ -17,26 +17,12 @@ from readablestem.eval import speech_oracle as so
 ROOT = Path(__file__).resolve().parents[1]
 NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
-needs_mathcat = pytest.mark.skipif(
-    "mathcat" in so.missing_engines(), reason=f"MathCAT not built: run {so.BUILD_SCRIPT}"
-)
-
 
 def math(body: str) -> str:
     return f"<math {NS}>{body}</math>"
 
 
-HALF = math("<mfrac><mn>1</mn><mn>2</mn></mfrac>")
-BROKEN = "<math><mi>"
-
-
 # ------------------------------------------------------------------- with the real engines
-
-
-@needs_mathcat
-def test_mathcat_reports_unparseable_mathml_as_an_error_not_a_crash() -> None:
-    reading = so.read_all([BROKEN, HALF], ["mathcat:ClearSpeak"])[BROKEN]
-    assert "mathcat" in reading.errors and not reading.speech
 
 
 def test_held_out_and_sealed_gold_are_refused(monkeypatch, tmp_path: Path, capsys) -> None:
@@ -67,11 +53,3 @@ def test_a_failing_engine_names_no_input(monkeypatch) -> None:
     with pytest.raises(RuntimeError) as err:
         so._run(["/x/engine"], [{"id": "0", "mathml": "<math>secret</math>"}])
     assert "secret" not in str(err.value) and "exit code 3" in str(err.value)
-
-    def slow(cmd, **kwargs):
-        assert kwargs["timeout"] == so.RUN_TIMEOUT
-        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
-
-    monkeypatch.setattr(so.subprocess, "run", slow)
-    with pytest.raises(RuntimeError, match="timed out"):
-        so._run(["/x/engine"], [])

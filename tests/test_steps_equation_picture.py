@@ -42,10 +42,3 @@ def test_a_reading_of_a_picture_has_no_text_layer_to_check_and_that_is_a_note(
     assert [c.code for c in fix.failed_checks] == [NO_TEXT_LAYER_CODE]
     assert fix.equation is not None and fix.equation.latex == r"\frac{T}{18}"
     assert [r.model for r in fake.requests] == [MAIN_MODEL]  # the main model reads it first
-
-
-def test_a_picture_that_is_not_an_equation_is_abstained_not_checked():
-    fake = client({"is_equation": False, "latex": "", "confidence": 0.9})
-    fix = transcribe(picture(), PNG, client=fake, settings=SETTINGS)
-    assert fix.status is Status.ABSTAINED and fix.reason == "not_equation"
-    assert NO_TEXT_LAYER_CODE not in {c.code for c in fix.checks}

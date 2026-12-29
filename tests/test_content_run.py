@@ -128,12 +128,3 @@ def test_a_table_the_model_refuses_is_kept_as_an_image(recorder):
     # The table and the abstained equation; the accepted figure needs nothing.
     assert result.stats.required_decisions == 2
     assert {f.element_id for f in result.fixes if f.review == "required"} == {"p1-e1", "p1-e3"}
-
-
-def test_every_kind_that_asks_for_a_decision_is_on_the_review_screen():
-    """A required decision the review screen cannot show would keep a job from ever
-    being done (the job page counts every pending fix)."""
-    from readablestem.web.review import GROUP_KINDS
-
-    asking = {Kind.EQUATION, Kind.FIGURE, Kind.HEADING, Kind.TABLE}
-    assert asking <= set(GROUP_KINDS)

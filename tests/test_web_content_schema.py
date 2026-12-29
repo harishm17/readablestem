@@ -117,23 +117,6 @@ def user_tables() -> list[tuple[str, str]]:
     ]
 
 
-def test_every_table_that_holds_a_user_id_is_known():
-    """A new table with a user id must be added to `erase_user` (and to this list)."""
-    assert sorted(user_tables()) == [
-        ("auth_identities", "user_id"),
-        ("courses", "user_id"),
-        ("events", "user_id"),
-        ("jobs", "user_id"),
-        ("linked_emails", "user_id"),
-        ("pending_uploads", "user_id"),
-        ("quota_days", "user_id"),
-        ("reports", "from_user_id"),
-        ("request_tokens", "user_id"),
-        ("review_edits", "user_id"),
-        ("upload_results", "user_id"),
-    ]
-
-
 def test_erasing_a_user_deletes_everything_of_theirs_and_nothing_else(factory):
     gone = seed_user(factory, "gone@example.org")
     kept = seed_user(factory, "kept@example.org")

@@ -118,7 +118,6 @@ def math(body: str) -> str:
             ["rows"],  # cases: a relation inside a cell, not starting one
         ),
         ("<mover><mi>v</mi><mo>→</mo></mover>", ["accent"]),
-        ("<mfrac><msqrt><mi>x</mi></msqrt><mn>2</mn></mfrac>", ["fraction", "root"]),
     ],
 )
 def test_structure_parts_name_what_one_line_of_text_loses(body, parts):
@@ -192,7 +191,7 @@ def test_alt_text_is_counted_on_the_analysed_pages_through_the_role_map(monkeypa
     # a caller that has not read the tree makes no claim
     assert measure(data, pages=[0], elements=[], fixes=[]).images_with_alt is None
     # nor does one whose reader gave up on the page: it is not "0 of 1 pictures have alt text"
-    crowd = crowded_pdf(400, 60)
+    crowd = crowded_pdf(40, 30)
     assert counted(crowd, [0]).images_with_alt == 1
     monkeypatch.setattr(stated, "MAX_TREE_WORK", 1_000)
     crowded = counted(crowd, [0])

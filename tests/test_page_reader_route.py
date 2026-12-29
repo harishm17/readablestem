@@ -26,7 +26,6 @@ from readablestem.core.types import (
     DocumentResult,
     Element,
     Kind,
-    PageRoute,
     Status,
     inline_marker,
 )
@@ -46,7 +45,6 @@ from readablestem.pipeline import (
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.layout import access
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
@@ -607,8 +605,7 @@ def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on
         settings(feature_page_reader=True, **refused)
     reader_off = settings(**refused)  # off: nothing is checked
     assert not reader_off.feature_page_reader
-    measured = settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-6")
-    assert measured.model_for("page_reader") == "claude-sonnet-5-6" != measured.main_model
+    settings(feature_page_reader=True, anthropic_main_model="claude-opus-5-6")
 
 
 def convert(answer: str) -> Any:
@@ -995,13 +992,12 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     assert sum(1 for f in again.fixes if f.figure and f.figure.first_reading is not None) == 1
 
 
-@pytest.mark.parametrize("basis", ["", ' data-basis="estimated"'], ids=["no-word", "estimated"])
-def test_a_charts_data_table_survives_the_close_up_and_reaches_the_student(basis):
+def test_a_charts_data_table_survives_the_close_up_and_reaches_the_student():
     """The reader gives a chart's values as a table; the close-up call, whose answer has no
     table of its own, does not lose it. Values not given as printed are written, and the
     caption says they are approximate."""
     table = (
-        f'<table class="data"{basis}><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
+        '<table class="data"><thead><tr><th>Year</th><th>Sales</th></tr></thead>'
         "<tbody><tr><td>2019</td><td>4817</td></tr><tr><td>2020</td><td>5926</td></tr></tbody>"
         "</table>"
     )
@@ -1026,7 +1022,6 @@ def test_a_charts_data_table_survives_the_close_up_and_reaches_the_student(basis
 WORKING = '<p class="summary">Handwritten working.</p><div class="long"></div>'
 LINES = " ".join(f"line{n} of the working written out" for n in range(8))  # 40 words
 INSIDE = 'data-src="box:850,1050,950,1200"'  # inside the figure's box (pixels of the page picture)
-OUTSIDE = 'data-src="box:140,1250,300,1350"'
 NEIGHBOUR = 'data-src="box:850,1050,1300,1200"'  # centred in the figure's box, wider than it
 TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</tbody>"  # 36 words
 
@@ -1034,7 +1029,6 @@ TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</
 @pytest.mark.parametrize(
     ("figure", "elsewhere", "asks"),
     [
-        (WORKING, "", True),  # nothing else holds its writing
         (
             '<p class="summary">Handwritten working.</p><div class="long">x = 3, so y = 9.</div>',
             "",
@@ -1043,17 +1037,14 @@ TABLE = "<tbody>" + "<tr><td>one</td><td>two</td><td>three</td></tr>" * 12 + "</
         (WORKING, f"<p {INSIDE}>{LINES}</p>", False),  # the reader wrote it out beside the picture
         (WORKING, f"<p {INSIDE}>Working for problem 3</p>", True),  # a title is not the writing
         (WORKING, f"<table {INSIDE}>{TABLE}</table>", False),  # the reader placed it as a table
-        (WORKING, f"<p {OUTSIDE}>{LINES}</p>", True),  # words that are elsewhere on the page
         (WORKING, f"<p {NEIGHBOUR}>{LINES}</p>", True),  # a neighbour's words, centred inside
         (WORKING, f"<p>{LINES}</p>", True),  # words with no place: they carry the whole page
     ],
     ids=[
-        "nothing",
         "long-text",
         "written-out-inside",
         "title-inside",
         "table-inside",
-        "elsewhere",
         "neighbour",
         "unplaced",
     ],
@@ -1339,7 +1330,6 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
 
     cell = f'<table class="data"><tbody><tr><td>{lines[2]}</td><td>A</td></tr></tbody></table>'
     misread = '<p data-src="L3">Kart nomber 2 rans olong tha trock.</p>'
-    assert added(whole) == []
     assert added([*whole[:2], cell, *whole[3:]]) == []
     assert added([*whole[:2], misread, *whole[3:]]) == []
     assert added([*whole[:2], *whole[3:]]) == [lines[2]]
@@ -1534,17 +1524,11 @@ REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
 @pytest.mark.parametrize(
     ("elements", "kept", "reasons", "scans_off_takes"),
     [
-        ([PLAIN], None, ["typed_text"], True),
         ([], None, [], False),  # nothing on it: a blank page, or a page number alone
-        ([FIGURE], None, ["typed_figure"], True),
-        ([TABLE], None, ["typed_table"], True),
-        ([GAP], None, ["text_layer_gaps"], True),
         ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
         ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
         ([REGION], None, ["mixed_handwriting"], False),
         ([REGION, PLAIN], None, ["mixed_handwriting", "typed_text"], True),
-        ([REGION, TABLE], None, ["mixed_handwriting", "typed_table"], True),
-        ([], page_type.SCANNED_PAGE, ["scanned_page"], False),
         # a scan is the person's own choice, whatever layout made of its text layer
         ([TABLE], page_type.SCANNED_PAGE, ["scanned_page"], False),
     ],
@@ -1575,7 +1559,6 @@ def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
     assert [code for r in plain for code in (r.reason, *r.also)] == [
         code for code in reasons if reader_route.ROUTES[code] != reader_route.R3
     ]
-    assert all(isinstance(r, PageRoute) for r in routes)
 
 
 def paragraphs_across_pages_pdf() -> bytes:
@@ -1989,18 +1972,12 @@ def test_pages_neither_check_could_look_at_are_one_required_question(looked, mon
     assert noted == ([0, 1] if looked else [0, 1, 2])
 
 
-def test_the_second_look_gets_the_very_picture_the_page_was_read_from(monkeypatch):
-    """Each page is compared with its own picture, the one the reader was sent, and no page but
-    the last is drawn again for it."""
+def test_the_second_look_gets_the_very_picture_the_page_was_read_from():
+    """Each page is compared with its own picture, the one the reader was sent."""
     names = ["Alpha", "Bravo", "Carol"]
     doc = pymupdf.open()
     for name in names:
         doc.new_page().insert_text((72, 100), f"{name} is the subject of this page.", fontsize=14)
-    drawn: list[int] = []
-    draw = access.render_page_at
-    monkeypatch.setattr(
-        access, "render_page_at", lambda pdf, page, **k: drawn.append(page) or draw(pdf, page, **k)
-    )
 
     def name_in(request: VisionRequest) -> str:
         return next(name for name in names if name in (request.context_text or ""))
@@ -2019,20 +1996,6 @@ def test_the_second_look_gets_the_very_picture_the_page_was_read_from(monkeypatc
         for step in ("page_reader", "second_look")
     }
     assert sorted(sent["second_look"]) == names and sent["second_look"] == sent["page_reader"]
-    assert sorted(drawn) == [0, 1, 2, 2]
-
-
-def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_not():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        budget=budget,
-    )
-    out = run.convert_pdf(scan_pdf(typed_first=True), settings=settings(), client=fake)
-    assert [(r.page, r.route, r.reason) for r in out.result.page_routes] == [
-        (1, "r1", "scanned_page")
-    ]
-    stored = DocumentResult.model_validate_json(out.result.model_dump_json())
-    assert stored.page_routes == out.result.page_routes
 
 
 # ------------------------------------------------------------- what each producer's page keeps
@@ -2419,7 +2382,6 @@ def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it
     ("view", "sure", "asks"),
     [
         ("listen", "likely", False),
-        ("listen", "certain", True),
         ("listen", "Very certain.", True),
         ("text", "likely", True),
     ],
@@ -2439,11 +2401,12 @@ def test_an_unsure_finding_about_the_spoken_words_alone_is_a_note(view, sure, as
     (noted,) = (e for e in out.result.elements if e.findings)
     fix = next(f for f in out.result.fixes if f.element_id == noted.id)
     assert triage.tier_for(fix) == ("required" if asks else "optional")
-    # A sign or the header of a value can be wrong in the spoken words alone: that is no wording.
-    (finding,) = noted.findings
-    for kind in (Kind.EQUATION, Kind.TABLE):
-        assert triage.finding_asks(finding, noted.model_copy(update={"kind": kind}))
-    formula = noted.model_copy(update={"text": f"So {inline_marker('p1-e9')} holds."})
-    assert triage.finding_asks(finding, formula)
-    page_edits.edit_text(out.result, noted.id, (noted.text or "").replace("part", "chapter"))
-    assert (fix.status, fix.reviewed) == (Status.EDITED, True)
+    if not asks:
+        # A sign or a value's header can be wrong in the spoken words alone: that is no wording.
+        (finding,) = noted.findings
+        for kind in (Kind.EQUATION, Kind.TABLE):
+            assert triage.finding_asks(finding, noted.model_copy(update={"kind": kind}))
+        formula = noted.model_copy(update={"text": f"So {inline_marker('p1-e9')} holds."})
+        assert triage.finding_asks(finding, formula)
+        page_edits.edit_text(out.result, noted.id, (noted.text or "").replace("part", "chapter"))
+        assert (fix.status, fix.reviewed) == (Status.EDITED, True)

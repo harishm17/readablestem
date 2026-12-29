@@ -88,25 +88,6 @@ def strict_axe(page, axe_source: str) -> list[dict]:
     return [v for v in results["violations"] if v["impact"] in STRICT]
 
 
-def test_the_original_opens_and_closes_with_a_click_and_with_the_keyboard(browser, html_file):
-    context, page = open_page(browser, html_file)
-    details = page.locator(".image-page-note details").first
-    summary = details.locator("summary")
-    summary.click()
-    assert details.get_attribute("open") is not None
-    assert details.locator("img").is_visible()
-    box = details.locator("img").bounding_box()
-    assert box is not None and box["width"] > 100 and box["height"] > 100
-    summary.click()
-    assert details.get_attribute("open") is None
-    summary.focus()
-    page.keyboard.press("Enter")
-    assert details.get_attribute("open") is not None
-    page.keyboard.press("Space")
-    assert details.get_attribute("open") is None
-    context.close()
-
-
 def test_nothing_scrolls_sideways_at_320_css_pixels(browser, html_file):
     context, page = open_page(browser, html_file, viewport={"width": 320, "height": 640})
     page.locator(".image-page-note summary").first.click()

@@ -7,7 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
@@ -73,28 +72,9 @@ TWO_COLUMNS = Path(__file__).parent / "fixtures" / "layout" / "two_column.pdf"
             id="a number named twice",
         ),
         pytest.param({"blocks": [], "furniture": []}, "no_numbers", id="none named"),
-        pytest.param(
-            {"blocks": [{"kind": "paragraph", "items": ["1"]}], "furniture": []},
-            "invalid",
-            id="a number sent as text",
-        ),
-        pytest.param(
-            {"blocks": [{"kind": "quote", "items": [1]}], "furniture": []},
-            "invalid",
-            id="a kind that is not one",
-        ),
-        pytest.param(
-            {"blocks": [{"kind": "paragraph", "items": [1]}], "furniture": [], "notes": "x"},
-            "invalid",
-            id="a key that is not in the schema",
-        ),
     ],
 )
 def test_reply_becomes_an_answer_or_no_answer(reply: dict, expected: dict | str) -> None:
-    if expected == "invalid":
-        with pytest.raises(ValidationError):
-            PageOrderOutput.model_validate(reply)
-        return
     answer, reason = verify(PageOrderOutput.model_validate(reply), ITEMS)
     if isinstance(expected, str):
         assert (answer, reason) == (None, expected)

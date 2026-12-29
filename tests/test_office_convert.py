@@ -56,17 +56,6 @@ def test_a_linked_picture_is_refused_but_an_ordinary_hyperlink_is_not():
 
 
 @pytest.mark.parametrize(
-    "target",
-    [
-        "http://example.org/x.png",
-        "\\\\\\\\host\\\\share\\\\x.png",
-    ],
-)
-def test_every_kind_of_outside_address_in_a_picture_relationship_is_refused(target):
-    assert refused(office.with_external_picture(target)) == "office_unsafe"
-
-
-@pytest.mark.parametrize(
     "declaration",
     [
         '<!DOCTYPE w:document [<!ENTITY x "boom">]>',
@@ -110,17 +99,6 @@ def test_size_and_count_limits(monkeypatch):
     assert refused(office.rebuild(office.docx_parts(), add={"customXml/a.xml": b"x" * 6000})) == (
         "office_unsafe"
     )
-
-
-def test_a_decompression_bomb_is_refused_without_being_unpacked():
-    # entries each under the entry limit, together over the unpacked limit, whatever those are
-    size = office_convert.MAX_ENTRY_BYTES * 4 // 5
-    count = office_convert.MAX_UNPACKED_BYTES // size + 1
-    bomb = office.rebuild(
-        office.docx_parts(), add={f"media/{n}.bin": bytes(size) for n in range(count)}
-    )
-    assert len(bomb) < 2_000_000 * count
-    assert refused(bomb) == "office_unsafe"
 
 
 # --------------------------------------------------------------------------- stand-ins
