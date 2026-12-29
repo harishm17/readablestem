@@ -27,7 +27,7 @@ def _ink_notices(types: dict[int, page_type.PageTypeResult], kept: dict[int, str
 def _hidden_text_notices(
     types: dict[int, page_type.PageTypeResult], kept: dict[int, str]
 ) -> list[Notice]:
-    """Hidden text left out, per page, as counts (docs/layout.md "Hidden text and page
+    """Hidden text left out, per page, as counts (docs/pdf-pages.md "Hidden text and page
     types"): on a page kept as an image, the tablet's or OCR program's guesses that were
     not used (`ocr_text_layer_ignored`, review "none"); on a typed page, invisible or
     covered words that were left out (`hidden_text_ignored`, "optional": if students need

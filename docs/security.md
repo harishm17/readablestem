@@ -158,7 +158,7 @@ child says only which question's answer to keep or to drop.
 MuPDF does work for every page of a file whose catalog names a structure tree, inside calls that cannot be
 stopped, and tiny files made that cost many seconds a page. So **MuPDF never runs a page of a file whose
 catalog has a `/StructTreeRoot`**. `structure_move.move` puts the tree under a private key, the upload
-stores those bytes, and our own reader (`pipeline/layout/stated.py`) reads it with bounded work. No key in a
+stores those bytes, and our own reader (`pipeline/pdf_pages/stated.py`) reads it with bounded work. No key in a
 file is trusted to say that this was done: the server keeps the digest of the bytes it moved, and any other
 bytes are moved again before a page is run. New code that opens a PDF gets its bytes from
 `structure_move.for_pages`.
@@ -259,7 +259,7 @@ paste a string from a document into HTML. `tests/test_audit_escaping.py` fills e
 markup.
 
 **Instructions in a document.** A PDF's text reaches the model inside a fenced field, text a person cannot
-see is dropped ([layout.md](layout.md)), and the model has no tools. But the page reader writes
+see is dropped ([pdf-pages.md](pdf-pages.md)), and the model has no tools. But the page reader writes
 whole pages, so an instruction printed in a file can change that document's own result, and nobody may be
 asked about it. It reaches no other document or account.
 

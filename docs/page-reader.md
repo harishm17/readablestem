@@ -25,7 +25,7 @@ the first figure of the page when several gave nothing. The close-ups of a page 
 calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
 few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
 complete. Of the page pictures and close-ups, only one of over 25 million pixels is held at a time, from its drawing
-until it is shrunk to the size sent (`layout/access.py`, `LARGE_PIXELS`): a photograph saved at one point a pixel is
+until it is shrunk to the size sent (`pdf_pages/access.py`, `LARGE_PIXELS`): a photograph saved at one point a pixel is
 drawn at 100 million. Writing it could not read inside a
 picture it describes is an optional notice on that picture. Text nobody can see on the page is
 not among the lines it is sent. An answer that cannot be used is asked for once more ("When the
@@ -43,7 +43,7 @@ A note keeps its formulas as formulas, and does not name the text lines the read
 
 ## When it runs
 
-What each page is, is decided once, before any page is read (`pipeline/layout/page_facts.py`, with the
+What each page is, is decided once, before any page is read (`pipeline/pdf_pages/page_facts.py`, with the
 rules of `reader_route`), and kept with the result (`page_routes`):
 
 - **R1**, visible content with no trustworthy reading: a scanned, picture-only or handwritten
@@ -131,9 +131,9 @@ does not have (it would be shown beside the wrong page) leaves both as they are.
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
 under the sentence that does, and nothing on a scan tells them apart. A table is not joined: a part that opens the
 next page is marked as the rest of the one before and is written with its column headers (docs/tables.md,
-"The header of a continued table"). The joined element stands on
+"A table that goes on over a page break"). The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
-further page's words begin, and a hyphen at the break is handled as layout handles one. The reader gives every
+further page's words begin, and a hyphen at the break is handled as one inside a page is. The reader gives every
 item a marker, so an item at the top of a page looks new. The page itself is asked: the item is the rest
 of the one before when its line, as the PDF stores it, prints no marker. A scan stores no lines, and there
 both reports and the words themselves have to say so. On the recorded answers of the repository's own files,

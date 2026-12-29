@@ -22,11 +22,10 @@ function: octet_length" (`web/storage.py`). Postgres is not affected.
 | Word export | `tests/test_export_docx.py` and `tests/test_web_exports.py` need pandoc (`apt install pandoc`; the tests pass with 3.1.3, 3.1.11.1 and 3.7) and skip, saying so, without it. They open the file with python-docx (dev group); LibreOffice, when installed, must open it too. CI installs pandoc 3.1.11.1, the version production runs, from pandoc's release by exact version and checksum (`.github/actions/pandoc`) |
 | EPUB validators | `tests/test_export_epub_validators.py` skips unless EPUBCheck and DAISY Ace are installed: set `EPUBCHECK_JAR` (needs Java; `JAVA` if not on PATH) and `ACE` (for example `npx -y @daisy/ace`). CI runs them in `epub.yml` |
 | `make test-fast` | Unit tests in parallel (`pytest -n auto`, pytest-xdist), without the Postgres, browser, live-model and slow markers |
-| Workflow suite | `uv run pytest -m workflow -n auto --dist loadgroup -rs`: the corpus's files through the real app, from recorded model answers, at no cost (docs/eval.md, "Recording and replay"). Needs `make table-model` and `uv run python -m readablestem.eval.corpus check --fetch` once |
+| Workflow suite | `uv run pytest -m workflow -n auto --dist loadgroup -rs`: the corpus's files through the real app, from recorded model answers, at no cost (docs/eval.md, "Recording and replay"). Needs `uv run python -m readablestem.eval.corpus check --fetch` once |
 | `make lint` | `ruff check` + `ruff format --check` + `scripts/dead_code.py` (a function, class, method or property of the package that nothing in `src` or `scripts` calls; tests do not count) |
 | `make fmt` | Format and auto-fix |
 | `make ci-local` | What CI's `static` and `pytest` jobs run (ruff, ty, the unused-code check, pytest), on 3.12 and again on 3.14 (`.local/venv-3.14`). Run it before pushing |
-| `make table-model` | Download the SLANet-plus table-structure model (7.5 MB, SHA-256 checked) into `~/.cache/readablestem/models` (or `TABLE_MODEL_DIR`); without it tables use PyMuPDF's grid |
 | `make fuzz-pdf` | Upgrade check before any PyMuPDF bump: byte mutants of the repository's fixtures through the probe and the reading of a page's facts (`pytest -m slow`; a few minutes) |
 | `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
 
@@ -157,8 +156,8 @@ The tests that speak MathML skip when the build is absent; CI does not build it.
 |---|---|
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, decisions) |
 | `src/readablestem/pipeline/formula_tree.py`, `formula_symbols.py` | Compare two formulas: the normalised MathML tree, the stream of symbols |
-| `src/readablestem/pipeline/parse.py` | `equation_score` and the maths character sets, which the layout step reads |
-| `src/readablestem/pipeline/` | the conversion pipeline (layout, steps, assemble, run); see docs/layout.md, docs/steps.md, docs/tables.md, docs/output.md |
+| `src/readablestem/pipeline/parse.py` | `equation_score` and the maths character sets, which `pipeline/pdf_pages/` reads |
+| `src/readablestem/pipeline/` | the conversion pipeline (the page reader, steps, assemble, run); see docs/page-reader.md, docs/pdf-pages.md, docs/steps.md, docs/tables.md, docs/output.md |
 | `src/readablestem/web/`, `src/readablestem/ops/` | the hosted app and its cron, retention and reports; see docs/web.md, docs/operations.md |
 | `src/readablestem/cli/main.py` | `readablestem` command |
 | `src/readablestem/proof/`, `proof/` | the public proof: the check of its pins, the proof sets, the recorded runs; see docs/proof.md |

@@ -7,7 +7,7 @@ overlay step (`\\pause`, `\\item<2->`, `\\uncover`) that repeats the steps befor
 page by page that gives the same paragraph two or three times, frame titles dropped as running
 headers (they repeat on the pages of one frame), and a header bar of section names as figures.
 
-This module decides what a deck is and what in it is a frame (docs/layout.md, "Slide decks").
+This module decides what a deck is and what in it is a frame (docs/pdf-pages.md, "Slide decks").
 It knows nothing about PyMuPDF: its caller hands it a `PageView` of every page it read and gets
 back a `Deck`. Deterministic, no model calls.
 

@@ -16,7 +16,7 @@ from readablestem.pipeline.pdf_pages.shared import (
     _Path,
 )
 
-# Sizes are PDF points unless the name says otherwise. docs/layout.md explains each one.
+# Sizes are PDF points unless the name says otherwise.
 
 FULL_PAGE_FRACTION = 0.85  # images covering this share of the page: background or scan
 PAGE_SIZED_FRACTION = 0.85  # a drawing this wide and tall fills the page (or its frame)

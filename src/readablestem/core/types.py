@@ -986,7 +986,7 @@ class GlyphContext(BaseModel):
 
 
 # A run of glyph ids on one page: (page, first, stop), the ids from `first` up to, not including,
-# `stop` (docs/layout.md "Glyph ownership"). A glyph is one inked character of the page's text
+# `stop` (older results only). A glyph is one inked character of the page's text
 # layer, numbered per page as layout first reads it (`pdf_pages.page_text.number_glyphs`).
 GlyphRange = tuple[int, int, int]
 
@@ -1172,7 +1172,7 @@ class Element(BaseModel):
     # BCP 47 language of this passage, only when it differs from the document's
     # (`DocumentResult.lang`); written as a `lang` attribute on its block.
     lang: str | None = None
-    # The glyphs of the page's text layer this element holds (docs/layout.md "Glyph ownership"):
+    # The glyphs of the page's text layer this element holds (older results only):
     # ranges with the page of each (a paragraph joined across a page break holds glyphs of two
     # pages). An inline equation holds its own glyphs and the paragraph around it the rest. Set by
     # layout; empty on an element that holds none (a picture) and on every element of a result

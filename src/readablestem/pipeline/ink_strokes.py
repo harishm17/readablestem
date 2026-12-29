@@ -1,31 +1,11 @@
-"""Vector ink to ordered pen strokes: what a notes app drew on a PDF page, as point lists.
+"""Pen strokes that a notes app drew as samples: one small filled shape per pen sample
+(GoodNotes). Consecutive, touching shapes in paint order of one colour are one stroke
+(`sample_run_end`, `is_sample_stroke`), and shapes on a lattice are dot-grid paper
+(`dot_grid_members`). `page_type` asks this module when it looks for handwriting
+(docs/pdf-pages.md "Pen strokes drawn as samples"). Pure geometry; no model, deterministic.
 
-Why this exists: iPad and other notes apps export handwriting as vector paths, so the page
-still holds the pen's trace. `page_type` already tells such a page apart (it decides
-`handwritten`); this module reads the trace itself, so a later step can hand a recogniser
-strokes (or a sharp re-render of just the ink) instead of a pixel crop. Nothing calls it
-from the pipeline yet. Pure PyMuPDF and numpy; no model, no network, deterministic.
-
-Three ways of drawing ink are read (docs/layout.md "Vector ink and strokes"):
-
-- `path`: a stroked polyline or Bezier path with a pen width (one path per stroke, or one
-  short segment per path object, which are chained). The path is the stroke.
-- `samples`: one small filled shape per pen sample (GoodNotes). Consecutive, touching
-  shapes in paint order of one colour are one stroke; the shape centres are its points.
-- `outline`: a filled outline of the whole stroke, several to a path object (PencilKit).
-  The two long edges are paired and averaged: the centre-line is the stroke.
-
-Page furniture is dropped before anything is grouped: page-wide rules, evenly spaced
-parallel lines (ruled and squared paper), dashed lines, exactly axis-aligned frames and
-cells, dot grids, and filled backgrounds. Colour is never a reason to drop a stroke, so
-pastel ink survives a pastel template. The result keeps paint order (the pen order), the
-colour and opacity.
-
-Limits (measured on synthetic ink only; the first real exports are for the probe to
-settle): the stroke direction of an outline is a guess (the outline's first point is taken
-as the start), fast pen samples that do not touch split a stroke, crossing short ticks
-may join, there is no time or pressure, and a rule drawn by hand across more than half the
-page is taken for paper.
+Measured on synthetic ink only: fast pen samples that do not touch split a stroke, and crossing
+short ticks may join.
 """
 
 from __future__ import annotations

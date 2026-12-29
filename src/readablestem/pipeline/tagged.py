@@ -3,13 +3,13 @@
 A PDF exported from Word or PowerPoint with "tag" turned on carries a structure tree: each
 heading is an `H1` to `H6` element, each picture a `Figure` element with the author's
 `Alt` text and a `BBox`. `source_facts` counts them for the before/after card; this module
-uses them as proposals (T2-18, docs/layout.md "Tagged PDFs"):
+uses them as proposals (T2-18, docs/pdf-pages.md "Tagged PDFs"):
 
 - a tagged heading is evidence for the line it covers (`REASON_TAGGED`, "tagged heading
   h2"): the line is a heading even in body-size regular type, and its level is the tag's.
   The tag is the author's own statement, so a heading with it is not an uncertain one
   (`heading_step`). Only a line whose text is the tag's text is touched; a tag over text
-  that layout split or joined differently is ignored.
+  that the page reader split or joined differently is ignored.
 - a picture's alt text goes onto the figure element (`Element.source_alt`) when it says
   something (`validate.check_alt` finds no error; Word's "A picture containing text,
   Description automatically generated" and "Picture 3" are placeholders that do not).

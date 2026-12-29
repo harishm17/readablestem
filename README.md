@@ -209,9 +209,8 @@ ones:
   and small symbols. The accuracy is measured on synthetic scans, nine papers and 24 held-out
   handwritten pages ([docs/eval-image-pages.md](docs/eval-image-pages.md),
   [docs/eval-handwriting.md](docs/eval-handwriting.md)).
-- **Tables** a detector misses stay paragraph text or a picture. On the second held-out set of
-  real documents (ten arXiv papers) the detector found 55 of 58 tables whole, a recall of 0.948
-  (95% interval 0.86 to 0.98; [docs/tables.md](docs/tables.md)).
+- **Tables** are read by the model with their page. How often it misses or misreads one has not been
+  measured on its own on a held-out set ([docs/tables.md](docs/tables.md) says what is checked).
 - **Figure alt text is short.** Long descriptions and chart data tables are on in the beta and
   have not yet been measured on a held-out set.
 - **Formats and sizes.** readablestem.com takes PDF and LaTeX; Word and PowerPoint files are

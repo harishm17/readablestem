@@ -9,7 +9,7 @@ which question. Read them by question, not front to back.
 |---|---|
 | Every measured result on one page | [results.md](results.md) |
 | How quality is measured and what the numbers leave out | [eval.md](eval.md) |
-| How a PDF page is read | [layout.md](layout.md) |
+| What is read from a PDF without a model | [pdf-pages.md](pdf-pages.md) |
 | What is in the file that comes out | [output.md](output.md) |
 | To run, test and extend it | [development.md](development.md) |
 | Why a choice was made | [decisions/](decisions/) |
@@ -50,9 +50,9 @@ One report per measurement, each with what was run, on what, and what it cost.
 
 | Question | Read |
 |---|---|
-| How are headings, lists, equations and figures found in a PDF? | [layout.md](layout.md): "How a page is read" and "Known failure modes" |
+| How are headings, lists, equations and figures found in a PDF? | [page-reader.md](page-reader.md); what the file itself says (page types, hidden text, links, tags, slide decks) is in [pdf-pages.md](pdf-pages.md) |
 | How are equations and figures checked after the model has answered? | [steps.md](steps.md) |
-| How do tables work (off by default in the code)? | [tables.md](tables.md) |
+| How does a table become HTML, and what is checked? | [tables.md](tables.md) |
 | How are formulas, ions and reactions found, written (`\ce`) and read aloud? | [chemistry.md](chemistry.md) |
 | What is in the HTML file that comes out? | [output.md](output.md) |
 | What is in the EPUB export? | [output.md](output.md), "The EPUB export" |

@@ -10,7 +10,7 @@ of its module; this page says how they fit together and what must not change.
 
 `pipeline/run.py`, `convert_pdf`. A LaTeX or Word file takes another way ("Word and LaTeX files").
 
-1. **Facts.** `layout/page_facts.py` says what each page is and which pages the page reader takes.
+1. **Facts.** `pdf_pages/page_facts.py` says what each page is and which pages the page reader takes.
 2. **Reading.** `page_reader_pass.read_pages` reads those pages. A page that could not be read is kept
    as a picture with the words the PDF stores, and the pages kept for one reason are one decision.
 3. **Comparison with the file.** What the reader wrote is held against the page's own text

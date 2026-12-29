@@ -4,7 +4,7 @@ Why this exists: a PDF can carry text nobody sees. iPad notes apps write an invi
 layer of handwriting-recognition guesses over the ink (fill opacity 0), and OCR programs
 write their guesses over a scan in render mode 3 or paint the page image over them. Read
 as content, that layer became paragraphs and headings of garbage that looked "finished"
-with nothing to decide (docs/layout.md "Hidden text and page types"). This module tells
+with nothing to decide (docs/pdf-pages.md "Hidden text and page types"). This module tells
 such pages apart from typed ones, so the pipeline never uses hidden text and keeps
 handwritten and scanned pages as page images, marked "Not converted", with a decision.
 
@@ -13,16 +13,16 @@ handwritten or scanned is only ever kept as its page image.
 
 Ported from the research classifier (detect v4, 996 labelled pages) with the changes the
 design review asked for (C1): visible paint with no element is never lost (that rule
-lives in `layout`, independent of this module), the hidden-ratio rule, opacity checks
+lives in `page_facts`, independent of this module), the hidden-ratio rule, opacity checks
 before text is called covered, clip-mode text kept, "scan" only for a picture of a page,
 and a time budget for the ink analysis. The accuracy that was measured, and what is not
-detected, are in docs/layout.md; read them before trusting a kind.
+detected, are in docs/pdf-pages.md; read them before trusting a kind.
 
 What it reads (no model call, no second text extraction):
 
-- the raw text dictionary layout already extracts (`get_text("rawdict")`): each span's
+- the raw text dictionary the page visit already extracts (`get_text("rawdict")`): each span's
   `alpha` (0-255) and `char_flags` (FILLED 16, STROKED 32, CLIPPED 64);
-- the drawings layout already extracts (`get_cdrawings()`), for the ink analysis;
+- the drawings the page visit already extracts (`get_cdrawings()`), for the ink analysis;
 - MuPDF's image blocks (`get_text("blocks")` with images; boxes clipped by the clip path
   in force, and no image is decoded), for how much of the page is a picture;
 - paint order (`get_bboxlog`, `get_texttrace`), to find visible text painted over by an
@@ -247,7 +247,7 @@ INK_TIME = "time"
 # split between handwritten and unread waits for the job.
 PROBE_MAX_ITEMS = 50_000
 PROBE_GUARD_S = 20.0
-# The page cap (docs/layout.md "Time budget"). Every analysis step after the drawings are
+# The page cap (docs/pdf-pages.md "Page cap"). Every analysis step after the drawings are
 # extracted costs time and memory for each path (a page of 86,000 strokes took 5 to 9 s
 # and 50 MB of Python objects in layout alone, 30 such pages 4 minutes and 1.8 GB), so a
 # page with more than PAGE_MAX_PATHS drawings, or more than PAGE_MAX_ITEMS path items, is

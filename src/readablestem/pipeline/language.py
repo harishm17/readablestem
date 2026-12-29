@@ -21,7 +21,7 @@ A passage is a paragraph or list item whose language differs from the document's
 with the same rules, block by block, so an English paragraph in an English document is
 never marked foreign.
 
-The detector (decided 2026-10-09, docs/layout.md "The text pass"): py3langid 0.4
+The detector (decided 2026-10-09, docs/pdf-pages.md "The text pass"): py3langid 0.4
 (BSD-3-Clause; a maintained fork of langid.py, Lui and Baldwin 2012), a naive Bayes
 model of byte n-grams for 97 languages in a 4.5 MB file, about 0.3 s to load and well
 under a millisecond per paragraph. It needs NumPy. lingua-py (Apache-2.0) is more

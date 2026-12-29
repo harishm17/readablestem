@@ -5,7 +5,7 @@
 | Status | **Accepted 2026-10-21**; since 2026-12-29 no longer an opt-in: every scanned or handwritten page is read where `FEATURE_IMAGE_PAGES` is on, see the last update. **Superseded in part 2026-12-29:** the page reader reads these pages, so the pass, the omission check and the recovery of points 1, 8 and 10 are deleted. Measured on the development sets and once on the real-world held-out papers ([eval-image-pages.md](../eval-image-pages.md)) |
 | Date | 2026-10-21 |
 | Decider | Harish |
-| Revisits | the 2026-10-09 decision in `pipeline/page_type.py` and docs/layout.md ("There is no handwriting or scan conversion": such pages are kept as page images, marked "Not converted") |
+| Revisits | the 2026-10-09 decision in `pipeline/page_type.py` and the older `docs/layout.md` ("There is no handwriting or scan conversion": such pages are kept as page images, marked "Not converted") |
 
 ## Context
 
@@ -185,13 +185,13 @@ its image exactly as before.
     change that names the code still loads and shows its words.
 
 13. **A text layer that does not cover the page does not make it typed** (2026-11-03,
-    `page_type.TEXT_NOT_COVERING`, classifier page-type-v5.5; [layout.md](../layout.md), "Hidden text and
+    `page_type.TEXT_NOT_COVERING`, classifier page-type-v5.5; [pdf-pages.md](../pdf-pages.md), "Hidden text and
     page types"). Three of five real photographed notebook pages carried a watermark text layer, were
     called typed and never reached the pass. A page-sized picture that a
     text layer of only furniture (a watermark, a header, a stamp, a page number) does not lie over is
     read by the pass (when asked) as a scan (`page_type.reads_image`; the page's kept reason stays
     `unread_page`, so what it says on the review screen is unchanged; calibrated on the labeled
-    corpus with no page worse, layout.md). A page of vector handwriting under furniture-only text is read the same way (`handwritten_page`). The page reader's reading replaces the text layer's
+    corpus with no page worse). A page of vector handwriting under furniture-only text is read the same way (`handwritten_page`). The page reader's reading replaces the text layer's
     words, which it reads again from the image. A scan with a *hidden* OCR layer was
     already read from its image, because nothing can check that layer and for math it is poor; a
     *visible* layer that covers the picture is the page's text. The image pass cannot read a region of

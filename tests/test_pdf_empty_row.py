@@ -112,7 +112,7 @@ def test_a_document_in_which_every_page_raises_still_fails(monkeypatch):
         page_facts.read(_document(3))
 
 
-# ---- a page the probe's child cannot draw (docs/layout.md "A page that cannot be drawn")
+# ---- a page the probe's child cannot draw (docs/pdf-pages.md "A page that cannot be drawn")
 
 # The probe child dies when page 2 (0-based) is among the pages it was given, as MuPDF does
 # on a damaged page; any other set of pages passes.

@@ -539,7 +539,7 @@ def probe_failures(pdf_bytes: bytes, key: str, pages: list[int]) -> dict[int, Pd
 
     All the pages go to one child first. Only when that fails are they probed again in
     halves, each half that fails split again, until single pages are left: a page that
-    cannot be drawn is that page's problem, and the others are read (docs/layout.md "A page
+    cannot be drawn is that page's problem, and the others are read (docs/pdf-pages.md "A page
     that cannot be drawn"). Both halves are probed, so a failure that comes and goes (a
     time limit on a busy machine) is not pinned on a page it is not the fault of. Raises the
     first error, as a probe of the whole document always did, when every page fails, when

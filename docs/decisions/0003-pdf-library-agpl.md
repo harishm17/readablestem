@@ -43,7 +43,7 @@ Drafted from what the repository shows; the author confirms or edits.
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the check on real documents had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md as it was then), although the full-extent recall measured then (0.56) was under the 0.85 floor; a second held-out set met it the next day (0.948, docs/tables.md, "Recall on real documents"); the code default is still off |
+| Status | **Proposed** when written (merged behind `FEATURE_TABLES`, off until the check on real documents had passed). Later: the owner decided on 2026-10-21 to turn `FEATURE_TABLES` on in production (docs/tables.md as it was then), although the full-extent recall measured then (0.56) was under the 0.85 floor; a second held-out set met it the next day (0.948, the older `docs/tables.md`, "Recall on real documents"); the code default is still off. **Ended 2026-12-29:** the page reader reads tables with their page, and the detector, the table model and `onnxruntime` are no longer installed |
 | Date | 2026-10-09 |
 | Decider | Harish |
 

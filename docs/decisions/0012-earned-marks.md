@@ -64,9 +64,8 @@
 6. **The main model reads first, everywhere; a reading only the cheap model made asks.**
    Equations, figures, tables and image pages go to the main model first (a tiny figure at low
    image detail); nothing in the marks list asks the cheap model to start, and there is no escalation
-   from it. (The layout page order, `page_order.py`, on in production, is decided by the cheap
-   model alone, outside the marks list: it can drop lines as furniture, bounded by
-   `FURNITURE_SHARE`, and asks nobody.) The
+   from it. (The page order step, which the cheap model decided alone, outside the marks list, is
+   deleted since 2026-12-29.) The
    cheap model reads as the router's fallback when a main call fails, and as a second reader
    (the page math pass, the page witness). A reading only the fallback
    model made, which no second reader of another model agrees with (the cheap model agreeing
