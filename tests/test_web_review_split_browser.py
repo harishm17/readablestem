@@ -116,6 +116,7 @@ def walk(page, site, job: str, check) -> None:
     page.wait_for_url(f"{url}?item=p1-e3")
     wait_images(page)
     check("decision 3: heading")
+    page.reload()  # and so do the heading's, to the level's fold
     page.get_by_role("button", name=re.compile("^Make bold text")).click()
     page.wait_for_url(url)
     check("all decided")
@@ -285,7 +286,7 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(f"{url}?item=p1-e3")
     # Decision 3: the heading.
-    page.get_by_role("button", name=re.compile("^Keep as a heading")).click()
+    page.get_by_role("button", name=re.compile("^Keep as heading")).click()
     page.wait_for_url(url)
     assert page.locator("#decision-title").inner_text() == "Every question is answered."
     assert page.get_by_role("link", name="Download the HTML file").is_visible()
@@ -403,7 +404,7 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     page.get_by_label("Use keyboard shortcuts").check()
     page.goto(f"{url}?item=p1-e3")
-    keep = page.get_by_role("button", name=re.compile("^Keep as a heading"))
+    keep = page.get_by_role("button", name=re.compile("^Keep as heading"))
     page.locator("#decision-title").focus()
     page.keyboard.press("a")
     page.wait_for_function(

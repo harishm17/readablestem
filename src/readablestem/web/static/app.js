@@ -882,7 +882,7 @@
     if (!fold) return false;
     fold.open = true;
     var target = document.getElementById(hash.slice(1));
-    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button, input") : target;
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button, input:not([type=hidden])") : target;
     if (field) field.focus();
     return true;
   }

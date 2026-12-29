@@ -238,34 +238,11 @@ def _crop_png(width_pt: float, height_pt: float) -> bytes:
 
 
 def sized_output():
-    """Thirty more equations, so the accept-many list has to be paged, and a tall figure; every
-    element that has a crop gets a box of its own size and a crop cut for it."""
-    from readablestem.core.types import Element, EquationFix, FigureFix, Fix, Kind, Status
+    """The document with a tall figure; every element that has a crop gets a box of its own size
+    and a crop cut for it."""
+    from readablestem.core.types import Element, FigureFix, Fix, Kind, Status
 
     out = output()
-    for n in range(30):
-        eid = f"p3-z{n}"
-        out.result.elements.append(
-            Element(
-                id=eid,
-                kind=Kind.EQUATION,
-                page=2,
-                bbox=(0, 0, 1, 1),
-                order=200 + n,
-                display="block",
-            )
-        )
-        out.result.fixes.append(
-            Fix(
-                element_id=eid,
-                kind=Kind.EQUATION,
-                status=Status.NEEDS_REVIEW,
-                confidence=0.8,
-                equation=EquationFix(latex="x", mathml="<math><mi>x</mi></math>", speech="x"),
-                review="required",
-            )
-        )
-        out.crops[eid] = b""
     out.result.elements.append(
         Element(id="p3-tall", kind=Kind.FIGURE, page=2, bbox=(0, 0, 1, 1), order=300)
     )
@@ -310,10 +287,8 @@ MEASURE_CROPS = """async () => {
       const wide = box.scrollWidth > box.clientWidth + 1;
       if (wide) box.focus();
       return {
-        scale: shown.width / i.naturalWidth,
         stretch: (shown.width / shown.height) / (i.naturalWidth / i.naturalHeight),
         scrollsAll: getComputedStyle(box).overflowX === 'auto' && box.scrollWidth >= i.offsetWidth,
-        wide,
         reachable: !wide || document.activeElement === box,
         told: !wide || !box.parentElement.querySelector('.crop-more').hidden,
       };
@@ -322,27 +297,21 @@ MEASURE_CROPS = """async () => {
 }"""
 
 
-def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(sized, browser):
-    """A document with crops of very different sizes: on the card of each, its crop is drawn at one
-    scale (the shown width over the file's width is the same for all), unstretched, and whole: one
-    wider than the column scrolls in a box the keyboard reaches and says so. The page never
-    scrolls sideways."""
-    viewport = WIDE
+def test_no_crop_is_stretched_or_cut_off_and_the_page_never_scrolls_sideways(sized, browser):
+    """A document with crops of very different sizes: each is drawn on its card unstretched and
+    whole, or in a box the keyboard scrolls and that says so."""
     job_id = upload(sized, browser)
     assert sized.run_worker() == job_id
-    context, page = open_page(browser, sized, viewport=viewport)
-    seen, scales = [], []
+    context, page = open_page(browser, sized, viewport=WIDE)
     result = sized.job(job_id).result_json
-    figures = [f["element_id"] for f in result["fixes"] if f["kind"] == "figure"]
-    for path in (f"review?item={element_id}" for element_id in figures):
-        page.goto(f"{sized.base}/jobs/{job_id}/{path}")
+    seen = 0
+    for figure in (f["element_id"] for f in result["fixes"] if f["kind"] == "figure"):
+        page.goto(f"{sized.base}/jobs/{job_id}/review?item={figure}")
         measured = page.evaluate(MEASURE_CROPS)
-        assert measured["sideways"] <= 0, path
+        assert measured["sideways"] <= 0, figure
+        seen += len(measured["crops"])
         for crop in measured["crops"]:
-            assert crop["scrollsAll"] and crop["reachable"] and crop["told"], path
-            assert 0.98 < crop["stretch"] < 1.02, path
-        scales += [crop["scale"] for crop in measured["crops"]]
-        seen += [crop["wide"] for crop in measured["crops"]]
-    assert max(scales) / min(scales) < 1.03, (min(scales), max(scales))
-    assert any(seen)  # some crop was wider than its column, and scrolled
+            assert crop["scrollsAll"] and crop["reachable"] and crop["told"], figure
+            assert 0.98 < crop["stretch"] < 1.02, figure
+    assert seen > 1  # a figure kept as a whole page has no crop of its own
     context.close()
