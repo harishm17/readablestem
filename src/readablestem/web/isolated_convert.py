@@ -9,7 +9,12 @@ model request:
 - Model requests and the spend reservations behind them: the parent's real
   client, with the job's `JobBudget` on the job's row. The child holds no key, so spend
   accounting is exactly what it was; a model call that is still running when the child is
-  killed finishes and settles in the parent as an abandoned conversion's did.
+  killed finishes and settles in the parent as an abandoned conversion's did. A process that is
+  told to stop waits for those (`wait_for_answers`, `web.worker.Workers.stop`).
+- The answers kept for the next try (`StepCache.keep`): the parent's own copy of what the model
+  said, under the key it works out from the request it sent (`_hold_answer`). The child says only
+  which of its questions was answered well enough to keep. An answer that arrives once the child
+  is gone is kept too, if the child had asked the cache for it (`DbStepCache.keep_late`).
 - Progress, stage progress and the step cache: the worker's callbacks, so every database
   write is the parent's. A callback that raises (the job is no longer ours) kills the
   child and the exception propagates, as it aborted `convert_pdf` before.
@@ -71,7 +76,7 @@ import time
 from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
 from pydantic import BaseModel, SecretStr
 
@@ -96,7 +101,7 @@ from readablestem.web.logsafe import log_event
 from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
 if TYPE_CHECKING:
-    from readablestem.models.base import VisionClient
+    from readablestem.models.base import VisionClient, VisionRequest
     from readablestem.pipeline.run import ProgressFn, StageProgressFn, StepCache
     from readablestem.web.step_cache import DbStepCache
 
@@ -392,6 +397,59 @@ def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     return True
 
 
+class _OpenRequests:
+    """The model requests of this process's conversions that are not settled yet."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._count = 0
+
+    def add(self, change: int) -> None:
+        with self._changed:
+            self._count += change
+            self._changed.notify_all()
+
+    def wait(self, until: float) -> tuple[int, int]:
+        with self._changed:
+            before = self._count
+            self._changed.wait_for(lambda: self._count == 0, max(0.0, until - time.monotonic()))
+            return before, self._count
+
+
+_OPEN = _OpenRequests()
+# A question's key is made from its decoded pictures (`models.question`): one at a time, for the
+# memory a large one takes.
+_KEYING = threading.Lock()
+
+
+def wait_for_answers(until: float) -> None:
+    """Wait until every model request already sent has its answer, its price and its place in the
+    step cache, at most until `until` (`time.monotonic`). At once when none is open."""
+    started = time.monotonic()
+    waiting, left = _OPEN.wait(until)
+    if waiting:
+        seconds = round(time.monotonic() - started, 1)
+        log_event(logger, "answers_waited_for", requests=waiting, left=left, seconds=seconds)
+
+
+class _Ask(NamedTuple):
+    """A checked request of the child, and the call of the real client that sends it."""
+
+    request: VisionRequest
+    schema: type[BaseModel] | None  # None: free text
+    send: Callable[[], Any]
+
+
+def _kept_row(value: Any) -> dict[str, Any] | None:
+    """A client's answer as the step cache keeps it, or None when it is not one to keep
+    (`pipeline.run._CachedClient` has the same rule)."""
+    answer, call = value
+    if answer is None or call.outcome != "ok":
+        return None
+    payload = {"text": answer} if isinstance(answer, str) else answer.model_dump(mode="json")
+    return {"payload": payload, "call": call.model_dump(mode="json")}
+
+
 class _Conversion:
     """One run of the child: its process, its socket and what it asks."""
 
@@ -459,6 +517,12 @@ class _Conversion:
         self.reaped = False
         self.in_flight = 0
         self.flight_lock = threading.Lock()
+        # The model's answers the child has not said to keep yet, by the key worked out here, and
+        # the keys the child has looked up: only such a question is ever looked up again.
+        self.answered: dict[str, dict[str, Any]] = {}
+        self.looked_up: set[str] = set()
+        self.over = False  # the child is gone: an answer is kept as it arrives
+        self.answers_lock = threading.Lock()
         self.exit_code: int | None = None
 
     # ------------------------------------------------------------------ the child
@@ -647,6 +711,7 @@ class _Conversion:
     # ------------------------------------------------------------------ the loop
 
     def run(self) -> ConversionOutput:
+        output = None
         try:
             self.start()
             deadline = (
@@ -682,6 +747,7 @@ class _Conversion:
         finally:
             self.crops = {}  # the output has its own; a failure's traceback holds this object
             self.reap()
+            self._keep_unclaimed(finished=output is not None)
 
     def _ended(self) -> ConversionFailed:
         """The child closed its end without a last frame: say why, by how it died."""
@@ -766,17 +832,10 @@ class _Conversion:
             return lambda: self._answer(key, ident)
         if op == "cache_keep":
             key, ident = _question_key(header["key"]), header["id"]
-            row = header["row"]
-            if row == {}:  # nothing could be made of the answer (`run._CachedClient.forget`)
-                return lambda: self._keep(key, {}, ident)
-            if not isinstance(row, dict) or not isinstance(row.get("payload"), dict):
+            forget = header["forget"]
+            if not isinstance(forget, bool):
                 raise _Protocol("cache_keep")
-            # (the answer itself is read back by the schema of the step that asks for it)
-            kept = {
-                "payload": row["payload"],
-                "call": _valid(ModelCall, row.get("call")).model_dump(mode="json"),
-            }
-            return lambda: self._keep(key, kept, ident)
+            return lambda: self._keep(key, forget, ident)
         if op == "observe":
             call = _valid(ModelCall, header["call"])
             return lambda: self._observed(call)
@@ -832,8 +891,14 @@ class _Conversion:
                 with self.held_changed:
                     self.asking -= size
                     self.held_changed.notify_all()
+                _OPEN.add(-1)
 
-        threading.Thread(target=run, name="conversion-request", daemon=True).start()
+        _OPEN.add(1)
+        try:
+            threading.Thread(target=run, name="conversion-request", daemon=True).start()
+        except BaseException:
+            _OPEN.add(-1)
+            raise
 
     def _progressed(self, done: int, total: int, ident: int) -> None:
         assert self.progress is not None
@@ -847,17 +912,65 @@ class _Conversion:
 
     def _answer(self, key: str, ident: int) -> None:
         assert self.step_cache is not None
+        with self.answers_lock:
+            self.looked_up.add(key)
         try:
             row = self.step_cache.answer(key)
         except Exception:  # a cache never fails a run (`StepCache`)
             row = None
         self._reply(ident, value=row)
 
-    def _keep(self, key: str, row: dict[str, Any], ident: int) -> None:
+    def _keep(self, key: str, forget: bool, ident: int) -> None:
+        """Keep the model's answer to this question, or (`forget`: nothing could be made of it)
+        that there is none. A key no answer of this run has is nothing to keep."""
         assert self.step_cache is not None
+        with self.answers_lock:
+            row = self.answered.pop(key, None)
         with suppress(Exception):
-            self.step_cache.keep(key, row)
+            if forget:
+                self.step_cache.keep(key, {})
+            elif row is not None:
+                self.step_cache.keep(key, row)
         self._reply(ident)
+
+    def _hold_answer(self, ask: _Ask, value: Any) -> None:
+        """An answer the model gave, held until the child says to keep it; once the child is
+        gone, kept at once."""
+        if self.step_cache is None:
+            return
+        try:
+            from readablestem.models.question import question_key
+
+            if (row := _kept_row(value)) is None:
+                return
+            with _KEYING:
+                key = question_key(self.settings, ask.request, ask.schema)
+            with self.answers_lock:
+                if not self.over:
+                    self.answered[key] = row
+                    return
+                if key not in self.looked_up:
+                    return
+            self._keep_late(key, row)
+        except Exception as exc:  # not kept: a cache never fails a run (`StepCache`)
+            log_event(logger, "answer_not_kept", logging.WARNING, error_type=type(exc).__name__)
+
+    def _keep_unclaimed(self, *, finished: bool) -> None:
+        """The child is gone. Unless it finished, the answers it had asked the cache for and did
+        not come to keep are kept for the next try."""
+        with self.answers_lock:
+            self.over = True
+            left = {key: row for key, row in self.answered.items() if key in self.looked_up}
+            self.answered = {}
+        if not finished:
+            for key, row in left.items():
+                with suppress(Exception):
+                    self._keep_late(key, row)
+
+    def _keep_late(self, key: str, row: dict[str, Any]) -> None:
+        keep_late = getattr(self.step_cache, "keep_late", None)
+        if callable(keep_late):  # the worker's cache, whose job another process may go on with
+            keep_late(key, row)
 
     @staticmethod
     def _reported(kind: Kind, code: str, element_id: str | None) -> None:
@@ -929,24 +1042,26 @@ class _Conversion:
             timeout_s=header["timeout_s"],
         )
 
-    def _question(self, header: dict[str, Any], images: list[bytes]) -> Callable[[], Any]:
+    def _question(self, header: dict[str, Any], images: list[bytes]) -> _Ask:
         """The checked request, as a call of the real client with the job's budget."""
         request, is_fallback = self._request(header, images), bool(header["is_fallback"])
         if request.free_text:
             run_text = getattr(self.client, "run_text", None)
             if run_text is None:
                 raise _Protocol("request")
-            return lambda: run_text(request, is_fallback=is_fallback)
+            return _Ask(request, None, lambda: run_text(request, is_fallback=is_fallback))
         schema = resolve_schema(header["schema"])
-        return lambda: self.client.run(request, schema, is_fallback=is_fallback)
+        send = lambda: self.client.run(request, schema, is_fallback=is_fallback)  # noqa: E731
+        return _Ask(request, schema, send)
 
-    def _model(self, ident: int, ask: Callable[[], Any]) -> None:
+    def _model(self, ident: int, ask: _Ask) -> None:
         """One model request, on its own thread."""
         try:
-            value = ask()
+            value = ask.send()
         except Exception as exc:  # BudgetExceeded and ConfigError reach the child as such
             self._reply(ident, error=protocol.error_to_wire(exc))
             return
+        self._hold_answer(ask, value)
         self._reply(ident, value=value)
 
     def _new_crops(self, ids: Any, blobs: list[bytes]) -> dict[str, bytes]:

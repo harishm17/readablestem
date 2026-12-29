@@ -560,12 +560,15 @@ leases end now so another run requeues them immediately instead of after two min
 takes no new connection and lets the requests under way finish for at most 25 seconds
 (`GRACEFUL_SHUTDOWN_S`), so an upload that a deploy meets half way is still taken and the new deployment converts
 it; one that needs longer ends in a server error and has to be sent again. The app's shutdown then
-makes sure both workers are stopped (3 seconds in all). With nothing under way the process is gone in under a
-second. When the two numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
-ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
-from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
+makes sure both workers are stopped (3 seconds in all) and waits for the answers to the model requests already sent, at
+most until 25 seconds after the signal (`worker.ANSWERS_WAIT_S`): they are paid for, so the document's row and the day's
+books get their price and the next conversion of the document gets the answers. With nothing under way the process is gone in under a
+second. When these numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
+ended, the lease runs out and the job is requeued by the next worker. The requeued job starts
+again on another attempt, which asks only for the pages it has no answer to (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
-`sigterm_received`, `job_cancelled reason=shutdown` and `worker_stopped` in the logs. A conversion
+`sigterm_received`, `job_cancelled reason=shutdown`, `worker_stopped` and `answers_waited_for` (how many
+requests, how many of them were `left` unanswered, and the seconds) in the logs. A conversion
 runs in a child process (below): cancelling it kills the child within 0.2 seconds, so shutdown
 leaves nothing running.
 `tests/test_web_health.py` starts a real server, sends SIGTERM while a slow request is under way, and checks that

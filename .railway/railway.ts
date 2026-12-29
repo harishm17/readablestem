@@ -248,7 +248,8 @@ export default defineRailway(() => {
     healthcheck: "/healthz",
     healthcheckTimeout: 300,
     // SIGTERM to SIGKILL on a deploy. The shutdown needs at most about 28 s: uvicorn drains for
-    // up to 25 s (GRACEFUL_SHUTDOWN_S), then the worker stop waits up to 3 s (WORKER_STOP_S).
+    // up to 25 s (GRACEFUL_SHUTDOWN_S), then the worker stop waits up to 3 s (WORKER_STOP_S). The
+    // wait for the model's last answers ends 25 s after the signal (ANSWERS_WAIT_S).
     // Raise this one first, and lower it last.
     deploy: { drainingSeconds: 35 },
     preDeploy: "readablestem db upgrade",
