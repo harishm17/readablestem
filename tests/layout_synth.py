@@ -61,11 +61,13 @@ def ink_document(pages: int, strokes: int, *, typed_first: bool = False) -> byte
     return data
 
 
-def dots_page(dots: int, seed: int = 3) -> bytes:
-    """A typed page with `dots` separate small filled squares (a scatter plot)."""
+def dots_page(dots: int, seed: int = 3, side: float = 2.4) -> bytes:
+    """A typed page with `dots` separate small filled squares (a scatter plot; a heat map with
+    a `side` of 4 pt or more)."""
     rnd = random.Random(seed)
     ops = ["0 0 1 rg"] + [
-        f"{rnd.uniform(50, 545):.2f} {rnd.uniform(100, 780):.2f} 2.4 2.4 re f" for _ in range(dots)
+        f"{rnd.uniform(50, 545):.2f} {rnd.uniform(100, 780):.2f} {side} {side} re f"
+        for _ in range(dots)
     ]
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
