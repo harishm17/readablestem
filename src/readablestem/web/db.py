@@ -878,10 +878,11 @@ class LinkedEmail(Base):
 
 class RequestToken(Base):
     """One submitted form, so a repeat of it is answered with what the first one got
-    (`web.forms`, the one submit rule). `token` is the random value the form was drawn
-    with; `route` the form's key in `web.forms.FORMS`; `outcome` the answer: the status,
-    the redirect target and the one-time notices (content-free, like every notice), NULL
-    while the request that wrote the row is still finishing. No document content.
+    (`web.forms`, the one submit rule). `token` is made from the random value the form was
+    drawn with and the fields sent; `route` is the form's key in `web.forms.FORMS`; `outcome`
+    the answer: the status, the redirect target and the one-time notices (content-free, like
+    every notice), NULL while the request that wrote the row is still finishing. No document
+    content.
 
     Deleted when the person's session ends (sign-out, blocked, removed), with the account,
     and by the hourly purge once older than a session can live. The one row without a user

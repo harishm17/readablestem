@@ -100,8 +100,9 @@ def test_a_decision_sent_twice_is_saved_once(split):
     fresh = post(split, "p1-e2", action="accept", version="0")
     assert fresh.status_code == 303
     assert "Already saved" in text_of(split.browser.get(fresh.headers["location"]).text)
-    # No token, another decision from the old page: refused as before.
-    assert post(split, "p1-e2", action="reject", version="0").status_code == 409
+    # Another decision from the old page is no repeat: it is refused, with or without the token.
+    for repeat in ({}, {"request_token": sent.group(1)}):
+        assert post(split, "p1-e2", action="reject", version="0", **repeat).status_code == 409
     assert split.job(split.job_id).result_version == 1
 
 

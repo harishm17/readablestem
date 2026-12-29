@@ -257,6 +257,12 @@ class Failure:
     hint: str = ""
 
 
+NOT_READ_THEN = (
+    "Every page of this PDF is {}, and such pages were not read when it was uploaded. Upload it "
+    "again. A PDF exported from the original file (LaTeX, Word or PowerPoint), if you have it, "
+    "converts best."
+)
+
 # The codes a conversion stops with, each with its kind:
 # - "service": not about the file, and worth trying again;
 # - "file": the file itself, so trying the same file again cannot help;
@@ -344,33 +350,12 @@ FAILURES: dict[str, Failure] = {
         "time or memory than a conversion may use. Nothing was converted. Export a simpler or "
         "flattened PDF, or split the page off and upload the rest.",
     ),
-    # Every page handwritten or scanned (pipeline.page_type.refusal_code): the upload
-    # probe refuses these first; a job sees them when the probe could not tell inside its
-    # allowance of path items. Never "run OCR": OCR'd scans are what these are.
-    "scanned": Failure(
-        "file",
-        "Every page of this PDF is a scanned image with no text to convert. "
-        "Export a PDF from the original file (LaTeX, Word or "
-        "PowerPoint) and upload that instead.",
-    ),
-    "scanned_ocr": Failure(
-        "file",
-        "Every page of this PDF is a scanned image. Text added by OCR is often wrong in math, so "
-        "it is not used. "
-        "Export a PDF from the original file (LaTeX, Word or PowerPoint) and upload that instead.",
-    ),
-    "handwritten": Failure(
-        "file",
-        "This PDF is handwritten. Text recognized from handwriting is often wrong in math, so it "
-        "is not used. Export a PDF "
-        "from a typed version (LaTeX, Word or PowerPoint) and upload that instead.",
-    ),
-    "handwritten_no_text": Failure(
-        "file",
-        "This PDF is handwritten and has no text to convert. "
-        "Export a PDF from a typed version (LaTeX, Word or "
-        "PowerPoint) and upload that instead.",
-    ),
+    # Every page handwritten or scanned (`pipeline.page_type.refusal_code`), on a server that does
+    # not read such pages, or did not when the file was uploaded.
+    "scanned": Failure("file", NOT_READ_THEN.format("scanned")),
+    "scanned_ocr": Failure("file", NOT_READ_THEN.format("scanned")),
+    "handwritten": Failure("file", NOT_READ_THEN.format("handwritten")),
+    "handwritten_no_text": Failure("file", NOT_READ_THEN.format("handwritten")),
     # LaTeX source and Word files read from the file (readablestem.source):
     # nothing partial is kept.
     "source_failed": Failure(

@@ -132,7 +132,8 @@ backup can erase the same people again (operations.md, "Backups and restore").
 A form sent twice is answered as it was the first time. The `form()` macro
 (`templates/components/forms.html`) puts a random token in each form, and `submit_once`
 (`web/forms.py`) stores the token in the same transaction as the action, with the answer. A second
-request with that token gets the stored answer and runs nothing. A request that failed keeps no
+request with that token and the same fields gets the stored answer and runs nothing; with other fields it is a request
+of its own (an upload has only its token). A request that failed keeps no
 token, so it can be sent again.
 
 Draw every new form with the macro and add it to `FORMS`. The token does not replace the CSRF token,

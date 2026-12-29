@@ -16,6 +16,9 @@ come back as a failure ("not saved") although the first request had worked. Two 
   first is still running waits for it (`_LOCKS` in this process; on Postgres the unique key
   makes a second process wait on the row) and returns the same answer.
 
+A repeat is the same form with the same fields: the row's key is made from the token and what was
+sent (`_submitted`), so another answer from a page the browser went back to runs as its own.
+
 The token is not a CSRF token and does not replace one: the CSRF check runs first. It is
 looked up with the signed-in user's id, so another person's token replays nothing. A
 request without a token (a form not drawn by the macro, a script) is handled as before.
@@ -41,7 +44,9 @@ change and a blocked form would stay blocked. The rule is described in `docs/web
 from __future__ import annotations
 
 import functools
+import hashlib
 import inspect
+import json
 import logging
 import re
 import secrets
@@ -410,12 +415,22 @@ def _store(factory: sessionmaker[Session], row_id: str, outcome: dict[str, Any] 
 
 
 async def _submitted(request: Request, from_form: bool) -> str | None:
+    """What a repeat of this submit has in common with it: the form's token and everything sent
+    with it. The same form sent again with another answer (Back, then another button) is not a
+    repeat. An upload, whose handler reads the body itself, has only its token."""
     value: object = request.query_params.get(REQUEST_TOKEN_FIELD)
+    sent: list[tuple[str, str]] = []
     if value is None and from_form:
         content_type = request.headers.get("content-type", "")
         if content_type.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
-            value = (await request.form()).get(REQUEST_TOKEN_FIELD)
-    return value if isinstance(value, str) and _TOKEN.fullmatch(value) else None
+            form = await request.form()
+            value = form.get(REQUEST_TOKEN_FIELD)
+            sent = [
+                (k, v if isinstance(v, str) else v.filename or "") for k, v in form.multi_items()
+            ]
+    if not isinstance(value, str) or not _TOKEN.fullmatch(value):
+        return None
+    return hashlib.sha256(json.dumps([value, sent]).encode()).hexdigest() if sent else value
 
 
 Handler = Callable[..., Any]
