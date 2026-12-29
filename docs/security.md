@@ -1,1009 +1,349 @@
 # Security
 
-The threat model, the controls that answer it, and how to
-report a problem. The controls are exercised by tests, named below; where a statement here and
-a test disagree, the test is right and this page is the bug. The policy for reporters is in
-[SECURITY.md](../SECURITY.md).
+What the service protects, the rules that protect it, and the risks that are accepted. Read it before
+you add a route, a parser, a setting that sends something, or a program that opens an upload. To
+report a problem, see [SECURITY.md](../SECURITY.md).
 
 ## What is protected, and from whom
 
-**Assets.** Instructors' course PDFs and what is made from them (copyrighted, and occasionally
-carrying a student's name by mistake); the email addresses and names of people with an account; the session
-cookie; the model provider's API key and the daily spend it can create; the database.
+The assets are the course documents people upload and what is made from them, the names and email
+addresses of people with an account, the session cookie, the model provider's key and the money it can
+spend, and the database.
 
-**Who might attack.**
-
-| Actor | What they can do | Main controls |
+| Who or what | What it can try | What answers it |
 |---|---|---|
-| Anyone on the internet | Reach public pages and the sign-in routes; send anything | Sign-in (the allowlist, or with `SIGNUP_MODE=open` a verified Google or allowed Microsoft identity), CSRF, rate limits, body-size caps, security headers |
-| Someone who makes many accounts (open sign-up) | Use the free quota again and again, run up model spend, fill the database | A verified identity, 5 new accounts an hour per address, `MAX_NEW_ACCOUNTS_PER_DAY` for the service, lower daily pages and model reads for a new account, a separate spend pool inside the daily cap, block on `/admin` |
-| A signed-in instructor (curious or malicious) | Call every route with other people's ids, send hostile files, send floods | Owner check on every job and course route, 404 for strangers, per-person quotas and queue caps |
-| A crafted PDF | Crash or stall the parser, balloon memory, smuggle text that becomes HTML or a prompt | Isolated probe process with time and memory limits, the conversion itself in a killable child with memory, CPU and time limits, page and size limits, escaping and allowlists on everything that reaches HTML |
-| The model's output | Contain markup, script, unsafe URLs, wrong content | Validation before use; HTML built by escaping and by rebuilding MathML from an allowlisted tree |
-| A person with read access to logs, traces or the aggregate tables | Read document content if it were there | Content-free logging by construction; no document text in events, aggregates or traces |
-| A compromised dependency or a leaked key | Run code, spend money | Locked and audited dependencies, pinned CI actions, spend caps, secrets only in Railway's service variables (never in the repository; `.railway/railway.ts` lists names only) |
+| Anyone on the internet | Public pages, sign-in, floods | Sign-in, CSRF tokens, rate limits, body limits, headers |
+| Someone making many accounts | The free allowance again and again | Verified addresses, a daily cap on new accounts, a separate pool of money for them |
+| A signed-in person | Other people's ids, hostile files | One access check for each document, the same 404 for everything that is not theirs, quotas |
+| A crafted file | Crash the parser, fill memory, run code, smuggle markup or instructions | Confined child processes with limits, budgets, escaping |
+| The model's answer | Markup, unsafe addresses, wrong content | Validation, then HTML built by escaping and from allowlists |
+| A stolen cookie or an old copy of one | Use somebody's account | Signed cookies tied to a session version that sign-out raises |
 
-**Not defended:** a compromised instructor account or machine; a malicious operator; volumetric
-denial of service (the host and its edge are the answer, not this app); the model
-provider's own handling of what is sent to it (see "Where document data goes").
+Not defended against: a distributed flood (the host's job), whoever controls the hosting or the
+provider account, and what the provider does with what it is sent ("Where document data goes").
 
-## Controls
+## Sign-in and sessions
 
-### Sign-in and sessions
+- Google and Microsoft sign-in go through Authlib (`web/auth.py`, `web/microsoft.py`). Only an address
+  the provider verified is trusted. A Microsoft account must come from a directory in
+  `MS_ALLOWED_TENANTS`, and its address counts only when that directory verified it.
+- An address that has signed in with one Google account is refused with another
+  (`login_refused reason=subject_mismatch`): an address can be given to somebody new. How to undo it:
+  [operations.md](operations.md), "Accounts and support".
+- `users.is_allowed` is read on **every request**, so removing or blocking a person ends their session
+  at once. The same holds for an admin who is no longer one.
+- The cookie is signed and not encrypted: its owner can read it. It holds the user's id, the session
+  version, the secret behind the CSRF tokens and one-time notices. Never put document text, an address
+  or a file name in a notice. It is HttpOnly and SameSite=Lax, lasts 7 days, and in production is
+  Secure with the `__Host-` prefix. Signing in makes a new one; signing out raises
+  `users.session_version`, which ends every copy.
+- The development sign-in needs `ENV` to be `dev` or `test` and `DEV_LOGIN_ENABLED`. Production refuses
+  to start with it on.
 
-- Google and Microsoft (Entra ID) OpenID Connect through Authlib, with state, nonce and, for
-  Microsoft, PKCE. Only a verified email is trusted from Google. Microsoft accounts must come
-  from a tenant in `MS_ALLOWED_TENANTS`, the ID token is checked against that tenant's keys
-  (`web/microsoft.py`), and an email whose domain the directory has not verified is not
-  trusted. Once an address has signed in with a Google account, a Google sign-in for that
-  address with another `sub` is refused (`login_refused reason=subject_mismatch`; docs/web.md,
-  "Google"). Tests: `test_web_auth.py`, `test_web_auth_microsoft.py`.
-- Another Google account for one instructor (T3-10): an admin links a second address to an
-  allowed instructor (`web/linked_emails.py`). Google's verified email is still the only
-  thing trusted; the instructor's own `is_allowed` decides on every request, so removing
-  them ends the linked address too; a linked address can never also be another person's
-  own address; unlinking ends the instructor's sessions. Tests: `test_web_linked_emails.py`.
-- Each way of starting a sign-in has its own rule (`login_google`, `login_microsoft`,
-  `login_dev`), counted after the form's CSRF check, so an expired form uses no attempt and one
-  way in does not block another. The CSRF token is made when a page prints it, so a page with
-  no form sets no cookie.
-- Access is `users.is_allowed`, checked on **every request**, so removing or blocking
-  someone ends their session at once, and admin demotion likewise (`test_audit_auth.py`).
-  With `SIGNUP_MODE=allowlist` (default) only people an admin added have a row; with `open`
-  the first verified sign-in makes one (tier `open`), unless the day's accounts are used up,
-  and a blocked account is refused and never made again. The tier sets the daily limits and
-  the spend pool (`web/access.py`). Tests: `test_web_open_signup.py`, `test_web_open_spend.py`.
-- A signed-in person can delete their own account (`/account/delete`, a confirmation, then a
-  POST with the CSRF token): the same erasure as the command line, then signed out. Tests:
-  `test_web_open_signup.py`.
-- The session is a signed cookie: HttpOnly, SameSite=Lax, 7 days, and in production Secure
-  with the `__Host-` prefix (browsers then refuse it unless it is Secure with Path=/ and no
-  Domain). It is rotated at sign-in (a token seen before sign-in is worthless afterwards).
-  Signing out bumps `users.session_version`, which ends every copy of the cookie, not only
-  the one in the browser that clicked (`test_audit_headers.py`, `test_audit_csrf.py`,
-  `test_web_auth.py`).
-- The cookie is signed, not encrypted: its owner can read it. It holds the user id, the
-  session version, the CSRF token and one-time notices that never contain document content.
-- Dev login exists only when `ENV` is `dev` or `test` **and** `DEV_LOGIN_ENABLED` is set.
-  Production refuses to start with it on, and the application context refuses it again when
-  the environment is not dev or test (`test_audit_auth.py`).
+**CSRF.** Every route that changes something is a POST that checks the session's token in the form body
+(`deps.require_csrf`). The upload checks it after the file has streamed in. A token is printed under a
+new random mask in each answer, because pages are compressed and the size of a compressed page could
+otherwise give it away (BREACH). A GET changes nothing the owner would notice; the one exception is that
+the owner's download restarts the document's deletion clock.
 
-### CSRF
+## Who may call what
 
-Every state-changing route is a POST that checks a per-session token in the form body
-(`deps.require_csrf`); the upload checks it after streaming the file. `test_audit_csrf.py` posts to every one of them without a token, with
-an empty one, with another session's, with the token in the query string or a header, and as
-JSON, and checks nothing changed. GET routes change nothing the owner would notice (same
-test). Because the route list in `test_audit_authz.py` must match the app's, a new route
-cannot skip these checks unnoticed.
+`ROUTES` in `tests/test_audit_authz.py` classes every route as public, signed-in, signed address or
+admin, and the test fails for a route that is not in it. It then calls each one as a stranger, as an
+admin and signed out.
 
-### Routes and who may call them
+- Everything under a document goes through `job_access(session, job_id, user, need)`, where
+  `need` is `view`, `review` or `owner`. A course goes through `notation.owned_course`.
+- A stranger gets the **same** 404 as for an id that was never used, so ids cannot be probed.
+- An admin has no access to anybody's documents. Support works from ids and counts.
+- A document past its deletion time is refused to everybody, before any share is read, whether or not
+  the purge has run.
 
-`tests/test_audit_authz.py::ROUTES` is the table; it is compared with the running app.
+### Sharing a document with named people
 
-| Class | Routes |
-|---|---|
-| Public | `/`, `/guides` and the guides, `/demo`, `/demo/compare`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/pictures/{element_id}` (the pictures of the stored demo file and nothing else), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
-| Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
-| Whoever holds the address, while the person it was made for still has access | `GET /jobs/{id}/view/{right}/{name}`: one picture of the student page ("Headers and the served document") |
-| Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
+The owner can give a person the right to view or review one document (`web/shares.py`, at most 10 people
+a document). There is no link that works without signing in, and nothing is emailed.
 
-`GET /jobs/{id}/share` and `POST /jobs/{id}/share` and `/share/{share_id}/revoke` (who can open a document, below) are owner-only; the POSTs are CSRF-checked and not rate limited (they send nothing, and a document holds at most 10 shares).
+- The person must be signed in with exactly that address, and the sign-in must have **proved** it
+  (`CurrentUser.email_verified`). Microsoft's sign-in name and an address an admin linked do not count.
+  A person whose own address was named but not proved is asked to sign in again; anyone else gets the 404.
+- `view` gives the finished page, the downloads and the review record, and never a draft. `review` adds the
+  review screen, its decisions and its edits. Everything else (delete, retry, settings, a revised version,
+  combining, sharing) is the owner's.
+- A share is read from the database on every request, so removing it works on the next click.
+- Nobody undoes another person's review decision.
+- A model read a reviewer asks for uses the owner's money, daily count and rate limit, so sharing never
+  raises what a document can spend. Only the owner's own actions keep the document longer.
+- Only the owner sees email addresses. Logs carry ids, the right and a category, never an address.
 
-`POST /jobs/{id}/cancel` ("Cancel", on a waiting or converting document) is owner-only, CSRF-checked and rate limited like the retry route; it stores a request and changes nothing else about the job. `POST /jobs/{id}/retry` ("Try again", and "Convert it again" for a finished document made by an older converter) is owner-only and CSRF-checked like every other write on a job, and rate limited; it refuses with 409 when the document is not stopped or has had its 3 tries, and with 429 when the person already has 10 documents waiting or converting.
+**Course grants** (`FEATURE_COURSE_GRANTS`) give the same two rights to every document of a course, now
+and later. `shares.role_of` is the only function that reads either kind of right. A grant counts only when
+the course belongs to the document's owner and the address was proved. A person who reaches a document
+only through a course and did not prove their address gets the plain 404, so membership is not revealed.
+With the setting off, a stored grant gives nothing. What must be done before it is turned on:
+[deploy-railway.md](deploy-railway.md), "Before FEATURE_COURSE_GRANTS is turned on".
 
-The job page's three settings, `POST /jobs/{id}/title`, `/contact` and `/keep`, are owner-only
-and CSRF-checked like every other write on a job. They are not rate limited: each costs one
-re-render of the person's own document (the same as a review decision or a language change,
-which are not limited either), the body limit applies, and the number of documents a person
-can hold is capped. `POST /jobs/{id}/read-through` ("I have read it against the PDF") is a review
-write: the owner or a reviewer, CSRF-checked, refused while a decision is open. `/jobs/{id}/download/canvas`, `/jobs/{id}/download/cartridge` (the same page as an IMS Common Cartridge), `/jobs/{id}/download.docx` and `/jobs/{id}/download.epub` are GETs like `/download`: the owner and a person the document is shared with, even as a viewer, may take them (`job_access` with `VIEW`, through the same draft gate); a viewer's download restarts no clock and is recorded as the viewer's own. The Word file is made by pandoc in a child process (minimal environment, CPU, size and heap limits, 60 s, two at a time) from HTML that went through the EPUB's sanitiser, so it cannot fetch a picture or read a file (docs/output.md, "The Word export"). `/jobs/{id}/combine/parts` is the owner's page that lists the parts a combined file would hold and which are held back (`job_access` with `OWNER`; it builds nothing and restarts no clock). So is `/jobs/{id}/combine` (one file from the person's own finished, still-kept parts of one source; another person's part in the same group is never included, a part with a decision open is held back, and it restarts the clock of the parts it took and records the downloads, as "Download all" does). `/app/download`, `/courses/{id}/download` and `/jobs/{id}/combine` take `?format=docx` or `?format=epub` (any other value is a 400; the same owner checks, the same sanitised path and the same two-at-a-time pandoc limit as the single downloads; a Word zip holds at most 10 documents). A
-download restarts the deletion clock of the person's own document (`retention.restart_clock`),
-which is the one thing a GET changes. A HEAD request to a download or export route answers with
-the GET's status and content headers and no body, and changes nothing: the file is not built,
-the clock stays and no download is recorded (`routes.jobs.head_reply`).
-`test_get_requests_change_nothing` allows the clock and no other change.
+## Headers and the converted document
 
-The review edits (T3-5, T3-11, T3-16) are owner-only and CSRF-checked like the decisions, and
-each carries the review version its page was drawn at (a form from an out-of-date tab is
-refused, nothing applied): `POST /jobs/{id}/edit/{element}` (the words of a paragraph or a
-heading; a paragraph made a heading, a sidebar or a quotation; a paragraph left out and put back), `POST /jobs/{id}/pages/{n}/add` (a picture or an equation
-the tool missed), `GET /jobs/{id}/pages/{n}/region.png` (the region about to be added),
-`POST /jobs/{id}/pages/{n}/omit` and `/restore` (a page left out), and `POST
-/jobs/{id}/tables/{element}/read-cell`. Like a decision, a text edit or an omission is not rate
-limited (it changes the person's own document, the body limit applies, the document is capped). Two of them
-cost something and are limited: adding a region cuts a crop in the render child (60 in 10
-minutes per person, `abuse.RULES["edit_region"]`, plus the render slots every page image
-needs), and a model read (an equation marked on a page, a table cell read) is 20 in 10 minutes
-per person (`"reread"`), one at a time per person (`reread.ReadGate`), and reserves its
-worst-case cost against the day's cap and the job's own caps before anything is sent
-(`reread.ReadBudget`, the same conditional UPDATEs as the worker's); a refused reservation is a
-sentence on the page, not an error. A question the model has already answered for the document
-(the same crop, prompt version, model and text sent with it: `models.question.question_key`) is
-answered from the document's step records (`web.step_cache`) with no call, no reservation, no
-charge and no unit of the day's count; the records hold the model's answer and a hash key, and
-go with the job (`ops.retention`). The rate limit still counts the request. Added pictures and equations are at most 30 a document.
-Text the person types reaches the student file exactly as other review edits do: cleaned
-(`validate.clean_alt` or the same without collapsing lines for code; NUL, controls and
-invisible format characters out), checked (`check_alt` for alt text and descriptions), kept in
-the stored result as data and written through `html.escape` by the assembler;
-`tests/test_web_edit_page.py` and `tests/test_web_edit_describe.py` put markup, quotes,
-control characters and the tool's own equation marks through every one of these fields.
+`web/security.py` sets the headers of every answer, error pages included. The app's own pages allow
+scripts and styles from this site only, with no inline script. The one inline `<style>`, the marks on the
+review screen, is allowed by its hash and holds only numbers and checked element ids. Pages of a signed-in
+person are `no-store`; only an answer marked `Cache-Control: public` may be kept in memory compressed.
 
-Every route that takes a job, course or entry id loads it through one access check
-(`routes.jobs.job_access` for a job, `notation.owned_course` for a course). A stranger gets the **same** 404 as for an id that does
-not exist, so ids cannot be probed. Admins have no access to other people's documents.
-`test_audit_authz.py` calls every such route as a second user, as an admin and anonymously,
-with real ids, and compares the answer with the one for a made-up id.
+The converted document is served under `sandbox; default-src 'none'`: even hostile markup could not run a
+script, send a form or read a cookie. A downloaded copy has no such header, so the file is also built to
+be inert: no script, no event handler, nothing loaded from outside.
 
-### Sharing a document with named people (G1)
+**Pictures with an address of their own** (`web/view_pictures.py`). `/view` gives the large pictures of a
+long document their own addresses so that the words arrive first. A sandboxed page sends no cookie, so the
+address carries a signed right: who asked, for which document, for 10 minutes. The right only says who is
+asking. Each request asks the database again, so a deletion, a share taken back, a block or a sign-out ends
+it at once. Someone who is handed such an address can see that one picture until then. Every refusal is the
+same empty 404.
 
-An owner can give one document to named people (`web/shares.py`, `routes/sharing.py`,
-the `job_shares` table). It adds a way in, so it is described in full here.
+## Uploads and abuse limits
 
-- **Who.** Only a person signed in with the exact address the owner entered, and only when
-  that sign-in *proved* it: Google's verified email, or the Microsoft directory's own
-  verification of the `email` claim (`xms_edov`). Microsoft's `preferred_username` (a sign-in
-  name, which `email_claims` still offers the allowlist as a fallback) never matches a share,
-  and neither does an admin-linked second address. Someone whose session proved nothing, and
-  who opens a document whose share names their own address, gets a 403 page asking them to sign in again
-  with Google or Microsoft (`job_access`); anyone else still gets the plain 404. The session records
-  this (`CurrentUser.email_verified`, set at sign-in only when the proved address is the
-  account's own), so no migration is needed; a session from before this release has no proof
-  and must sign in again to use a share. The address is compared in lower case and whole: no
-  domain rule, no `+tag` folding. Signing in is still the service's own gate (`users.is_allowed`,
-  or open sign-up), so a share does not let anyone in who could not sign in. Nothing is emailed
-  and there are no links that work without signing in.
-- **What.** Two rights. `view`: the reader's job page (`job_reader.html`), `/view` (and `/preview`, the
-  same page small beside the next step, in a sandboxed frame of ours only),
-  `/listen` (the listening transcript, a GET that only reads; no POST), the downloads, the
-  crops and the review record. None of these hands a `view` sharee a draft: `/view`, `/preview`, `/listen`
-  and every download ask the one export-state function (`output.shown`, `output.check`), so
-  while a decision is open they refuse (a 403 page), and the page says only that the owner is
-  still checking. `review`: also the review screen and every decision and edit. The owner alone
-  can delete, retry, change the title, contact line, language or retention, answer the
-  question of a file that looks cut off, upload a revision,
-  combine parts, use "Download all", add or change or remove a share, or read the course
-  notation. A person who is shared a document cannot share it further.
-- **One check.** Every route calls `job_access(session, job_id, user, need)` with `need` `view`, `review`
-  or `owner`. A stranger, a person whose share was removed
-  and a made-up id all get the same 404; a shared person asking for more than they have gets a
-  403 page. The share is read from the database on every request, so removing it works on the
-  next click; the session holds no copy. A document past its retention time is refused to
-  everyone before any share is read, and `ops.retention.delete_jobs` deletes its shares (and
-  `erase_user` those that name the erased person's address). Erasing a reviewer's account also
-  deletes their `ReviewEdit` rows on other people's documents (as for any erased account), so
-  the owner's record loses those rows and the reviewer's decisions stay in the stored result.
-- **Who did what.** `ReviewEdit.user_id` is the person who made the edit, and the review
-  record's "Decided by" column and the review screen's "Accepted by ..." text name them, with
-  one function (`shares.names_of`): "you" for the person reading, and for anyone else a name
-  ("the owner" or "a reviewer" when a person has no name). Only the owner sees email
-  addresses: once at the top of the record ("Converted by"), a person with no name by their
-  address, and the CSV has a "by" column in the owner's file only. The banner on a shared document and the "Shared with you" list name the owner
-  the same way. The sharing page, which lists addresses, is owner-only.
-- **Undo.** Undo takes back the last write only if the person asking made it; nobody undoes
-  another person's write (the owner does not undo a reviewer's, nor the reverse).
-- **Money and limits.** A re-read a reviewer asks for uses the owner's daily allowance, spend
-  pool and the document's caps (`reread.read_equation`), and its rate limit is keyed by the
-  owner (`enforce(..., "reread", job.user_id)`), so any number of reviewers share one budget
-  and sharing never raises what a document can spend or how fast. The review screen says so
-  beside each button that starts a read (`reread.SHARED_NOTE`), without the owner's name. One
-  read at a time per person still applies to each asker. Only the owner's own actions restart the deletion clock
-  (`routes.jobs.restart_owner_clock`): not a viewer's download, nor a reviewer's decision.
-- **Logs.** `share_set`, `share_revoked` and `share_refused` carry the job id, the right and a
-  category; never an address. The flash notices on the sharing page are text without addresses,
-  because they live in the session cookie.
-- **Tests.** `tests/test_job_shares.py` runs every job route against the owner, a viewer, a
-  reviewer, a person whose share was removed and a stranger; and the new routes are in
-  `test_audit_authz.py::ROUTES` and the CSRF list of `test_web_auth.py`.
-
-### Course grants (WS27.1)
-
-An owner can give a person every document of one course, now and later (`web/shares.py`, the
-`course_grants` table, `FEATURE_COURSE_GRANTS`, off). It adds a second way into a document, so
-it is described here. The rule of "Sharing a document with named people" holds unchanged: a
-person's right is whatever `shares.role_of` returns, and nothing else decides it.
-
-- **The rule.** `role_of` returns the highest of: owner; the person's `job_shares` row on the
-  document; the person's `course_grants` row on `job.course_id`. The grant is read only when all
-  of these hold: the setting is on (`shares.grants_in_force`, from `session.info`, which the app
-  factory fills from the live settings, so an unconfigured session is off), the document has a
-  course, the course belongs to the document's owner (`Course.user_id == Job.user_id`), and the
-  person's sign-in *proved* the address (`CurrentUser.email_verified`, as for a share). With
-  the setting off a row gives nothing, so turning the setting off is a complete switch.
-- **Consequences, each with its path.** A document added to the course later is covered, because
-  the lookup is by `job.course_id` at each request. A document taken out of the course (the
-  column is cleared or set to another course) or a deleted course (`notation.delete_course`
-  clears the column and deletes the grants; the foreign key cascades too) is not covered. A
-  revised version keeps its course. `job_access` refuses an expired document before it calls
-  `role_of`, so no grant is read for it. Rank never goes above `review`: the table only holds
-  `view` and `review`. `is_owner`, delete, retry, title, retention, revision, combine, share,
-  the course notation and "Remember for" stay owner-only, and so do the course pages with their list of
-  people. Listings scoped by `Job.user_id` stay owner-scoped; "Shared with you"
-  is the one listing that adds grant-reached documents.
-- **Unproven address.** A person whose session proved nothing gets the plain 404 for a document
-  they reach only through a course (`names_unproved` looks at `job_shares` only), the same as a
-  stranger, so a course's membership is not revealed.
-- **Who sees addresses.** The owner, on the course page and on the document's share page.
-  A grantee sees no address; the review record keeps its rule.
-- **Money.** A grantee's re-read is the owner's (`reread.read_equation`, `job.user_id`).
-- **Logs.** Ids, the right and a category, never an address.
-- **Tests.** `tests/test_job_shares.py` (the course actors in the matrix of every job route; the
-  setting off; moved out; expired; unproven; the limit; erasure), and the new routes are in the
-  CSRF list of `test_web_auth.py`.
-
-### Headers and the served document
-
-Every response carries (`web/security.py`, `test_audit_headers.py`): a Content-Security-Policy
-with `script-src 'self'` and `style-src 'self'` and no `unsafe-inline` (the review screen's own
-answer adds the hash of its one `<style>` element, the places of the marks: element ids checked
-against `deps.ELEMENT_ID` and numbers, `security.csp_with_style`); `frame-ancestors
-'none'` and `X-Frame-Options: DENY`; `X-Content-Type-Options: nosniff`; `Referrer-Policy:
-same-origin`; a Permissions-Policy that turns off camera, microphone, geolocation and payment;
-Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy `same-origin`; `Cache-Control:
-no-store` except for `/static/` (public files: a year for names that carry a hash or a version,
-an hour with an ETag for the rest, `web/assets.py`) and the demo page (an hour with an
-ETag, the same for everyone); and, in production, HSTS. That includes error pages, the 413
-for an oversized body, the 500 page, redirects, `HEAD`, 404s from the static route and the
-sandboxed document.
-
-The converted document (`/view`, `/download`, `/demo`) is served under `sandbox;
-default-src 'none'; img-src data:; style-src 'unsafe-inline'`: it cannot run scripts, submit
-forms or read the app's cookies even if its markup were hostile. The downloaded file is
-opened elsewhere without that header, so it is also built to be inert on its own: no script,
-no external resource, no event handler (below). `test_audit_browser.py` loads a document that
-does contain a script, an inline handler, a `javascript:` link and a form in Chromium and checks
-that none runs, the cookie is unreadable and the form does not submit; it also shows that a
-script injected into an app page is refused by the policy.
-
-`/view` alone gives the large pictures of a long document addresses of their own
-(`web/view_pictures.py`), so that the words come first. A page in the sandbox has no origin, so the
-browser sends no session cookie with their requests, and the address says who asks:
-
-- **The right.** `/jobs/{id}/view/{right}/{name}` holds the person's id, their session's version and
-  whether that sign-in proved their address, signed with the session secret for that one document. It
-  is good for 10 minutes. It decides nothing by itself: each request asks the database again what
-  `/view` asks. A deletion, the end of the document's time, a share or course grant taken back, a
-  block, an erased account and a sign-out end it at once, and a document that became a draft again
-  gives a reader nothing.
-- **What is left.** Somebody who gets hold of such an address sees that one picture without signing
-  in, for 10 minutes at most and while the person it was made for still could.
-- **What it tells.** Every refusal is the same empty 404, whether the document exists or not. The name
-  is a keyed hash of the document and the picture, so an address from an earlier version gives the
-  same picture or nothing. A draft's picture opens only for a person who is shown drafts. Our logs hold the route's template, never the address; the hosting
-  provider's own request log may hold it. The page carries `Referrer-Policy: same-origin`, so links
-  out of it tell no address, and its own address holds no right.
-- **The policy of that answer** adds one source to `img-src`: this site (`BASE_URL` in production), this document, this right.
-  The sandbox is as it was. The picture's answer alone carries `Cross-Origin-Resource-Policy:
-  cross-origin`, as a browser counts the sandboxed page as another site; with `same-origin` or
-  `same-site` it shows nothing. This lets another site that already has a valid address show the
-  picture. It can't read its pixels. The answer is `private, no-store`.
-
-`test_job_shares.py` checks who gets a picture, until when, and that it is the stored file's own.
-
-### Uploads and abuse limits
+The values marked with a setting's name are in `config.py`, and the rate limits in `RULES` of
+`web/abuse.py`.
 
 | Limit | Value | Where |
 |---|---|---|
-| Request body, any route but the upload | 1 MiB, cut off while streaming | `RequestSizeLimitMiddleware` |
-| Upload size | `MAX_UPLOAD_MB` a file converted at once, `MAX_LARGE_UPLOAD_MB` a file kept for choosing its pages and the whole request; checked while streaming, never spooled to disk (a Word or PowerPoint file is written to a private temporary directory by the converter for the seconds it takes: below) | `web/uploads.py` |
-| Pages per upload | `MAX_PAGES_PER_JOB` converted at once, `MAX_SOURCE_PAGES` for a file kept for choosing its pages; the quota counts only the pages converted | the probe, before quota or model |
-| Page size | 5000 pt a side | probe |
-| Uploads in progress | 1 per person; together at most 3 of the largest (`MAX_LARGE_UPLOAD_MB`) by the bytes they declare, with 25 MB more only for uploads of up to 25 MB, and 3 per instance checked and stored at once; each is held once while it is read and twice more by the database driver when it is stored, so at most about 925 MB. A body that brings nothing for 30 s is ended, and one too slow to be whole in 5 minutes when another upload needs its room. Three people who send the largest files at that pace or faster (about 0.35 MB/s for 100 MB) can still keep out uploads of more than 25 MB; to keep out smaller ones, somebody must fill the 25 MB too | `UploadGate` |
-| Stored bytes per person | `STORAGE_PER_USER_MB` (300, invited) or `STORAGE_OPEN_TIER_MB` (250, open tier): everything they have stored (the uploaded file, whether a PDF, a LaTeX source or a Word file, or the PDF made from a PowerPoint or Word file; crops, results, kept large files) that is not past its deletion time, counted in the same transaction as the job with the person's row locked, so two uploads cannot both pass; a new upload that would go over is refused (413) with how much is used and to delete documents. The old worst case was 2.2 GB a person | `web/storage.py`, `web/intake.py`, `web/pending.py` |
-| Database size, whole service | `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the volume; `storage.database_bytes`, every table): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/jobs.py`, `web/health.py` |
-| Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 180 s, and at most one file in the whole process is checked before its turn, in a place no upload uses, and one more place stays free (`UploadGate.lend`) | `web/uploads.py`, `web/access.py`, `routes/jobs.py` |
-| Large files kept for choosing their pages | 2 per person, up to 100 MB and 500 pages, deleted after `RETENTION_HOURS`; their parts are held to the page quota and the caps below | `web/pending.py`, `web/intake.py` |
-| LaTeX source (`FEATURE_LATEX_SOURCE`) | A `.tex` file or a zip of at most 20 MB, 100 MB unpacked, 500 entries, 50 MB a file, expansion at most 200 times, depth 8; no symlinks, absolute or `..` paths, encrypted members, nested zips, EPS or SVG; an extension allowlist; the lint; checked again in the conversion child; LaTeXML in the sandbox below | `web/archive_intake.py`, `source/intake.py`, `source/lint.py`, `source/convert.py` |
-| Zip of ready documents | 25 documents and 80 MB, in memory | `web/bundle.py` |
-| Answers to an upload of several files | one row per upload, names and numbers only, kept 1 hour, deleted with the person; readable by its owner only (404 for anyone else) | `web/upload_result.py`, `ops.retention.purge_upload_results` |
-| Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/jobs.py` (`_place_files`) |
-| Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
-| Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded; what that freed is given back before the pages, and address space it took over the 768 MiB stays but cannot grow), minimal environment; at most `MAX_CONCURRENT_UPLOADS` (3) at once, files checked before their turn included (`UploadGate.checking`) | `inspect_upload` (an upload), `inspect_pdf_detail` (a cut part), `pdf_probe` |
-| Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; at most 400 MB of its answer is taken (`result_too_large`); a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
-| Finished-page child | The student file of a conversion, or of a finished document whose file an older release made, made from the checked result and the crops in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` plus twice the size of the crops of address space, 240 s of CPU and of wall clock, no core file, ended on cancel or shutdown; minimal environment; a failure is logged (`page_ahead_failed`, `older_page_not_remade`, the type only) and leaves the page to the first view | `web/finished_page.py` |
-| List-facts child | What the document lists read of a finished document that an older release made (counts, a title, a sentence), from the stored result of more than 256 KB, in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` of address space, 60 s of CPU and of wall clock, no core file, ended when a job is queued or at shutdown; minimal environment; its answer is stored only where it equals what the row holds; a failure is logged (`older_facts_not_renewed`, the type only) | `web/older_facts.py` |
-| Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
-| Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
-| Model reads from review per person per day (open tier) | `OPEN_TIER_DAILY_REREADS`, counted before the read and given back when it reads nothing | `web/quota.py` (`try_consume_reread`, `give_back_reread`), `web/reread.py` |
-| New accounts (open sign-up) | `MAX_NEW_ACCOUNTS_PER_DAY` a UTC day for the service, not given back when an account is deleted; 5 an hour per address; an address deleted today comes back with the day's pages, reads and place already used (a keyed hash of the address, kept to the end of the day) | `web/quota.py` (`try_take_signup`), `web/abuse.py` (`signup`), `web/tombstones.py` |
-| Spend holds of a dead process | Recorded per hold (`spend_holds`) and given back by job attempt when a lease runs out (a later attempt's holds stay; a hold with no attempt, made by a re-read or by 0.5.26, only by age) and by age at start-up | `web/spend.py` (`release_holds`), `web/worker.py` |
-| Waiting or running documents per person | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`) | `web/intake.py` (every route that makes a job: the upload and the parts of a large file) |
-| Kept documents per person | 40 (the sample document does not count) | `web/intake.py`; "Keep for 7 days" (`routes/job_settings.py`) refuses with a 429 page when it would exceed it |
-| Daily and per-job model spend | `DAILY_SPEND_CAP_USD`, per-job caps | `web/spend.py` |
-| Daily spend of open-tier accounts | `OPEN_TIER_DAILY_SPEND_CAP_USD`, a pool inside the daily cap, held and settled by the same conditional UPDATE; their queued jobs wait when it is spent. One account may use at most `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` of it | `web/spend.py`, `web/worker.py` |
-| Tries again of one document | 3 | `web/retry.py`; "Try again" never touches the page quota, the job's spend caps cover all tries |
-| "Try again" requests, per address / per person | 20 / 10 per 10 minutes | `web/abuse.py` |
-| Regions added to a document (T3-5), per person | 60 per 10 minutes; at most 30 added per document | `web/abuse.py` (`edit_region`), `web/page_edits.py` |
-| Model reads from the review (an equation marked on a page, a table cell), per person | 20 per 10 minutes, one at a time, under the job's and the day's spend caps | `web/abuse.py` (`reread`), `web/reread.py` |
-| Sign-in starts, per address | 10 per 5 minutes | `web/abuse.py` |
-| Sign-in callbacks, per address | 20 per 5 minutes | `web/abuse.py` |
-| Uploads, per address / per person | 30 / 15 per 10 minutes; 60 per person for an invited or office account (`access.uploads_per_window`) | `web/abuse.py`, `web/access.py` |
-| Zip downloads, per person (`/app/download`, `/courses/{id}/download`, `/app/batch/{id}/download`, `/account/export`: one allowance for the four) | 15 per 10 minutes | `web/abuse.py` (`zip_user`), counted in `routes/bundle.py` |
+| Body of any request but an upload | 1 MiB, cut off while it streams | `web/security.py` |
+| Upload | `MAX_UPLOAD_MB` and `MAX_PAGES_PER_JOB` to convert at once; `MAX_LARGE_UPLOAD_MB` and `MAX_SOURCE_PAGES` for a file kept while its pages are chosen, 2 a person | `web/uploads.py`, `web/pending.py` |
+| Uploads in progress | 1 a person, 3 of the largest an instance; a body that brings nothing for 30 s is ended | `UploadGate` |
+| Files in one upload, and documents waiting or converting | 30, or 10 for an account made by open sign-up | `web/access.py` |
+| Kept documents | 40 a person | `web/intake.py` |
+| Stored bytes | `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | `web/storage.py` |
+| Pages a day | `PER_USER_DAILY_PAGE_QUOTA`, `OPEN_TIER_DAILY_PAGE_QUOTA` | `web/quota.py` |
+| New accounts | `MAX_NEW_ACCOUNTS_PER_DAY`, and 5 an hour from one address | `web/quota.py`, `web/abuse.py` |
+| Money | `DAILY_SPEND_CAP_USD`, the open tier's pool and share, and caps for each document | `web/spend.py`, `web/worker.py` |
+| Tries again of one document | 3 | `web/states.py` |
+| Zips of several documents | 25 documents and 80 MB; 15 builds in 10 minutes | `web/bundle.py` |
 
-A zip build loads every ready document of the person and builds each one's files, which takes a
-minute or more for a large set; 15 in 10 minutes is more than anyone downloads by hand (the
-open sign-up's upload rule's size). The count is taken when the build starts and is not given back when the
-build fails or answers 409 ("nothing ready"): the work was already done, so refunding would
-let a script repeat a failing build without limit. A HEAD request builds nothing and does not
-count. The refusal is a 429 page that says how long to wait (`Retry-After`). The single-document
-project and source zips (`routes/jobs.py`) build one document's files and are not on this rule.
+A limit on what is stored or counted is checked in the transaction that uses it, with the person's row
+locked, so two requests cannot both pass. Deleting an account does not reset the day: a keyed hash of the
+address keeps the day's pages and place until the next day (`web/tombstones.py`).
 
-Compression and BREACH (`web/security.py`, `CompressionMiddleware`): text responses over 1 KB
-are gzip-compressed when the browser asks, and the hosting edge compresses what the app sends
-plain. The size of a compressed page can give away a secret that stands next to text an attacker
-can influence, so the CSRF token a page prints is the session's secret under a random mask, made
-anew for each answer (`deps.csrf_token`). Downloads (`Content-Disposition: attachment`),
-streamed answers (no `Content-Length`) and answers over 8 MiB are passed through unchanged. Only the
-compressed copy of an answer marked `Cache-Control: public` is kept for the next visitor; no page of a
-signed-in person, with a notice or with the token is marked so (`routes.pages.public_page`).
+The rate limits are in memory, for each instance, and a restart forgets them. Production refuses to start
+without them. They need the caller's address, which is the entry `TRUSTED_PROXY_HOPS` places from the right
+of `X-Forwarded-For`; anything further left was written by the client. **If the number is wrong, the limits
+are shared by everyone or by no one.** The log line `proxy_hops_unexpected` is the only live check.
 
-The rate limit is on by default and production refuses to start with `RATE_LIMITS_ENABLED=false`. It is in memory, per instance: with two instances the allowance is doubled, and a
-restart forgets it. It is a seatbelt for a few people, not a flood defence. The address is the
-entry `TRUSTED_PROXY_HOPS` places from the right of `X-Forwarded-For` (1 with Railway's edge alone, which is production; 2 if another proxy such as Cloudflare's sits in
-front as well); entries further left are written by the client and never
-believed. **If this is set wrong the limits are shared by everyone or by no one**.
-Two checks help catch it. At run time, an `X-Forwarded-For` with more than
-`TRUSTED_PROXY_HOPS + 1` entries logs `proxy_hops_unexpected` once per process (the two counts,
-never an address): a proxy is missing from the setting, or a client is forging the header. And
-`readablestem ops launch-check` lists `TRUSTED_PROXY_HOPS=0` in production, which makes every
-visitor share the platform's address. Launch-check runs from the repo and the settings, so it
-cannot see the live header; the log line is the only live check.
+## Files from outside
 
-### Running uploaded TeX (sandbox)
+### Every parser runs in a confined child
 
-A `.tex` file is a program, so a LaTeX upload (the switch is `FEATURE_LATEX_SOURCE`; production's value is in `src/readablestem/ops/production.profile.toml`)
-runs LaTeXML only inside `core/sandbox.py`: bubblewrap with a minimal read-only root (no
-application, no `/home`, `/proc/1/environ` hidden), the project mounted read-only and one output
-folder writable, a new network namespace (no network), a new pid namespace that dies with the
-caller, an empty environment, a seccomp filter (`core/seccomp.py`: `ptrace`, `mount` and the new
-mount API, `unshare`, `setns`, `clone` with namespace flags, `keyctl`, `bpf`, `perf_event_open`,
-`userfaultfd`, `io_uring_*`, `kexec_*`, module loading, `process_vm_*` answer EPERM; `clone3` answers
-ENOSYS; x86-64 and arm64 only) and `prlimit` caps. **What is capped, exactly:** address space
-(512 MB for LaTeXML), CPU time (120 s), the size of any one file (50 MB) and open files (256) are
-limits **per process**. The sandbox joins its cgroup before it starts bubblewrap, so when the
-container delegates a cgroup v2 (the probe says `sandbox_cgroup=ok`) the memory limit (512 MB) and
-the pids limit hold for the whole tree. Without one, the total is bounded by arithmetic: at most 4
-tasks (LaTeXML is one, perl, and starts no process; the sandbox's init is another; counted inside
-the sandbox's own user namespace on kernels from 5.14, else as this user's tasks now plus 4) times
-512 MB of address space each (a 29-page equation-heavy document needs between 256 and 384 MB), and
-one source conversion runs at a time on the machine (`sandbox.exclusive`, a file lock), so the
-bound is 4 x 512 MB = 2 GB for the whole server. `ops sandbox-probe` prints it as
-`sandbox_total_bound_mb` (the cgroup's limit, else tasks x address space) and, with
-`--require-latexml`, fails when it is over `SOURCE_SANDBOX_MAX_TOTAL_MB` (2048). **Residual:** address
-space is more than memory in use, so the bound is loose, and it can only be approached by code that
-runs inside LaTeXML's Perl first (a LaTeXML bug); the container's memory limit and the host's OOM
-killer are what is left behind it. The caller kills the group at a wall-clock limit
-(120 s) or when the output folders and the program's log pass 200 MB. Where bubblewrap cannot start (no unprivileged user namespaces, as on Railway) the second backend
-("Landlock backend" below) is used; where neither can, the run is refused: there is no unsandboxed
-fallback (a plain child of the web process shares its user, so it could read the web process's
-files). Whether the platform allows it is checked on the deployed
-image by `readablestem ops sandbox-probe` (docs/operations.md, "Sandbox probe"; the web process also runs it at start-up and LaTeX source is
-refused with a 503 unless it passed; an upload that comes while it runs waits for it first, `web/sandbox_status.py`); a FAIL there means
-LaTeX upload must stay off. In production (2026-11-04) the probe passes on the Landlock backend, so `FEATURE_LATEX_SOURCE`
-is on. `FEATURE_WORD_SOURCE` (off) puts pandoc on an uploaded Word file: it is given a rebuilt working copy and never the upload (`source/docx_package.py`), runs under the same sandbox and lock, with `--sandbox` and limits of its own, and each of a zip bomb, a member name that leaves the package, an outside reference in a relationship, a macro part, an embedded object and an XML entity is refused or made inert before pandoc sees the file (`tests/workflows/test_wf49_hostile_input.py`). The residual risks below, and under "Residual risks, accepted for the beta", still hold.
+MuPDF, LibreOffice, LaTeXML and pandoc read bytes from the internet, so none of them runs in the web
+process on an upload. Each question about a file gets a process of its own that is never used for a second
+file: the upload checks and page pictures (`web/pdf_probe.py`), the conversion
+(`web/isolated_convert.py`, `web/conversion_child.py`), the finished page (`web/finished_page.py`) and the
+Office converter (`web/office_convert.py`).
 
-**Landlock backend** (`core/landlock_exec.py`, `core/sandbox.py`; `tests/test_sandbox_landlock.py`).
-Chosen automatically when bubblewrap cannot start (`sandbox.backend()`; `READABLESTEM_SANDBOX_BACKEND`
-= `bwrap` or `landlock` limits the choice, for tests and the probe) and gated by the same probe. It
-has no mount, pid or network namespace, and the program is the same user as the web app. What holds
-is a launcher run as `python -I -S` in a process of its own: a supervisor that forks the program
-and, in the child, in this order: closes every inherited descriptor, builds a Landlock ruleset that
-handles every filesystem right of the kernel's ABI, sets `no_new_privs`, applies
-`landlock_restrict_self`, installs the strict seccomp filter, sets the rlimits and `execve`s with
-exactly the environment named. **ABI 6 or later is required** (path rights, `REFER` and `TRUNCATE`
-from 2 and 3, TCP bind and connect rules from 4, `IOCTL_DEV` from 5, and from 6 the scopes that stop
-a signal or an abstract unix socket from leaving the sandbox); an older kernel leaves LaTeX source
-off.
+Start every such child through `sandbox.confined` (`core/sandbox.py`). An empty environment is not
+enough: the child has the web process's user, so it could read the keys from `/proc`. Under it the child
+reads the system's folders and its own program, writes one private folder, opens no network socket and
+cannot act on a process outside its own. Limits on memory, CPU, time and output come on top. A machine
+without Landlock or seccomp starts these children unconfined, and `ops sandbox-probe` then fails.
 
-What the two layers cover:
+The conversion child has no key, no database address and no token. It asks the parent for model requests
+over a socket, and the parent checks each one: only configured models, only the steps' own answer formats,
+bounded sizes, all under the document's spend caps. The parent reads JSON and bytes and never unpickles
+what a child sent. So a file that takes over its child can spend that document's allowance and spoil that
+document's result. It cannot leave a false answer for a later document: the web process keeps the model's
+own answer, under a key it works out itself from the request it sent (`isolated_convert._hold_answer`), and the
+child says only which question's answer to keep or to drop.
 
-- **Files (Landlock).** Readable and executable: `/usr`, `/bin`, `/sbin`, `/lib*` and the LaTeXML
-  tree under them. Readable: the job's input folder, and of `/etc` only `ld.so.cache`,
-  `ld.so.conf(.d)`, `alternatives`, `perl`, `texmf`, `xml`, `fonts`, `ImageMagick-6` and `-7`, and
-  `/var/lib/texmf` (what Perl, TeX and ImageMagick read; `sandbox._SYSTEM_FILES`). Readable and
-  writable: the job's output folder and a private scratch folder (`HOME` and `TMPDIR`; an
-  environment value of exactly `/tmp` becomes it), made for the run and deleted after it. Devices:
-  `/dev/null` read and write, `/dev/zero`, `/dev/urandom`, `/dev/random` read. Nothing else is
-  readable or writable: not `/app`, not `/etc/passwd` or `/etc/shadow`, not `/home`, not another
-  job's folder, **not `/proc` at all** (so not any process's `environ`, `mem`, `maps` or `fd`),
-  not `/tmp`. The input folder cannot be changed and an input file cannot be hard-linked or
-  renamed out of it.
-- **Signals (Landlock scopes, ABI 6).** The program can signal only processes of its own sandbox
-  domain, so not the supervisor and not the web process, by `kill`, `tkill`, `tgkill`,
-  `rt_sigqueueinfo` or a pidfd; it cannot connect to an abstract unix socket outside it.
-- **Network (seccomp, with Landlock's TCP rules behind it).** `socket` of every family,
-  `socketpair`, `connect`, `bind`, `listen`, `accept`, `accept4` answer `EPERM`.
-- **Other processes of the user (seccomp).** `ptrace` and `process_vm_*` (the base filter),
-  `pidfd_open`, `pidfd_getfd`, `pidfd_send_signal`, `process_madvise`, `process_mrelease`, `kcmp`,
-  `setpriority`, `ioprio_set` are denied; `prlimit64`, `sched_setscheduler`, `sched_setparam`,
-  `sched_setattr` and `sched_setaffinity` are allowed only on the caller itself (pid 0). Without
-  these a program could `prlimit` the web process to one second of CPU, or to three open files,
-  or idle-schedule it, with no signal at all (the review's probe `basic.pl`: the web process's
-  `PR_SET_DUMPABLE=0` does not stop a same-user `prlimit`).
-- **Memory and disk outside the counters (seccomp).** `memfd_create`, `memfd_secret`, System V
-  shared memory, message queues and semaphores (`shm*`, `msg*`, `sem*`), POSIX message queues
-  (`mq_*`) are denied, as is `execveat` with `AT_EMPTY_PATH` (running an open file, such as one
-  the program wrote): the review's anonymous 1.4 GB in two seconds and four 256 MB System V
-  segments that outlive the sandbox, and a program written to disk and run, are closed. `/dev/shm`
-  and `/tmp` are not granted by Landlock. `fallocate` is denied too (with `FALLOC_FL_KEEP_SIZE` it
-  reserves gigabytes of blocks with a size of 0, which `RLIMIT_FSIZE` and a size count miss; it
-  was not needed by any fixture). The budget counts the larger of size and blocks for every file,
-  files unlinked while still open (`sandbox.deleted_open_bytes`) and deleted files still mapped
-  (`deleted_mapped_bytes`, from `/proc/<pid>/maps`), and the number of entries in the writable
-  folders is capped (`Limits.max_entries`, 5000); the job's folders are removed after the run.
-- **File metadata (seccomp).** `chmod`, `fchmod`, `fchmodat(2)`, `chown`, `fchown`, `lchown`,
-  `fchownat`, `utime`, `utimes`, `futimesat`, `utimensat` and the extended-attribute setters
-  answer `EPERM`: Landlock (to ABI 8) does not govern them, and the user owns the uploads volume.
-- **Process control (seccomp).** `setsid` and `setpgid` are denied, so a program cannot leave its
-  process group to outlive the kill; `landlock_*` are denied once the launcher is done with them.
-  The launcher is the subreaper of what the program starts, watches the pid of its caller (not
-  `PR_SET_PDEATHSIG`, which fires when the starting *thread* exits) and takes the group down when
-  it is gone, and kills what the program leaves behind when it exits.
-- **Zombies and pid 1.** On a stop (the caller's deadline or its death) the supervisor kills and
-  reaps the program's whole tree itself (`SIGTERM` to the supervisor first, the group kill is the
-  backstop), so nothing is left behind by the sandbox; the supervisor's own exit status is
-  collected by its caller, or, when the caller was killed, by pid 1. The image's ENTRYPOINT is
-  `tini` so that pid 1 reaps (docs/deploy-railway.md): without an init the web app is pid 1, and
-  each caller crash leaves one defunct launcher behind. A hostile document cannot make more
-  than that: it can cause a conversion child to be killed at its deadline, and no more.
-- **Keys.** The web process and the conversion child call `PR_SET_DUMPABLE=0` at start
-  (`sandbox.make_undumpable`), so even a same-user process that could open `/proc` could not read
-  their `environ` or memory; the probe checks the property (`dumpable0_protects_environ`) and that
-  the program's own environment holds only what the caller named.
-- **A busy machine.** The supervisor (not the program) watches the user's task count: when it
-  is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
-  the room is not the program, and if the program then ends in failure the supervisor makes a
-  marker file in a folder no grant covers. The marker says that the machine was full, not that this
-  ended the program. A Word file then fails as `source_busy` ("The service is busy ... Upload it
-  again"), not as a bad document. A LaTeX file does so only when LaTeXML could not be started: once
-  it runs it starts nothing, so its failure is its own, and the file's cause is named. Nothing the
-  program prints can make a failure `source_busy`: a document that prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
-  ordinary failure.
-- **Limits.** `RLIMIT_AS` 512 MB per task, CPU, file size, no core, 256 files, and `RLIMIT_NPROC`
-  set to the user's tasks at that moment (**as the kernel counts them**: the launcher finds the
-  count by asking `fork_fits`, a search for the smallest limit under which a throwaway child's
-  fork works, because the kernel counts every task of the user in the user namespace, including
-  ones this container's `/proc` does not show; reading `/proc` undercounted on Railway and made
-  every fork fail, see docs/deploy-railway.md) plus 2 (LaTeXML is one task, the program) plus 2 of
-  slack, because the web app's own threads come and go meanwhile and the limit counts them.
-  **LaTeXML starts no process**, so nothing that runs beside it can hold it up, however full the
-  limit is: it is told to look for a `kpsewhich` that does not exist and asks the kernel, not
-  `/bin/pwd`, for its folder (`source/latexml.py`), and it converts no pictures. (It asks ImageMagick
-  for a picture's size, which would start Ghostscript for a PDF or an EPS; the image's ImageMagick
-  policy refuses those formats, `source/imagemagick-policy.xml`.) When it did start
-  processes, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
-  (about four tasks) made a LaTeX file stand still for 5 to 25 s. pandoc needs its threads
-  (`source/pandoc.py`), so a Word file read from the file itself must still convert with no other
-  document beside it (docs/web.md, "Worker"). One LaTeX conversion at a time (the
-  `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
-  entry cap.
-- **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`
-  is worked out from the user's tasks when the program starts; if other tasks of the user exit
-  afterwards, the limit gives room the program was never meant to have (a program waiting for that
-  made 411 children). The supervisor therefore checks the program's tree every 0.05 s and, over
-  the allowance (`Limits.task_bound`), writes the step `over_tasks`, kills and reaps the tree and
-  ends; the caller's poll (0.1 s) checks the same as a backstop (`Outcome.over_tasks`). The probe
-  checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go once
-  the program runs, which then makes up to 60 children). So the task count that `sandbox_total_bound_mb`
-  assumes holds after the next check, not within it: in the 0.05 s before the supervisor looks, a
-  program that has been waiting for that room can make as many tasks as the room allows (the
-  review's probe: 411), each limited to 512 MB of address space and, together, to the group memory
-  poll's 768 MB; they are killed and reaped at the check. This is a residual of the Landlock
-  backend (a cgroup's `pids.max` has no such window).
-- **Worst case for memory, without a cgroup.** At most 4 tasks (`Limits.task_bound`) times 512 MB
-  of address space is 2048 MB, which is what `ops sandbox-probe` prints as
-  `sandbox_total_bound_mb` and, with `--require-latexml`, **fails on** when it is over
-  `SOURCE_SANDBOX_MAX_TOTAL_MB` (2048). It is a hard bound on what the kernel will map, but not on
-  what is touched in a short time: every 0.1 s the resident memory of the program and its
-  descendants is added up and the group is killed over 768 MB (`sandbox_group_poll_cap_mb`), so
-  between two polls the four tasks can touch what native code writes in 0.1 s (memory bandwidth
-  is some GB/s, so up to the 2 GB of address space within a few polls is possible) before the
-  kill. The container's own memory limit and the host's OOM killer are what is left behind that.
-  Under a cgroup the bound is the cgroup's limit and none of this applies. The native code
-  that makes the burst fast is the loader residual below ("The dynamic loader can run a
-  file the program wrote").
-- **Why it did not start.** When the Landlock backend is refused, the launcher reports which
-  setup step failed as a fixed code and the errno's name, through a pipe the program never has
-  (close-on-exec) and a file in a folder no grant covers. The supervisor's own checks have codes
-  too (`caller_gone`: its parent is not the process that started it, `supervisor_gone`,
-  `count_tasks`: `/proc` could not be read to work out the task limit, `launcher_exception`: a bug
-  in the launcher), so no failure ends silently. The launcher does not assume anything about its
-  caller's pid: the web process can be pid 1 in a container. If the subreaper right is refused, the
-  process group is killed instead (the program cannot leave it). The step codes: `abi_below_min`, `chdir`, `fork`,
-  `landlock_create_ruleset`, `landlock_add_rule:<exec|read|write|files_rw|files_read>`,
-  `no_new_privs`, `landlock_restrict_self`, `seccomp_install`, `prlimit_<as|cpu|fsize|core|nofile|nproc>`
-  or `exec` (`sandbox.backend_failure`). Only text of that shape is read; nothing the program
-  prints or exits with can set it. The probe shows it as `landlock_step=`, `landlock_errno=` and
-  `landlock_exit=` (`landlock_step=no_report` when the launcher ended without naming a step,
-  `not_tried` when bubblewrap worked first) and tries each call the launcher needs once in a
-  throwaway child that inherits this container's own seccomp filter: `can_landlock_create_ruleset`,
-  `can_landlock_restrict_self`, `can_no_new_privs`, `can_seccomp_syscall`, `can_seccomp_prctl`
-  and `can_prlimit_self`, each `yes` or `no` with `can_<name>_errno=`. All are information: they
-  change nothing about what the sandbox allows or what the probe requires, and they go to the
-  log line and to `/admin/health` with the other checks.
-- **Probe.** `backend=bwrap|landlock`, and from inside the sandbox that `/etc/passwd`,
-  `/etc/shadow` and `/app` cannot be read, `/proc/1/environ` and the parent's are unreadable, a TCP
-  connect fails, nothing beside the job's folder can be written, a denied call answers `EPERM`
-  (including `socket`), the group memory cap kills, and `dumpable0_protects_environ`; PASS needs
-  all of it and the total bound.
+### Structure trees and links
 
-What neither covers (residual risks of this backend, which a platform without user namespaces
-leaves):
+MuPDF does work for every page of a file whose catalog names a structure tree, inside calls that cannot be
+stopped, and tiny files made that cost many seconds a page. So **MuPDF never runs a page of a file whose
+catalog has a `/StructTreeRoot`**. `structure_move.move` puts the tree under a private key, the upload
+stores those bytes, and our own reader (`pipeline/layout/stated.py`) reads it with bounded work. No key in a
+file is trusted to say that this was done: the server keeps the digest of the bytes it moved, and any other
+bytes are moved again before a page is run. New code that opens a PDF gets its bytes from
+`structure_move.for_pages`.
 
-- **The dynamic loader can run a file the program wrote.** Landlock does not check `PROT_EXEC`
-  mappings, and the kernel needs the right to execute the loader (`/lib*/ld-linux*`) to start
-  any dynamically linked program (granting `EXECUTE` only on Perl makes Perl itself fail with
-  `EACCES`), so `ld.so /out/file` runs native code. Not mitigated: it is the same ruleset and
-  filter as for Perl, so it reads nothing Perl cannot and makes no call Perl cannot; the output
-  folder has no execute right, so the file cannot be executed directly. This is also what
-  makes the memory burst above fast: native code (not Perl) is what can touch gigabytes
-  within one 0.1 s poll, so the burst figure under "Worst case for memory" and this
-  residual are one risk, bounded by the address-space cap per task and the container's
-  memory limit, not by anything that could stop the first poll.
-- **Same user, same pid and network namespaces.** There is no namespace between the program and
-  the web process. What keeps it out is the ruleset (no `/proc`, no files of the app), the
-  scopes, the filter's denial of every call that names another process, and
-  `PR_SET_DUMPABLE=0`. A flaw in Landlock, in seccomp, or a call that reaches another process of
-  the user and is not on the lists above would be met by a program that is not otherwise
-  contained. The list is a deny-list of what was found by review, not an allow-list: a system
-  call that is new in a later kernel is allowed until it is added.
-- **The network is closed by seccomp** (no network namespace): a socket by a call the filter does
-  not list could connect out; Landlock's TCP rules back it up for TCP only.
-- **Metadata is visible.** Landlock does not restrict `stat`, so the program learns that a file
-  exists and its size, owner and mode, though it cannot read it; directory listings are denied.
-- **Memory is bounded by address space and a poll, not by a cgroup** (above).
-- **Disk is bounded by a poll** too: the output budget (200 MB, 50 MB a file, 256 files open,
-  unlinked files counted) is checked every 0.1 s, so a burst can pass it by what the disk writes
-  in that time; the filesystem's own free space is behind it.
-- **Other users' data on this machine** is out of reach by the file rules, but the machine's
-  own kernel is shared: a kernel vulnerability is outside every layer here.
-
-What each layer is for, and what is tested (`tests/test_source_escapes.py` runs these through the
-real sandbox, on both backends, with the lint switched off):
-
-| Layer | Stops | Not relied on for |
-|---|---|---|
-| Zip rules (`web/archive_intake.py`) | a bomb, a path that leaves the folder, a link, a device, a nested zip, a file kind that is not on the list | what is in a `.tex` file |
-| Lint (`source/lint.py`) | the plain forms: `\write18`, `\openout`, `\input{|...}`, `\directlua`, absolute and `..` paths | anything: `\catcode` and `\csname` rebuild any command |
-| The conversion child (`web/conversion_child.py`) | keys and database address (not in its environment), runaway memory and CPU of the reader | TeX: it runs below the child, in the sandbox |
-| The sandbox (`core/sandbox.py`) | reading a file of this machine (`/etc/passwd`, `/proc/1/environ`, a file of the web app, a link out of the project), writing outside its folders, running a program, the network, running for ever, using all memory or disk | a platform that forbids user namespaces: then the probe fails and the switch stays off |
-
-Tested closed: `\input` of an absolute path, of `/etc/passwd`, of `/proc/1/environ` and of a
-relative path out of the project; a symlink in the project; a `\catcode` and a `\csname` rebuild
-of `\input`; `\write18`; `\openout` outside the output folders and into the read-only project; a
-document writing a forged `doc.xhtml` into step one's output; `\input` of a URL with a local server
-listening; an infinite loop and an `\openin` loop (the time cap); a runaway macro (the memory
-cap); runaway output (the output cap). Each step's output folder is separate: step two reads
-step one's read-only.
-
-### Rotating the session secret
-
-`SESSION_SECRET` signs the session cookie. To change it without signing everyone out:
-
-1. Generate a new value (`python -c 'import secrets; print(secrets.token_urlsafe(48))'`).
-2. Set `SESSION_SECRET_PREVIOUS` to the old value (several, comma-separated, if rotating
-   again before step 4), set `SESSION_SECRET` to the new one, and redeploy. New cookies are
-   signed with the new secret; a cookie signed with a listed old one is still accepted, and is
-   re-signed the next time the session changes. Production refuses an entry shorter than 32
-   characters.
-3. Wait 7 days (the cookie's lifetime), after which no cookie signed with the old secret is
-   valid anyway.
-4. Remove `SESSION_SECRET_PREVIOUS` and redeploy.
-
-Leaked secret: skip the wait. Rotate with `SESSION_SECRET_PREVIOUS` unset, so every session
-ends. The secret is also the key of two HMACs that do not accept an old key: the upload
-fingerprints in usage events (`web/events.py`, after rotation a repeat upload no longer counts
-as the same file again) and the deleted-account tombstones (`web/tombstones.py`, a person
-deleted before the rotation who signs up again the same day is no longer matched to the
-earlier use). Both are only statistics and quota carry-over for that day.
-
-The provider keys rotate by changing the variable on the service.
-
-A Word or PowerPoint file (T3-30) is handled the same way, with more care because
-LibreOffice is far larger than MuPDF and, unlike it, reads files and not pipes. In a child
-with no secrets in its environment (`web/office_convert.py`, `test_office_convert.py`,
-`test_web_office.py`): the ZIP is checked before LibreOffice sees it (entry count, unpacked
-size, encrypted entries, exactly one Word document or presentation, no macros, no DOCTYPE
-or ENTITY declaration or UTF-16 in any XML part, and no relationship that points outside
-the file except an ordinary hyperlink, because **LibreOffice fetches a linked picture's
-address when it converts**: tested with a listening socket, and refused before it can); then
-LibreOffice runs headless with macros off, links never updated and an unreachable proxy for
-every protocol (a second line of defence: with the check skipped, the socket still sees no
-connection), a private profile in a private directory that is removed afterwards, resource
-limits, and its process group killed at the timeout. The upload exists on disk, in a
-directory only the child can read, for the seconds the conversion takes (LibreOffice cannot
-read from a pipe); the container's file system is not kept across restarts. Hostile files end in a category,
-never an exception or a hang; byte-mutated files never escape as another exception. The PDF
-that comes out is probed like any upload, and only it is stored.
-
-The PDF is opened first in a child process (`python -m readablestem.web.pdf_probe`) that has no
-secrets in its environment, caps its own memory and is killed at its timeout; MuPDF is C code
-reading bytes from the internet and is never run in the web process on first contact. Each file
-has a process of its own, the files of one upload too, so code running through one file can change
-nothing that is said or stored of another. The web server keeps one such child started, for the next
-file (`web/probe_child.py`): the same command under the same confinement, which it is in before it
-waits. It gets one question and one file and ends; it is never used again and never copied, and it is
-sent the file only after it said it has the question. The
-conversion that follows is run the same way (`web/isolated_convert.py`, `web/conversion_child.py`): a
-file that passes the probe and still crashes, exhausts memory or hangs MuPDF in a later step
-fails that one job and nothing else, where it used to take the whole web process (every session,
-the worker, and again on each retry) down. The child has no API key, no database URL and no
-token; it asks the parent for model requests and progress over a socket, and what it sends is
-JSON and bytes that the parent validates and never unpickles. The parent kills it at the job's
-time limit, when the job is deleted or taken over, and at shutdown. The student file it writes is
-not the one people open: that is made from the validated result by another child, which never reads
-the PDF (`web/finished_page.py`), or in the web process.
-
-An empty environment is not enough on its own: the child runs as the same user as the web
-process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
-process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
-the check, outline and part children in `web/uploads.py`, the page images, the conversion
-child, the child that writes the finished page, the one that renews the lists' facts, the Word
-check and LibreOffice's child) is started through `sandbox.confined`: the
-Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
-(`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
-trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever
-`SOFFICE_PATH` puts it), reads the model folder, writes only a private folder that is removed
-when it ends, cannot read another process's environ or memory (Landlock's scope: a
-process outside its domain), cannot open a socket other than AF_UNIX, cannot use the calls that
-act on another process (pidfd, `process_madvise`, `kcmp` and the like), and from Landlock ABI 6
-cannot signal a process outside its domain. LibreOffice's child may also make a Unix socket in
-`/tmp` and nothing else there: LibreOffice puts its single-instance pipe there whatever `TMPDIR`
-says and will not start without it; the parent removes it afterwards, and the profile names
-LibreOffice's build so that it does not restart itself and trip over its own pipe
-(`web/office_convert.py`, `_build_id`). What the child starts itself (the layout probes,
-LibreOffice, the LaTeX sandbox of a source job) inherits all of it. The filter refuses the
-namespaces bubblewrap is made of, so inside this confinement the LaTeX sandbox is always the
-Landlock one; where Landlock's ABI is below 6, or `READABLESTEM_SANDBOX_BACKEND=bwrap`, the
-conversion child of a source job starts unconfined and bubblewrap holds LaTeX. A child that runs too long
-or is cancelled is stopped through its launcher (`sandbox.stop`: SIGTERM, which the launcher
-answers by killing and reaping everything the program started; then SIGKILL to the group as the
-backstop), so nothing it started is left behind. Railway has no user
-namespaces, so bubblewrap is not used here; Landlock and seccomp are what the deployed kernel
-has (the probe passed on the Landlock backend, 2026-11-04). `ops sandbox-probe` starts such a
-child and fails when it can read `/proc/1/environ` or this process's environ
-(`pid1_environ_readable`) or open an INET socket (`parser_child_inet_socket`); a machine without
-Landlock or seccomp starts the child unconfined, as before, and fails the probe.
-`tests/test_childenv_limits.py` checks the same from a test.
-
-So a compromised child can do what a conversion of that document could: ask for requests under
-the job's spend caps (only models the deployment is configured with, only the steps' own
-schemas, a bounded number of requests, bounded frames), and return a result; and it can read
-what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
-files). The kept answers are not its to write: the web process keeps the model's own answer, under the
-key it works out itself from the request it sent (`isolated_convert._hold_answer`), and the child says
-only which question's answer to keep or to drop. For that key the web process decodes the request's
-pictures, one at a time and under the pixel budget. The exposure that remains is the model request
-itself (a compromised child could choose its text and images) and what is listed under "Residual risks, accepted for the beta".
-`test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a
-page count that lies, a page a million points wide, a stream length past the end of the file,
-truncated and garbage files, and files that are not PDFs; each ends in a category, never an
-exception or a hang. File names are reduced to a plain base name (control and bidi
-characters dropped, 200 characters), are shown only to their owner, escaped, and never reach
-a header or a log.
-
-### Pixel budget
-
-A small file can hold a huge picture: a one-color canvas of 20,000 x 20,000 pixels is a few
-hundred bytes in a PDF and takes seconds and hundreds of megabytes to decode. Every place
-that decodes an image reads its width and height first (the PNG or image header with Pillow,
-the PDF object's `Width` and `Height` with MuPDF) and does not decode one over
-`core.images.MAX_IMAGE_PIXELS` (40 million): the layout step treats it as "not plain" and
-keeps the picture, the figure and image-page steps leave the image as it is, and the docx
-export skips it. The sites are `pipeline/layout/figures.py`,
-`pipeline/image_page.py`, `pipeline/figure_images.py`,
-`pipeline/export_docx.py`, `source/figures.py` and `models/images.py`; new
-code opens images through `core.images.open_within_budget`. In the layout step a page's
-picture list is read once per document (a picture shown on every page is decoded or hashed
-once, not once per page), and the time spent decoding is summed against `DECODE_BUDGET_S`
-(30 s); over it the job fails with `image_too_large`. The upload probe refuses a PDF whose
-embedded picture is over `MAX_UPLOAD_IMAGE_PIXELS` (100 million, above a 600 dpi A3 scan)
-with the same code (422), before any quota is spent.
+A page with more than 5,000 annotations, or a document with more than 50,000, is refused
+(`too_many_links`).
 
 ### Content budget
 
-A page's drawing instructions are compressed in the file and inflated every time MuPDF
-reads the page, and every step that reads it (the upload probe's text pass, the layout,
-the crash probe, the tagged-structure and page-type reads) parses all of them again. A
-260 KB file can hold a page that inflates to 256 MB: before the budget it took 6.8 s of the
-upload request and 24 s of the worker, and the time grows with the inflated size.
-`core/content_budget.py` counts, before anything parses a page, how far each page's content
-inflates: its content streams (one or an array) and every stream they draw (form XObjects,
-tiling patterns, Type3 glyph procedures, annotation appearances, followed through their
-resources; a stream drawn twice on a page counts once, a stream shared by pages once for the
-document, and forms that draw each other in a loop are followed once). Each stream is read
-through MuPDF's own decoders, so every filter MuPDF applies counts (Flate, LZW, RunLength,
-ASCII85 and ASCIIHex, chains of them, and the decryption of a file with only an owner
-password), and its output is skipped in 1 MB steps and never kept: counting stops one byte
-past the budget. The object streams are counted the same way, from the cross-reference
-entries alone, before the page tree is read, since reading it loads them.
+A small file can inflate to hundreds of megabytes of drawing instructions, and every step that reads the
+page parses them again. `core/content_budget.py` counts how far the content inflates before anything parses
+it, and stops at 32 MiB for a page and 128 MiB for a document (`content_too_large`). The budget is checked at
+the upload and again by the conversion. Raising it needs a plan for memory: a real paper just above it took
+over a gigabyte in the conversion and as much again beside it.
 
-The budgets are 32 MiB for a page and 128 MiB for a document, about ten times the largest
-measured in the development corpus on 2026-11-11 (3.0 MiB on a page, 9.9 MiB in a document;
-the reasoning is beside the constants). Over either, the upload probe refuses the file with
-`content_too_large` (422), before any quota is spent (the 256 MB page is refused in 0.36 s,
-most of it the child process starting). `layout.analyze` checks the pages it is given the
-same way before any step reads them, so a job, `readablestem convert` and the evals stop
-with the same code whatever the file passed before, and a PDF figure of a LaTeX project over
-the page budget is left without a picture (`source/figures.py`).
+A form drawn many times and a damaged file that MuPDF rebuilds are not covered by the budget. The child's
+time limit (30 s at the upload) and memory cap stop those.
 
-**What a file's links and structure tree may cost** (`core/structure_move.py`,
-`core/structure_bound.py`). MuPDF reads a page's `/Annots` when it loads the page, and an array
-that is an object of its own and shared by many pages is read again for each of them. A page that
-lists more than 5,000 annotations, or the 100 largest pages together more than 50,000 (a shared
-array counted for each page that names it), is refused with `too_many_links` (422), before a page
-is loaded; a real course file had at most 165 on a page and 22,844 in a document (321 of the 400
-census files, 2026-12-05).
+### Pixel budget
 
-MuPDF also does structure work for every page it runs when the catalog has a `/StructTreeRoot`:
-it looks a marked-content number up in the tree, finds the element again at each change of the
-marked element over the siblings before it in its parent's `/K`, and does the same for each form,
-pattern cell, annotation appearance and soft-mask group it runs. That work is inside calls no
-budget of ours can stop (a render, the text layer with its structure collected). Four reviews each
-found another file of 1 to 40 KB that made it cost 8 to 34 s a page, and counting it (a table of
-which key MuPDF walks with in each kind of stream) was never complete. The bound is that it never
-happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoot`.**
+A few hundred bytes can hold a picture of 20,000 by 20,000 pixels. Open images only through
+`core.images.open_within_budget`, which reads the size first and refuses more than 40 million pixels. The
+upload refuses a PDF that holds a picture of more than 100 million, and one document may take 30 s of
+decoding (`image_too_large`).
 
-- `structure_move.move` turns PDF bytes into bytes MuPDF may run: the catalog's tree is moved to
-  the private key `RSStructTreeRoot`, the file is written (object streams and deflate, every
-  object number kept, the `/ID` set before the write, so the same bytes for the same file), at
-  most 4 times the upload's size (1 MB at least) and no more than the upload limit, over which
-  the upload is refused as too large (the child's output is read no further than that), and
-  the bytes are reopened to check that the
-  catalog has no `/StructTreeRoot`, that MuPDF did not repair them and that every page is still
-  there with its contents entry. A file MuPDF cannot write with object streams is written again
-  from its original bytes without them. Where the check fails the file is read as untagged. A
-  move whose memory runs out, while the file is opened, checked, edited or written, ends there:
-  it is refused as too large and is not tried again without object streams (which holds the
-  same objects); the child writes its answer line and the moved bytes one after the other, with
-  no copy of the whole output, and the parent takes the bytes only from a child that ended with
-  exit code 0 (below). The pages are decided on the file as MuPDF has it once its object streams are
-  loaded (the object check) and the pages counted, which is where a lost page tree is repaired;
-  a file whose pages appear only when it is written is refused as having none, the safe
-  direction. It never gives back the bytes it was given: a file with a password or with no page
-  is refused, not passed on. No key a file carries is
-  trusted: `for_pages` passes bytes through only where `move` made them in this process or the
-  server vouches for them, and moves every other bytes, so a file that says it was moved, or that
-  MuPDF repairs lazily and so reads its tree back from a later copy of the catalog, is moved like
-  any other. Moving bytes moved before keeps the tree under the private key.
-- The upload runs it in a child (`pdf_probe check`, after the checks that load no page) and stores the
-  moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
-  carry the private key across `Document.select`), a review image, a conversion child and an
-  evaluation all run moved bytes. The same child then runs the page checks on them (the file is
-  moved once, and MuPDF is started once). **The bytes are handed over before a page is loaded**: the
-  child says how many there are and writes them, and waits; the parent reads exactly that many
-  (none when it is told more than the cap) and only then ends the child's stdin, which is what the
-  child waits for. So code running through a page (a font, a picture, a content stream) cannot
-  reach what is stored: the pipe is empty, and the copy in the child is not read again. What it can
-  change is the answer to the page checks of its own file, as it could in a process of its own.
-  The bytes are dropped, and the upload refused, where the child dies after it wrote them, gives
-  fewer or more than it said, or does not end with exit code 0
-  (`uploads._take_checked`, `test_audit_uploads.py`). Code running through the file's *objects*
-  (the open, the checks before the pages, the write) can choose the bytes and, since it is one
-  process, the answer to the page checks too: a file of theirs could then be stored that those
-  checks would have refused. A second process for the page checks stopped that only for a bug in
-  the write itself: it opened the bytes the first had chosen, with the same MuPDF. It gains them
-  nothing but their own job: the conversion counts the content of the pages again before it reads
-  them ("Content budget"), and every child that opens a stored file has its own memory cap and
-  time limit. The server keeps the digest of the stored moved bytes with the
-  job (`blobs.moved_sha256`); where it opens them for a child (`db.upload_of`) and they still
-  have it, the child is told (an environment variable the parent sets, never anything in the
-  bytes) and reads them as they are. A child given any other bytes (a file stored before the
-  record existed, a part, the CLI, a PDF figure of a LaTeX project, or stored bytes whose digest is
-  not the record's) moves them itself, at the start of its work (`access.runnable`,
-  `for_pages`), with the address space the upload's child has for it (the probe's 768 MiB and 8
-  times the file), and a child given vouched bytes has the probe's.
-- The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
-  the private key with object reads only, and every loop over what the file controls (an element's
-  `/K`, a chain of `/P` links, the `ParentTree`'s nodes and entries, resources, operators) counts
-  against `MAX_TREE_WORK` for a page and `MAX_DOC_WORK` for a document. The `ParentTree` is
-  indexed once for a document (`structure_move.read_number_tree`, shared with `web/tagged_cut.py`)
-  and each entry is charged as it is read, so a number tree of 800,000 entries with the page's keys
-  missing, or 20,000 forms each naming a key it has not, costs what its entries cost and no more.
-  A sequence whose `MCID` is not a non-negative integer with its own slot in the array under its
-  key is unowned: the reader never searches for it.
-- A file the tree of which MuPDF's table hunt needs (a page whose hunt faults without it) is not
-  a case: the hunt reads moved bytes, and the copy fallback (`hunt_failures`) is gone.
-- `structure_ignored` (a catalog key `IGNORED_KEY`, `structure_bound.REASONS`) remains for files and
-  parts stored before the move, whose tree was dropped for its cost then; new uploads never have
-  it. `structure_unread` is gone with the count it reported.
+### Word and PowerPoint files
 
-**A real paper over the page budget.** One was found: a public 23-page paper with a page that inflates to
-71.5 MiB. The person is told what every `content_too_large` file is told. The budget stays at 32 MiB: with
-it and the layout child's memory limit (`access.PROBE_MEMORY_BYTES`) both raised, that paper took 1.32 GB
-in the converting process and 1.12 GB in the child beside it, past what docs/deploy-railway.md plans for
-one conversion. A budget that admits it would have to come with a memory plan for the layout child.
+`web/office_convert.py` checks the zip before LibreOffice sees it: number and size of entries, no
+macros, no encryption, no document type declarations, and no reference outside the file except an ordinary
+link, because LibreOffice fetches a linked picture while it converts. LibreOffice then runs with macros off
+and no usable network, in a private folder that is removed afterwards. Only the PDF it makes is stored, and
+it is checked like any upload.
 
-Not bounded by the budget, and what stops each (measured 2026-11-19 on a box running 3 to 5
-times slower than normal, with generated files; times are as measured there):
+## Running uploaded TeX
 
-- **One form drawn many times.** A form is counted once per page, but each `Do` runs it
-  again. A 1 MB form of white space drawn 300 times (5.4 KB file) took the upload probe 11.5 s,
-  600 times 21.8 s, 1000 times 38.1 s, with 69 MB of memory in every case. The probe's own
-  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `too_slow`,
-  and the address-space cap of 768 MB bounds memory. A file the probe takes is converted
-  inside the job's time limit (180 s and 30 s a page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
-  peak 105 MB), and a slower one ends with the time-limit message. Bounding the draws
-  themselves needs the drawing operators counted, which means scanning every page's content
-  for them; the three limits above are what stop a larger file until then.
-- **A stored document opened on the review screen.** The page picture is made from the stored
-  upload in the probe's child (`web/page_images.py`), which has the same 768 MB cap and its
-  own time limit, `RENDER_TIMEOUT_S` (20 s). The same 600-draw file took 9.0 s and 78 MB; the
-  1000-draw file took 14.2 s, though the upload refuses it. A render past the limit gives
-  "The image could not be made." (503) for that picture and leaves the review screen working.
-  A stored document was taken by the probe first, so its render is no longer than its probe.
-- **The regions a revised upload is compared by** (`page_images.region_looks`: pages left out, and
-  pictures and equations added by hand, at most 120 at the upload). One such child draws all those of
-  a file, each within the same 20 s, and gives only a digest of each. One that ends on a region, or
-  is stopped, costs that region and not the others: a new child goes on. Code running through one
-  page could give wrong digests for later pages of the same file, which decides only whether that
-  person's own edits are put back; the two files compared never share a process.
-- **MuPDF's repair path.** A file with no usable cross-reference table is rebuilt by
-  scanning for objects, including every object stream. A file that lists 80,000 objects took
-  the probe 11.6 s and 85 MB; 200,000 objects (451 KB), 4 million objects in one stream
-  (9.3 MB) and 4 million across 2,000 streams (17 MB) did not finish in 40 s and were
-  killed at the probe's 30 s limit in the app: refused as `too_slow`, with memory
-  under 90 MB at the point of the kill. The upload size limit and the probe's time limit and
-  address-space cap are the bounds; no code of its own.
+A `.tex` file is a program. With `FEATURE_LATEX_SOURCE` on, LaTeXML runs it only inside
+`sandbox.run`, which uses bubblewrap where the platform allows user namespaces and Landlock with seccomp
+where it does not (Railway). **There is no unsandboxed fallback.** Where neither works the run is refused.
+The web process runs the sandbox probe at start, and LaTeX files are refused with a 503 until it has passed
+(`web/sandbox_status.py`). A Word file read from the file itself (`FEATURE_WORD_SOURCE`) runs pandoc in the
+same sandbox, on a rebuilt copy of the file.
 
-### Hostile-input set
+| Layer | Stops | Don't rely on it for |
+|---|---|---|
+| Zip rules (`web/archive_intake.py`) | Bombs, paths and links that leave the folder, unlisted file kinds | What is in a `.tex` file |
+| Lint (`source/lint.py`) | The plain forms of `\write18`, `\openout` and outside paths | Security: TeX can rebuild any command |
+| The conversion child | Keys and the database address, which it does not have | TeX, which runs below it |
+| The sandbox | Files outside the job, programs, the network, endless runs, too much memory or disk | A kernel flaw |
 
-`tests/workflows/hostile_set.py` lists 36 files made to hurt the app (oversized pages and
-pictures, page counts, broken and encrypted PDFs, scripts and markup planted in text,
-properties and links, text that instructs a model, zips that leave their folder or lie
-about their size, LaTeX that loops or reaches for a file of the host) with the one way each
-must end, and `tests/workflows/test_wf49_hostile_input.py` runs them through the app under
-production's size limits, the LaTeX ones under bubblewrap and under Landlock (docs/eval.md,
-"The hostile-input set").
+The limits are in `source/latexml.py` and `source/pandoc.py`. LaTeXML gets 120 s, 200 MB of output and
+4 tasks of 512 MB each, so at most 2 GB, and `SOURCE_SANDBOX_MAX_TOTAL_MB` must cover that.
+`sandbox.exclusive` lets one source conversion run at a time on the machine; without it the bound would
+not hold.
 
-The set found one missing limit, on how far a page's content inflates (F-559): its file is
-now refused at upload by the content budget (above).
+### Landlock backend
 
-### Output escaping
+Without namespaces the program has the same user and sees the same process numbers as the web app.
+`core/landlock_exec.py` starts a supervisor, which starts the program with these layers:
 
-Jinja autoescape is on for every template. Everything a model or a PDF controls and that
-reaches the converted file passes through `html.escape` or is rebuilt from a parsed tree:
-MathML is parsed with defusedxml (no DTDs or entities), checked against an element allowlist
-and re-serialised, never pasted; link targets from a PDF must be http, https or mailto
-(`core.types.Link`); language tags must match a BCP 47 pattern; LaTeX is checked against a
-command allowlist before conversion. `test_audit_escaping.py` fills **every** free-text field
-(title, headings, paragraphs, list markers, captions, alt text, long descriptions, table cells
-and captions, equation labels, speech, LaTeX, MathML, notices, the source note, the language)
-with markup that would run script or break out of an attribute, renders the document, and
-parses the result: no script-capable element, no event handler, no URL that is not an ordinary
-link, images only as `data:image/png`. It also feeds 12 hostile MathML strings (entity
-bombs, an external entity, `mglyph`, `annotation-xml`, `maction`, XLink, style URLs) to the
-sanitizer and to the renderer, and shows the review screen hostile alt text and LaTeX.
+- **Files:** Landlock lets it read the system's folders and the job's input, and write the job's output and
+  a scratch folder. It reads nothing in `/proc`, `/app`, `/home` or `/tmp`. Landlock ABI 6 or later is
+  required, because that version also stops signals to other processes.
+- **System calls:** seccomp (`core/seccomp.py`) refuses sockets, every call that names another process,
+  memory that the limits do not count, changes to file metadata, and leaving the process group.
+- **Tasks and memory:** the kernel's task limit counts every task of the user, so it is worked out at
+  start and a supervisor checks the program's own tasks every 0.05 s. The group is ended when it holds more
+  than 768 MB.
+- **Keys:** the web process and the conversion child make themselves unreadable to others of the same user
+  (`sandbox.make_undumpable`).
 
-Text a person cannot see never becomes content, so it cannot carry instructions into a
-prompt through the page's rows: render mode 3, 5 % opacity or less, under 2 pt, in the color
-of the background (white on white, navy on a navy box), or painted over (`docs/layout.md`,
-"Hidden text and page types"). The glyph context of an equation's line skips the first three
-kinds only.
+LaTeXML must start no other process. Perl waits five seconds for each process it is refused, so
+`source/latexml.py` keeps it from looking for any. pandoc needs its threads, which is why a source document
+is converted with no other document beside it.
 
-PDF text reaches a model only inside a fenced context field. The model has no tools and no
-way to act; its output is validated as above. But the page
-reader writes whole pages, so an instruction printed in a PDF can at worst remove, change or add
-any text of that document's own result, and nobody may be asked about it. The instructor sees it
-only by comparing the result with the pages. It reaches no other document or account.
+When the backend cannot start, the launcher reports a fixed code for the step that failed, such as
+`landlock_restrict_self` or `prlimit_nproc`, with the name of the error. `abi_below_min` means the kernel is
+too old. The codes are the arguments of `fail` in `core/landlock_exec.py`. Nothing the program prints can
+set one. `ops sandbox-probe` prints it as `landlock_step=`, and `can_<call>=` says which calls the container
+allows. How to run the probe: [operations.md](operations.md), "Sandbox probe".
 
-### Privacy, retention and erasure
+What this backend leaves open:
 
-- Logs carry event names, ids, counts and category codes only. A key denylist drops anything
-  that names content, exception messages are never logged (type and code location only),
-  uvicorn's access log is off, and third-party libraries cannot write below WARNING; the
-  Anthropic SDK's `ANTHROPIC_LOG=debug`, which would print request bodies, is switched off
-  at start. Events, error aggregates and quota rows have no free-text column.
-  `test_audit_privacy.py` runs a canary document (a marker in the PDF text, file name, LaTeX,
-  alt text, caption, heading and an error message) through upload, conversion, review,
-  download, failure and deletion and finds the markers in no log record, stdout line, cookie,
-  response header, event, aggregate or quota row. The one exception is a download's
-  `Content-Disposition`, which names the file from the uploaded file's name for its owner
-  (before 2026-12-14 from the title's slug, which carried the heading in lower case). `test_web_ops.py` does the same for logs
-  alone.
-- Retention: 24 hours by default (`RETENTION_HOURS`), 7 days when the person checks "Keep for 7 days" (or sets it as the default on the Account page), 30 days with the opt-in checkbox. A document past its time
-  answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
-  the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
-  and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
-  "Delete this document" removes the same rows at once. What the web process keeps of a draft, its
-  equations, or a finished file being compared page by page in memory (`web/drafts.py`), and of a student page and its
-  pictures (`web/view_pictures.py`), goes with it, or 5 minutes after it was last asked for where another process
-  deleted the document; no request reaches it once the row is gone. So do the symbols it keeps of a
-  document in a course (`web/notation.py`), there after 10 minutes.
-- The same clock covers what is made from a document: a large file kept while its pages are
-  chosen (`pending_uploads`, `RETENTION_HOURS` after it was made; the pages its bookmarks point to leave the web
-  process's memory with it, or within 10 minutes where another process deleted it), the answer page of a
-  multi-file upload (`upload_results`, an hour after it was made) and the sample document. Usage
-  events are deleted after 400 days or with the person. The keyed hash kept for the rest of
-  the day after an account is deleted (so the day's limits are not reset) is deleted the next
-  day. Accounts, the daily spend and quota counters and the content-free aggregates are kept
-  until a person deletes the account (counters and aggregates hold no content or link to
-  them). Details: docs/operations.md, "Retention".
-- Problem reports (`reports` table, "Report this item" and the stopped job's report line): ids,
-  the item's kind and page, a failure code, the pipeline version and up to 1,000 typed
-  characters; no picture and no item text. Written by the owner or a person with the Review
-  right (5 per 10 minutes per account), read by admins only at `/admin/reports`, text escaped
-  and never made a link. Deleted 30 days after being closed, 180 days after being made whatever
-  the state, and with the sender's account (`ops.retention.purge_closed_reports`,
-  `purge_old_reports`, `erase_user`). The privacy page states the numbers from
-  `web.reports`.
-- Erasure of a person (`readablestem users delete EMAIL --yes`, or the person's own "Delete my
-  account", `ops.retention.erase_user`)
-  removes their jobs, blobs, review edits, courses and notation, events, sign-in identities,
-  quota rows (with the person's daily model spend) and the user. Only content-free aggregates and
-  global daily spend remain, and one ledger row (`erasure_ledger`: a SHA-256 of the random user id
-  and the time) so that restoring a backup can erase the account again (`readablestem ops
-  replay-erasures`, docs/operations.md "Backups and restore"). The ledger cannot be turned back into
-  a person; its limit is the window after the newest dump if the whole database is lost. A test
-  fails when a table with a user id is added without being listed there.
-- **What deletion does not reach:** Postgres keeps dead rows until vacuum; the daily database
-  backups hold every document that existed when they ran (the `backup` service on Railway keeps
-  the last 6 dumps, no point-in-time recovery, so up to about a week after a deletion); Railway's
-  own request logs hold URLs (job ids, and for one moment an OAuth `code`) and client
-  addresses, for a time that depends on the plan; and the model provider's copy (below).
+- The program can have the system's loader run a file it wrote. That code is held by the same rules, but it
+  can touch memory fast, up to the 2 GB, before the check every 0.1 s sees it. Disk is bounded by the same
+  check.
+- For up to 0.05 s it can have more tasks than allowed.
+- The list of refused calls is a deny-list. A call that a later kernel adds is allowed until it is listed.
+- It can see that a file exists, with its size and owner, but not read it.
+
+`tests/test_source_escapes.py` runs hostile TeX through both backends with the lint off.
+
+## Output escaping
+
+Jinja's autoescape is on for every template. Everything from a model or a document that reaches the
+converted file is escaped or rebuilt from a parsed tree: MathML from an allowlist (`web/mathml.py`), link
+targets only http, https or mailto, LaTeX checked against a list of commands before it is converted. Never
+paste a string from a document into HTML. `tests/test_audit_escaping.py` fills every text field with hostile
+markup.
+
+**Instructions in a document.** A PDF's text reaches the model inside a fenced field, text a person cannot
+see is dropped ([layout.md](layout.md)), and the model has no tools. But the page reader writes
+whole pages, so an instruction printed in a file can change that document's own result, and nobody may be
+asked about it. It reaches no other document or account.
+
+## Privacy, retention and erasure
+
+- **Logs** carry event names, ids, counts and codes: never a file name, an address, document text or an
+  exception's message, which can quote the text. Log through `logsafe.log_event`.
+  `tests/test_audit_privacy.py` sends marked documents through the whole app and looks for the marks.
+- **Retention** is 24 hours after the last work, 7 days if the owner chooses, or 30 days with their
+  agreement. The table of everything that is stored and when it goes is in
+  [operations.md](operations.md), "Retention". What is kept in memory goes with the document, or within
+  minutes when another process deleted it.
+- **Erasure** (`ops.retention.erase_user`, the same for "Delete my account" and `users delete`) removes every
+  row that names the person. A test fails when a table with a user id is not covered. One row of the erasure
+  ledger stays, a hash of the random user id, so that restoring a backup can erase the person again.
+- **What deletion does not reach:** dead rows until Postgres vacuums, the last 6 daily backups (about a
+  week, longer while new ones fail), Railway's request logs with addresses and document ids, and the model
+  provider's copy.
 
 ### Where document data goes
 
 | Recipient | What | How long |
 |---|---|---|
-| Railway (the web service, Railway Postgres and the `backup` volume) | The PDF, results and HTML while retained; sessions; logs without content | Until the retention time; backups up to about a week more |
-| The model provider, Anthropic | What `web/recipients.py` `sent_material` lists for the settings: always, images cut from the page (equations, figures and tables) with a short fenced piece of nearby text, a course's notation for a document of that course, and the review screen's regions and table cells (below); a picture of each scanned or handwritten page with `FEATURE_IMAGE_PAGES`; a picture of each whole page with its lines of text as a numbered list; a picture of each page the page reader takes, with its text layer, and a 400 dpi close-up of a figure that needs one, with `FEATURE_PAGE_READER` (the same provider, on the page reader's own model; whole typed pages that hold math, also when they have handwriting or a picture on them; scanned or handwritten pages only with `FEATURE_IMAGE_PAGES` and `PAGE_READER_SCANS`; every other typed page with something on it only with `PAGE_READER_TYPED_PAGES`, which has its own row, `page_reader_typed`; `docs/page-reader.md`); with `FEATURE_SECOND_LOOK`, the picture of each page the reader took once more, with the finished page's words (the row `second_look`). No file name, no email, not the PDF file. A production start is refused while a setting that sends one of these is on and the privacy page does not state it with its date, or before the day the page says the sending starts (`ops.launch.sent_material_problems`) | Per Anthropic's published policy, deleted from its systems within 30 days (longer for material its safety systems flag); zero retention only by agreement |
+| Railway (the web service, Postgres, the backup volume) | The upload, the results, sessions, logs without content | Until the deletion time; in backups about a week more |
+| Anthropic, the model provider | What `sent_material` in `web/recipients.py` lists for the settings (below) | Per its published policy, deleted within 30 days; longer for what its safety systems flag |
 
-Two review actions send the model provider the same kind of material after the conversion has
-finished (T3-5, T3-11): marking a region of a page as an equation sends its image with the
-short fenced piece of nearby text, and "Read this cell with the model" sends the cell's image.
-Nothing else leaves the server, they are the same "what is sent" as the table above, and they
-are under the same spend caps (docs/web.md, "What the model costs here").
+Always sent: pictures of equations, figures and tables with a little nearby text, the course's notation, and
+what a reviewer asks to be read. `FEATURE_IMAGE_PAGES` sends a picture of each scanned or handwritten page.
+`FEATURE_PAGE_READER` sends a picture of whole pages with their text, and a close-up of figures that need
+one; `PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES` name the scanned and the typed pages among them.
+`FEATURE_SECOND_LOOK` sends each of those pages once more with the finished page's words. No file name, no
+address and not the PDF file itself. There is no agreement for zero retention, and documents are not used
+for training.
 
-The privacy page's wording for the model provider is the beta wording.
-What is known as of the audit is above; re-read the provider's policy page on the day of
-launch. No zero-data-retention agreement is requested for the beta. A document deleted here
-can remain at the provider for up to 30 days.
+**A setting that sends something new needs its row in `MATERIALS` first.** Production refuses to start
+while a setting that is on is not stated on the privacy page with its date, or before the day the page gives
+for its start (`ops.launch.sent_material_problems`).
+
+## Rotating the session secret
+
+`SESSION_SECRET` signs the session cookie. To change it without signing everyone out:
+
+1. Make a new value: `python -c 'import secrets; print(secrets.token_urlsafe(48))'`.
+2. Set `SESSION_SECRET_PREVIOUS` to the old value (several, separated by commas, if you rotate again before
+   step 4), set `SESSION_SECRET` to the new one, and redeploy. Cookies signed with either are accepted. Each
+   must have at least 32 characters.
+3. Wait 7 days, the life of a cookie.
+4. Remove `SESSION_SECRET_PREVIOUS` and redeploy.
+
+**If the secret leaked,** do not wait: set the new one with `SESSION_SECRET_PREVIOUS` unset. Every session
+ends.
+
+Either way the secret is also a key for three things that accept only the current one. Pages that are open
+lose the addresses of their large pictures until they are loaded again. A repeated upload is no longer
+counted as the same file in the usage events. A person who deleted their account today and signs up again
+starts the day afresh.
+
+A leaked provider key: make a new one, change the variable on the service, then delete the old key at the
+provider.
 
 ## Residual risks, accepted for the beta
 
-- Word and PowerPoint input puts LibreOffice, a large C++ program, in front of files from
-  the internet. The checks, the limits and the unreachable proxy reduce that and do not remove
-  it: a bug in LibreOffice's own parsers is contained by the child's confinement, limits and
-  timeout, not prevented. Turning `OFFICE_INPUT_ENABLED` off, or not installing LibreOffice
-  (the production image does not unless built with it), removes the exposure.
-- Rate limits and the upload gate are per instance and in memory.
-- LaTeX source (when `FEATURE_LATEX_SOURCE` is on) puts LaTeXML, a Perl program, in front of files from the
-  internet. The sandbox contains it; a flaw in bubblewrap or in the kernel's namespaces is not
-  prevented by anything here. The lint is not a defence. The image has the distribution's LaTeXML, so
-  a security update of it arrives with the next build (`apt`, not pinned).
-- `/healthz/ops` is public and has no rate limit: it reads two rows and a sum of stored sizes, and answers with the status word `ok` or `stale` and nothing else (no task name, no count, no path, no version). Which task is late, the stored and allowed megabytes and the last sandbox probe result (`sandbox`: check names and one-word answers) are admin only (`/admin/health`, the admin page), so an outside reader learns neither which isolation layers exist nor when a backup stopped. Scheduled-task failures are found by a GitHub Actions job
-  that stops after 60 days without a commit to the public repository, unless re-enabled.
-- The session cookie is readable by its owner (signed, not encrypted).
-- A copy of the converted HTML opened from disk has no CSP; it is built to need none.
-- Ingress is the public internet; nothing here is behind an identity-aware proxy.
-- Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept;
-  the newest good one stays longer while new ones fail),
-  and at the model provider for up to 30 days.
-- Prompt injection in a PDF can remove or change any text of that document's result (not leak or act), and the tool may ask nobody about it.
-- A compromised parser child (`sandbox.confined`, "Uploads and abuse limits") still runs as the
-  web process's user. It can connect to a pathname Unix socket that user may open (none is
-  served in the image), and LibreOffice's child can make socket files in `/tmp`; before
-  Landlock ABI 6 it could signal the user's processes; it can
-  read the system trees, the interpreter's folders and the model folder; the conversion child
-  of a LaTeX or Word source job can write in this process's cgroup folder (its own sandbox
-  makes its cgroup there). Its CPU, memory and time are bounded by its own limits, as before.
-  Where Landlock or seccomp is missing the child starts unconfined; the probe fails there.
-- pandoc run on our own HTML for the Word export (`pipeline/export_docx.py`) is not confined:
-  its input is the converted HTML, not the upload, and pandoc is written in a memory-safe
-  language.
-- The Google binding (`sub` per address) holds from the migration (d2b6e8a41c57) for a user
-  with no linked address. For a user who has one, the migration cannot tell which address an
-  older identity row signed in with. Until that account signs in again (its row then takes the
-  address), a Google account that is not already the user's is refused on every one of their
-  addresses. An admin who removes one of the linked addresses clears such rows, and each address
-  is then bound at its next Google sign-in: do that when the older account no longer exists.
+- LibreOffice and LaTeXML are large programs in front of files from the internet. Confinement contains a flaw
+  in them and does not prevent it. `OFFICE_INPUT_ENABLED` and `FEATURE_LATEX_SOURCE` turn them off.
+- A flaw in the kernel, in Landlock, in seccomp or in bubblewrap is outside every layer here. The Landlock
+  backend's own gaps are listed above.
+- A parser child that is taken over still has the web process's user. It can read the system's folders and
+  the model files, and use its own allowance of time and memory.
+- An instruction printed in a document can change that document's result without anybody being asked.
+- Rate limits and the upload gate are in memory, for each instance.
+- `/healthz/ops` is public and has no rate limit. It answers one word; what is late is shown to admins only.
+- A scheduled GitHub job finds a scheduled task that stopped, and GitHub turns such jobs off after 60 days
+  without a commit to the public repository.
+- The session cookie can be read by its owner. A converted page opened from disk has no policy header; it is
+  built to need none.
+- pandoc makes the Word export from our own HTML without the sandbox.
+- Deleted documents stay in backups for about a week and at the model provider for up to 30 days.
+- A person with a linked address whose Google account was recorded before addresses were bound must sign in
+  with it once before their other addresses accept a new account.
 
-## How to report a problem
+## Checking a change
 
-Follow [SECURITY.md](../SECURITY.md): GitHub private vulnerability reporting first, otherwise
-email the address given there with "ReadableSTEM security" in the subject. Test against a local
-checkout, use a synthetic PDF, and do not touch other people's documents. If you find a
-document of yours somewhere it should not be, say which page it was on and when; the
-maintainer can then check the logs, which hold ids and times but never content.
+The audits are `tests/test_audit_*.py` (access, CSRF, headers, escaping, uploads, privacy, limits),
+`tests/test_job_shares.py` (every document route for every kind of person),
+`tests/test_sandbox*.py` and `tests/test_source_escapes.py`. The files made to hurt the app are in
+`tests/workflows/hostile_set.py`, each with the one way it must end; add a file there when you find a new
+way to hurt it. On a server, run `readablestem ops sandbox-probe`.

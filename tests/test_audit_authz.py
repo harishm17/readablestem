@@ -1,9 +1,9 @@
 """Launch audit: who may call which route.
 
-The expected table below is the source of the "Routes and who may call them" section of
-docs/security.md. A route added without a line here fails the first test, so a new route is
-classified (public, user, admin, cron) on purpose. The other tests check the table against
-the running app: anonymous visitors, a second user (IDOR) and a non-admin.
+The table below is the list of every route and who may call it. A route added without a line here
+fails the first test, so a new route is classified (public, user, admin, cron) on purpose.
+The other tests check the table against the running app: anonymous visitors, a second user (IDOR)
+and a non-admin.
 """
 
 from __future__ import annotations
@@ -300,7 +300,7 @@ def test_every_route_is_classified(site):
         for method in route.methods
         if method not in {"HEAD", "OPTIONS"}
     }
-    assert actual == set(ROUTES), "classify new routes in ROUTES (and docs/security.md)"
+    assert actual == set(ROUTES), "classify new routes in ROUTES"
 
 
 def anonymous_response(env, method: str, path: str):

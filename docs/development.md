@@ -69,7 +69,7 @@ Jobs, by check name:
 | `CI passed` | Fails if any job failed, was cancelled, or was skipped without `tested` saying so; if any collected test ran in no shard or in two; or if a route of the app gave no test its own answer. Require this one in branch protection |
 
 The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate` in two shards, `gitleaks`) are described in
-[operations.md](operations.md) and in the comments of `ci.yml`. Branch protection is not configured on the repo today.
+the comments of `ci.yml`. Branch protection is not configured on the repo today.
 
 **Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
 3.14 the `static` job compiles every Python file and imports every module of the package,

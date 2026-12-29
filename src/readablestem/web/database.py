@@ -129,8 +129,8 @@ def require_migrated(engine: Engine) -> None:
     A database at a revision this image does not know was migrated by a newer release.
     That is allowed (logged as `schema_ahead`): rolling back to an older revision, or the
     old revision restarting between a ship's `migrate` and `service` steps, must work for
-    the additive migrations docs/deploy.md asks for. Running old code against a schema
-    whose newer migration removed something it uses is not detected here; deploy.md says
+    the additive migrations docs/deploy-railway.md asks for. Running old code against a schema
+    whose newer migration removed something it uses is not detected here; deploy-railway.md says
     such a rollback needs a backup restore.
     """
     current = current_revisions(engine)

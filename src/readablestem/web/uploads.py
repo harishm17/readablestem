@@ -23,11 +23,11 @@ Uploads are untrusted bytes from the internet, so:
   not been measured). The probe child reads it from a pipe. So each costs about three times its
   size: with the defaults (3 at once, up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most
   about 925 MB when all three are as large as allowed, and near 100 MB for ordinary 5 to 10 MB
-  files, however many requests arrive at once; see docs/deploy-railway.md, "Request size", for
-  the memory to allow. Over the limit the user gets a short "try again in a moment" page before
-  any of the body is read. The next PDFs of an upload are checked in the places no upload uses,
-  all but one (`ChecksAhead`). No more than `MAX_CONCURRENT_UPLOADS` files are checked at once,
-  theirs included (`UploadGate.checking`).
+  files, however many requests arrive at once; see docs/deploy-railway.md, "Memory, CPU and
+  request size", for the memory to allow. Over the limit the user gets a short "try again in a
+  moment" page before any of the body is read. The next PDFs of an upload are checked in the
+  places no upload uses, all but one (`ChecksAhead`). No more than
+  `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """

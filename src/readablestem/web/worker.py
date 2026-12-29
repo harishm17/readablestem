@@ -208,7 +208,7 @@ DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
 # page for the model calls, with retries and fallback. Generous for real documents; it is
 # there so a hung conversion cannot hold the worker for ever. Not a setting yet; tune it
-# here. Measured on 1 vCPU (docs/deploy.md, "Sizing"): 30 dense pages on Claude took 42-51 s
+# here. Measured on 1 vCPU: 30 dense pages on Claude took 42-51 s
 # (1.4-1.7 s a page), so 30 pages get 18 minutes, 20 times the measurement. It was 300 s
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0

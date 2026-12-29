@@ -1,8 +1,7 @@
 # Documentation index
 
 The [README](../README.md) is the short version. This page says which document answers
-which question. The docs are long because they record how each number and each rule was
-arrived at; read them by question, not front to back.
+which question. Read them by question, not front to back.
 
 **Start here**
 
@@ -100,8 +99,7 @@ Each decision record ends with its consequences.
 
 | Question | Read |
 |---|---|
-| How is it deployed today (Railway), and how is a deploy rolled back? | [deploy-railway.md](deploy-railway.md) |
-| How were the spend limits, the sizing and the content settings chosen, and how are the sign-in clients set up? | [deploy.md](deploy.md) |
+| How is it deployed (Railway), released and rolled back, how are the sign-in clients set up, and why are the spend limits and sizes what they are? | [deploy-railway.md](deploy-railway.md) |
 | What runs on a schedule, and what do I do when something breaks? | [operations.md](operations.md) |
 | How do I report a vulnerability? | [../SECURITY.md](../SECURITY.md) |
 
