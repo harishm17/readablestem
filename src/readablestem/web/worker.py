@@ -2031,7 +2031,8 @@ class Worker:
             if old_pdf is None or new_pdf is None or not all(pages):
                 return {}
             self._beat(attempt)
-            until = time.monotonic() + self.lease_s / 2
+            beaten = time.monotonic()
+            until = beaten + self.lease_s / 2
             drawn = (
                 zip(asked, carry_snapshot.looks_of(pdf, [(p, None) for p in asked]), strict=True)
                 for pdf, asked in zip((old_pdf, new_pdf), pages, strict=True)
@@ -2041,6 +2042,9 @@ class Worker:
                     known.update([page] if page else [])
                 if time.monotonic() > until or attempt.cancelled.is_set():
                     return {}
+                if time.monotonic() - beaten >= self.lease_s / 12:  # a Cancel is seen soon
+                    self._beat(attempt)
+                    beaten = time.monotonic()
         except Exception as exc:
             log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
             return {}
