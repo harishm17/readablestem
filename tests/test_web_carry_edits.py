@@ -259,6 +259,10 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     page = text_of(web.browser.get(f"/jobs/{web.first}").text)
     assert "1 item changed since the earlier version" in page
     assert "Page 1: words you changed" in page
+    # A reading the person confirmed is not replaced by another one without a question.
+    decide(web, web.first, "p1-e2", action="accept")
+    fix, _ = convert_again(read_whole(r"\beta"))
+    assert (fix.status, fix.equation.latex) == (Status.NEEDS_REVIEW, r"\beta")
 
 
 def test_a_revision_lists_each_change_it_could_not_make_again_by_name_and_page(web):

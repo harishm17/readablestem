@@ -132,6 +132,7 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
         for r in rows
         if (row := carry_edits.edit_row(r.element_id, r.action, r.before, r.after)) is not None
     ]
+    earlier = Earlier(result, crops, source.filename, own, source.id, edits)
     decided = carry_places.decided_without_picture(result, crops)
     changes = session.execute(
         select(ReviewEdit.element_id, ReviewEdit.before, ReviewEdit.after)
@@ -140,9 +141,12 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
             ReviewEdit.element_id.in_([f.element_id for f in decided]),
         )
         .order_by(ReviewEdit.created_at.desc(), ReviewEdit.id.desc())
-    )
-    readings = carry_places.tool_readings(decided, (tuple(row) for row in changes))
-    return Earlier(result, crops, source.filename, own, source.id, edits, readings=readings)
+    ).all()
+    try:
+        earlier.readings = carry_places.tool_readings(decided, (tuple(row) for row in changes))
+    except Exception as exc:  # without them these equations ask again; the conversion is kept
+        log_exception(logger, "carry_readings_failed", exc, job_id=source.id)
+    return earlier
 
 
 # --------------------------------------------------------------------------- at the upload

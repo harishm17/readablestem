@@ -109,6 +109,8 @@ class CarryReport:
     new: list[str] = field(default_factory=list)
     # Earlier decisions whose item is no longer in the document.
     removed: int = 0
+    # The 1-based pages of the earlier version they were on.
+    removed_pages: list[int] = field(default_factory=list)
     # Edits to words, headings, added pictures and equations and pages left out (T3-5,
     # T3-16, `web.carry_edits`): the ids they were put on in the new document, and how many
     # earlier ones were not carried because the item they were made on changed.
@@ -124,6 +126,7 @@ class CarryReport:
             "changed": self.changed,
             "new": self.new,
             "removed": self.removed,
+            "removed_pages": self.removed_pages,
             "edits": self.edits,
             "edits_dropped": self.edits_dropped,
             "edits_not_applied": [list(item) for item in self.edits_not_applied],
@@ -139,6 +142,8 @@ class CarryReport:
             return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
         removed = data.get("removed")
+        pages = data.get("removed_pages")
+        pages = pages if isinstance(pages, list) else []
         dropped = data.get("edits_dropped")
         held = data.get("edits_not_applied")
         not_applied: list[tuple[str, int | None]] = []
@@ -156,6 +161,7 @@ class CarryReport:
             changed=ids("changed"),
             new=ids("new"),
             removed=removed if isinstance(removed, int) and removed > 0 else 0,
+            removed_pages=[p for p in pages if isinstance(p, int)],
             edits=ids("edits"),
             edits_dropped=dropped if isinstance(dropped, int) and dropped > 0 else 0,
             edits_not_applied=not_applied,
@@ -560,7 +566,6 @@ def carry_decisions(
             if not there.pending:
                 there.status, there.reviewed, there.review = Status.NEEDS_REVIEW, False, "required"
                 triage.stamp([there])
-                review._recount(new)
             continue
         element = old_elements[old_id]
         place = max(
@@ -576,6 +581,9 @@ def carry_decisions(
             report.changed.append(place[1])
         else:
             report.removed += 1
+            report.removed_pages = sorted({*report.removed_pages, element.page + 1})
+    if report.changed:
+        review._recount(new)
     # Waiting items with nothing like them before.
     already = {*report.changed, *report.suggestion_changed}
     report.new = [n for n in waiting_new if n not in already]
@@ -584,11 +592,9 @@ def carry_decisions(
 
 def _settled_by(old: Fix, new: Fix) -> bool:
     """Does the other reading the tool now has of an equation leave nothing to ask: the tool is
-    sure of it, and it is what the person had typed, or they had only accepted the old one?"""
-    if new.pending or old.status is Status.REJECTED:
-        return False
-    only_accepted = old.status is Status.ACCEPTED and not old.by_hand
-    return only_accepted or _proposal(old) == _proposal(new)
+    sure of it, and it is what the person had typed?"""
+    decided = old.status is not Status.REJECTED and not new.pending
+    return decided and _proposal(old) == _proposal(new)
 
 
 def _put_decision(target: Fix, source: Fix) -> None:
@@ -641,6 +647,7 @@ class CarrySummary:
     removed: int
     changed_ids: list[str]
     new_ids: list[str]
+    removed_pages: list[int]
     waiting: int  # of the changed and new ones, how many are still waiting now
     edits: int = 0  # edits to words, headings, added items and pages left out, carried
     edits_dropped: int = 0  # earlier edits whose item changed: to be made again
@@ -675,6 +682,7 @@ def summary(report: CarryReport, result: DocumentResult) -> CarrySummary:
         removed=report.removed,
         changed_ids=changed_ids,
         new_ids=list(report.new),
+        removed_pages=report.removed_pages,
         waiting=len(waiting),
         edits=len(report.edits),
         edits_dropped=report.edits_dropped,
