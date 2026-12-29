@@ -21,6 +21,9 @@
 - After a release that changes the student page, the first person to open an earlier document no longer waits while its
   file is made again: from ten minutes after its start the server makes these files when it has nothing else to do. A
   100-page file opens in 0.2 seconds, not 2.5.
+- After a release, My documents opens at once also for somebody with many documents: what it says of each is made
+  again beforehand, from one minute after the server's start, when there is nothing else to do. With 38 documents
+  the first view takes under 0.05 seconds, not 1.8.
 - A page with a heat map or another drawing of thousands of filled shapes is laid out in about a second, not in
   sixteen (10,000 shapes).
 - A page that is one large table with a border round each cell, as a printed spreadsheet has, converts two to six

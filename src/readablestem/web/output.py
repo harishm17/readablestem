@@ -45,7 +45,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 
-from sqlalchemy import func, or_, update
+from sqlalchemy import ColumnElement, func, or_, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 from starlette.requests import Request
@@ -253,6 +253,19 @@ def moves(job: Job) -> tuple[str, int, int, int]:
     return job.status, job.attempts or 0, job.result_version or 0, job.output_version or 1
 
 
+def as_read(job_id: str, made_from: tuple[str, int, int, int]) -> tuple[ColumnElement[bool], ...]:
+    """The condition of a write that was made from a stored result: the row is still as it was
+    read (`made_from`: `moves`, taken no later than the result was)."""
+    status, attempts, result_version, output_version = made_from
+    return (
+        Job.id == job_id,
+        Job.status == status,
+        Job.attempts == attempts,
+        Job.result_version == result_version,
+        Job.output_version == output_version,
+    )
+
+
 def store_file(
     session: Session,
     job: Job,
@@ -272,7 +285,6 @@ def store_file(
     a decision (`decoration.settle`): the gate then answers for this file, not the one before.
     `unasked`: nobody has asked for the file. One that changes what the list says of the document is
     then left for the person who opens it, so that no document changes its state on its own."""
-    status, attempts, result_version, output_version = made_from
     still_open, title = documents.list_facts(result, job.filename)
     facts = None if still_open else states.finished_facts(result)
     if unasked and (
@@ -298,11 +310,7 @@ def store_file(
         session.execute(
             update(Job)
             .where(
-                Job.id == job.id,
-                Job.status == status,
-                Job.attempts == attempts,
-                Job.result_version == result_version,
-                Job.output_version == output_version,
+                *as_read(job.id, made_from),
                 or_(Job.html_stale, func.coalesce(Job.html_version, 0) < RENDER_VERSION),
             )
             .values(**made)

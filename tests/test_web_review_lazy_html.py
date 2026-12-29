@@ -569,6 +569,68 @@ def test_a_file_that_cannot_be_made_ahead_is_left_as_it_is(site, monkeypatch, me
         assert site.job(site.job_id).html_version == assemble.RENDER_VERSION
 
 
+def facts_made_by(site: Site, stamp: str, **said) -> None:
+    """The facts the lists read, as another release left them."""
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, site.job_id)
+        assert job is not None and job.state_facts
+        job.state_facts = {**job.state_facts, "by": stamp, **said}
+
+
+@pytest.mark.parametrize("where", ["in a child", "small, so in the worker"])
+def test_an_idle_worker_makes_what_the_lists_read_current_after_a_release(site, monkeypatch, where):
+    """The first list then reads no stored result. Only what an earlier release made is renewed,
+    and only while the document would be shown the same and nobody has changed it; the next view
+    of the list does the rest."""
+    from readablestem.web import older_facts
+
+    if where == "in a child":
+        monkeypatch.setattr(older_facts, "SMALL", 0)
+    ready = decided(site.job(site.job_id).result_json)
+    store(site, ready)
+    current = everything(site)
+    waits = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waits.pdf"))
+    facts_made_by(site, "0.5.9/1")
+    worker = idle_worker(site)
+    assert not worker.renew_older_facts()
+    assert worker.run_once() == waits
+    assert worker.renew_older_facts() and everything(site) == current
+    assert not worker.renew_older_facts()
+
+    for stamp, said in (("999.0.0/1", {}), ("0.5.9/1", {"remains": "Said otherwise before."})):
+        facts_made_by(site, stamp, **said)
+        left = everything(site)
+        worker = idle_worker(site)
+        while worker.renew_older_facts():
+            pass
+        assert everything(site) == left
+        assert site.browser.get("/app").status_code == 200
+        assert everything(site) == current
+
+    real = older_facts.renewed
+
+    def answered():
+        store(site, ready)
+        facts_made_by(site, "0.5.9/1")
+
+    def file_made_by_the_release_before():  # still running: no version moves, nor its stamp
+        facts_made_by(site, "0.5.9/1", remains="Said by the file it made.")
+
+    for change in (answered, file_made_by_the_release_before):
+        after: list[dict] = []
+
+        def meanwhile(*args, change=change, after=after, **kwargs):
+            made = real(*args, **kwargs)
+            change()
+            after.append(everything(site))
+            return made
+
+        facts_made_by(site, "0.5.9/1")
+        monkeypatch.setattr(older_facts, "renewed", meanwhile)
+        assert idle_worker(site).renew_older_facts()
+        assert after == [everything(site)]
+
+
 def test_a_title_set_while_many_wait_for_the_file_costs_one_more_render(site, monkeypatch):
     from readablestem.web import output
     from readablestem.web import review as review_rules

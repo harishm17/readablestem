@@ -1488,7 +1488,16 @@ SQLAlchemy set event in `web/db.py`), and filled in the first time the list sees
 them. What the state of a finished job with nothing open reads of its result is stored the same way in
 `jobs.state_facts` (`states.finished_facts`), so the list, the batch page, the course page and the
 admin queue count name that state with `states.state_of` and load no result. A document whose facts say
-it has something to word, or that has an outcome code, has its result read. `list_version` (from the
+it has something to word, or that has an outcome code, has its result read. Facts are read only by the
+release that made them (`states.facts_stamp`: the pipeline and render versions). After a release that
+raises either, an idle worker makes them again, from one minute after its start and the document last
+opened or finished first (`Worker.renew_older_facts`; `older_facts_renewed` when it is through), so the
+first list does not read every result. It works under the conditions of the older files ("The
+finished file" below). A result of up to 256 KB (about 6 pages) is read in the web process, in about
+10 ms, and a larger one in a confined child (`web/older_facts.py`). Only the facts are written, and
+only if the row is as it was read. Left to the next view of a list, which makes them as before: a
+document whose number of open decisions, title or facts this release would give otherwise, and facts
+of a later release. `list_version` (from the
 jobs' own columns) answers 204 when nothing changed, otherwise the whole list is swapped. Every link has
 a stable id, so htmx puts focus back on the same link; the list is not a live region, but the tab title
 follows it. Without JavaScript a link does the same.
@@ -2038,7 +2047,8 @@ out, whichever worker notices first.
   the requeue UPDATEs run, and the daily budget is looked at only when a job waits.
   From ten minutes after a start, an idle turn of the first worker also makes one file that an older renderer made
   again (`Worker.remake_older`, "The finished file" below), until none is left; from then on that
-  costs nothing.
+  costs nothing. From one minute after a start it also renews what the lists read of one document
+  (`Worker.renew_older_facts`, "My documents"), so where both are left they take turns.
 - **Daily budget spent.** While less than the largest single model call is left under
   the daily cap (the same threshold as the upload gate), the worker claims nothing and
   logs `claims_paused` once (`claims_resumed` when it starts again). Queued jobs wait,
