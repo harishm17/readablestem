@@ -466,8 +466,7 @@ RETRY_REFUSED = {
     "not_stopped": (
         409,
         "Nothing to try again",
-        "This document is not stopped: it has finished completely, so it can be used as it is. "
-        "Nothing was changed.",
+        "The document has finished, or its file cannot be converted as it is. Nothing was changed.",
     ),
     "too_many_active": (
         429,
