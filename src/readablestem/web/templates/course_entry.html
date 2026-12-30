@@ -10,20 +10,21 @@
 <h1>Edit {{ entry.words }}</h1>
 {% include "_error_summary.html" %}
 {% call form("course.save_entry", "/courses/" ~ course.id ~ "/entries/" ~ entry.id, {"novalidate": true}) %}
+  <input type="hidden" name="was" value="{{ mark_of(entry.symbol, entry.meaning, entry.note) }}" data-draft-was>
   {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), hint="In words, in LaTeX or as the character: " ~ examples ~ ".") %}
-    <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" value="{{ values.get('symbol', '') }}"{{ aria }}>
+    <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" data-edit-field value="{{ values.get('symbol', '') }}"{{ aria }}>
   {% endcall %}
   {% call(aria) field("meaning", "What it means", error=field_errors.get("meaning")) %}
-    <select id="meaning" name="meaning"{{ aria }}>
+    <select id="meaning" name="meaning" data-edit-field{{ aria }}>
       {% for value, label in meanings.items() %}<option value="{{ value }}"{% if values.get("meaning") == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   {% endcall %}
   {% call(aria) field("note", "Note (optional)", error=field_errors.get("note"), hint="Only for you, such as “displacement”.") %}
-    <input type="text" id="note" name="note" maxlength="200" autocomplete="off" value="{{ values.get('note', '') }}"{{ aria }}>
+    <input type="text" id="note" name="note" maxlength="200" autocomplete="off" data-edit-field value="{{ values.get('note', '') }}"{{ aria }}>
   {% endcall %}
   <ul class="actions">
     <li><button type="submit" class="button">Save</button></li>
-    <li><a href="/courses/{{ course.id }}">Cancel</a></li>
+    <li><a href="/courses/{{ course.id }}" data-forget-draft>Cancel</a></li>
   </ul>
 {% endcall %}
 

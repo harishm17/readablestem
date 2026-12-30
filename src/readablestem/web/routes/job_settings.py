@@ -38,7 +38,7 @@ from readablestem.web.deps import (
     require_csrf,
     say_also,
 )
-from readablestem.web.forms import submit_once
+from readablestem.web.forms import changed_since, submit_once
 from readablestem.web.intake import MAX_LIVE_JOBS_PER_USER, live_job_count
 from readablestem.web.logsafe import log_event
 from readablestem.web.review import (
@@ -70,9 +70,16 @@ router = APIRouter()
 
 
 def _job_page_with_errors(
-    request: Request, job_id: str, user: CurrentUser, field: str, message: str, typed: str
+    request: Request,
+    job_id: str,
+    user: CurrentUser,
+    field: str,
+    message: str,
+    typed: str,
+    *,
+    status: int = 400,
 ) -> Response:
-    """The job page again, status 400, with `message` under `field` and `typed` kept."""
+    """The job page again with `message` under `field` and `typed` kept."""
     job = load_job_status(request, job_id, user)
     context: dict[str, Any] = status_context(request, job) | {"auto_reload": False}
     context["course"] = _job_course(request, job_id, user, job)
@@ -81,7 +88,7 @@ def _job_page_with_errors(
     context["errors"] = [{"field_id": field, "message": message}]
     context["field_errors"] = {field: {"field_id": field, "message": message}}
     context["typed"] = {field: typed}
-    return render(request, "job.html", context, status_code=400)
+    return render(request, "job.html", context, status_code=status)
 
 
 def _remake_html(
@@ -112,10 +119,15 @@ def _remake_html(
 @router.post("/jobs/{job_id}/title", dependencies=[Depends(require_csrf)])
 @submit_once("job.title")
 def set_title(
-    request: Request, job_id: str, user: UserDep, title: Annotated[str, Form()] = ""
+    request: Request,
+    job_id: str,
+    user: UserDep,
+    title: Annotated[str, Form()] = "",
+    was: Annotated[str, Form()] = "",
 ) -> Response:
     """The title students hear. Empty, or the title the file would have anyway, means "the
-    one read from the PDF" (no choice stored)."""
+    one read from the PDF" (no choice stored). A title saved after this form was drawn is
+    shown first (`was`, `forms.changed_since`); saving again replaces it."""
     ctx = get_ctx(request)
     try:
         typed = titles.clean_title(title)
@@ -131,17 +143,32 @@ def set_title(
         # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
         # A notice lives in the session cookie, which carries no content (`deps.flash`), so
         # it points at the title box, which shows the title, instead of quoting it.
+        saved_form = f"/jobs/{owned_id}/title"
         empty = "" if typed else "An empty title uses the file's own title, now in the title box."
         if chosen == job.title_override:
             same = f"{empty} That is already the title students hear." if empty else ""
-            flash(request, same or "The title is already set to that.", undo=False)
+            flash(
+                request, same or "The title is already set to that.", undo=False, saved=saved_form
+            )
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
-        job.title_override = chosen
-        _remake_html(session, job, output.TITLE)
-        say_also(request, retention.restart_clock_and_say(job, ctx.settings))
+        newer = (job.title_override or own_title) if changed_since(was, job.title_override) else ""
+        if not newer:
+            job.title_override = chosen
+            _remake_html(session, job, output.TITLE)
+            say_also(request, retention.restart_clock_and_say(job, ctx.settings))
+    if newer:
+        message = f"Not saved. The title was changed to “{newer}” since you opened this page. "
+        message += "To replace it with the title in this box, save again."
+        return _job_page_with_errors(request, job_id, user, "title", message, title, status=409)
     log_event(logger, "title_set", job_id=job_id, own=chosen is not None)
     said = empty or "The title students hear is now the one in the title box."
-    flash(request, f"{said} The HTML file was made again with it.", undo=False, kind="success")
+    flash(
+        request,
+        f"{said} The HTML file was made again with it.",
+        undo=False,
+        kind="success",
+        saved=saved_form,
+    )
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 

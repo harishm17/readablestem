@@ -491,6 +491,7 @@ def flash(
     undo: bool = True,
     edit: bool = False,
     kind: Literal["info", "success", "warning"] = "info",
+    saved: str = "",
 ) -> None:
     """One-time notice for the next page. Content-free: it lives in the session cookie.
     `kind` is what the notice says (`components/notices.html`): `success` for something saved
@@ -499,7 +500,9 @@ def flash(
     `undo` False: the notice is not about a review write, so the review screen offers no
     Undo under it (Undo would take back the write before, which the notice is not about).
     `edit`: the write was a change to a page, not a decision, so the notice does not speak of
-    decisions and its Undo is "Undo this change"."""
+    decisions and its Undo is "Undo this change".
+    `saved`: the address of the form whose text is saved now (ids only), for `app.js` to forget
+    the copy the browser tab kept of it."""
     items = list(request.session.get(SESSION_FLASH, []))
     # An action that restarted the deletion clock says the new time in its first notice
     # (`say_also`, web/retention.py).
@@ -512,6 +515,8 @@ def flash(
         entry["edit"] = True
     if kind != "info":
         entry["kind"] = kind
+    if saved:
+        entry["saved"] = saved
     items.append(entry)
     request.session[SESSION_FLASH] = items[-5:]
 

@@ -437,6 +437,17 @@ async def _submitted(request: Request, from_form: bool) -> str | None:
 Handler = Callable[..., Any]
 
 
+def mark_of(*saved: str | None) -> str:
+    """A short mark of the text a form was drawn with. The form sends it back as `was`."""
+    return hashlib.sha256(json.dumps([text or "" for text in saved]).encode()).hexdigest()[:16]
+
+
+def changed_since(was: str, *saved: str | None) -> bool:
+    """Whether the stored text is another one than when the form was drawn (a second tab), so
+    that saving would replace a newer text nobody was shown. A form without a mark is taken."""
+    return bool(was) and was != mark_of(*saved)
+
+
 def submit_once(key: str, *, from_form: bool = True) -> Callable[[Handler], Handler]:
     """Wrap the handler of the form `key` in the rule (module docstring). `from_form` False:
     the handler reads the body itself (the upload), so the token comes in the action's

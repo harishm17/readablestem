@@ -1100,14 +1100,15 @@
   if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
-/* Drafts of a decision's fields (UX review MF19), on the review screen.
+/* Drafts of typed text (UX review MF19): a decision's fields on the review screen, and the
+ * document title, the problem report, a course's name and symbols, and a new course.
  *
  * A session can end while a reviewer is typing (signed out on another device, or after
  * seven days): the decision posted then is refused, and what was typed was lost. Now what
  * is typed into a decision's fields ([data-edit-field]) is kept in this tab's
- * sessionStorage, under the form's address (ids only), and put back when that decision
- * is shown again; signing in comes back to it (web/return_to.py). A line under the field
- * says so, and the field's description includes it. When the browser has no room left for a
+ * sessionStorage, under the account's id and the form's address (ids only), and put back when
+ * that form is shown again to the same account; signing in comes back to it
+ * (web/return_to.py). A line under the field says so, and the field's description includes it. When the browser has no room left for a
  * draft, a status line under the form's first field says "This draft could not be saved on
  * this device." and the older draft is dropped, so nothing claims protection that is not
  * there.
@@ -1115,13 +1116,16 @@
  * sessionStorage belongs to this browser tab: it is never sent to the server and is gone
  * when the tab is closed. A draft is also forgotten when the decision is saved (the
  * notice after it names the item: data-saved; the last one saved is put aside until the next,
- * for Undo: data-undone), when the page is drawn with that text
- * anyway (not by a save that was refused: that text is still nowhere else), and when Sign out
+ * for Undo: data-undone; the notice after another form names its address: data-saved-also),
+ * when the page is drawn with that text anyway (not by a save that was refused: that text is still nowhere else), and when Sign out
  * is chosen in this tab. Without JavaScript nothing is kept
  * (the browser's Back button usually still has the text).
  *
- * The privacy page says so ("Cookies": unsaved review text is kept in the browser tab until
- * it is saved, the tab is closed, or you sign out there).
+ * A form that replaces a saved text carries a mark of the text it was drawn with
+ * (data-draft-was, `forms.mark_of`). The draft keeps that mark, so the server sees when a newer
+ * text was saved meanwhile, and shows it before anything replaces it.
+ *
+ * The privacy page says so ("Cookies and browser storage"): change both together.
  */
 (function () {
   "use strict";
@@ -1136,18 +1140,22 @@
   }
   if (!store) return;
 
+  // Another account in this tab has its own drafts (a page without one is signed out).
+  var ACCOUNT = document.body.getAttribute("data-account") || "";
+  var MINE = PREFIX + ACCOUNT + ":";
+
   // A form's draft is kept under its action, plus its data-draft-key where two forms
   // have one action (a table's cell form and its headers form, a paragraph's words and its
   // split, the edges of a picture on each page), so neither restores, removes or overwrites
   // the other's.
   function key(form) {
     var own = form.getAttribute("data-draft-key");
-    return PREFIX + form.getAttribute("action") + (own ? "#" + own : "");
+    return MINE + form.getAttribute("action") + (own ? "#" + own : "");
   }
 
   // Every draft kept for one action (all of its forms). `saved`: what was typed for the write
   // just made is put aside until the next one, so that Undo can bring it back.
-  var LAST = PREFIX + "last:";
+  var LAST = PREFIX + "last:" + ACCOUNT + ":";
   function each(base, act) {
     for (var i = store.length - 1; i >= 0; i--) {
       var name = store.key(i);
@@ -1155,9 +1163,9 @@
     }
   }
   function forget(action, saved) {
-    each(PREFIX + action, function (name) {
+    each(MINE + action, function (name) {
       try {
-        if (saved) store.setItem(LAST + name.slice(PREFIX.length), store.getItem(name));
+        if (saved) store.setItem(LAST + name.slice(MINE.length), store.getItem(name));
       } catch (e) { /* storage is full: it is only forgotten */ }
       store.removeItem(name);
     });
@@ -1171,17 +1179,19 @@
   function bringBack(action) {
     each(LAST + action, function (name) {
       try {
-        store.setItem(PREFIX + name.slice(LAST.length), store.getItem(name));
+        store.setItem(MINE + name.slice(LAST.length), store.getItem(name));
       } catch (e) { /* storage is full: it is not brought back */ }
       store.removeItem(name);
     });
   }
 
+  // For the page shown signed out: whose draft it is, is not known there.
   function kept(action) {
-    var base = PREFIX + action;
     for (var i = 0; i < store.length; i++) {
-      var name = store.key(i);
-      if (name === base || (name && name.indexOf(base + "#") === 0)) return true;
+      var name = store.key(i) || "";
+      if (name.indexOf(PREFIX) !== 0 || name.indexOf(PREFIX + "last:") === 0) continue;
+      var address = name.slice(name.indexOf(":", PREFIX.length) + 1);
+      if (address === action || address.indexOf(action + "#") === 0) return true;
     }
     return false;
   }
@@ -1233,6 +1243,8 @@
         changed = true;
       }
     });
+    var was = form.querySelector("[data-draft-was]");
+    if (was) draft.was = was.value;
     var failed = false;
     try {
       if (changed) store.setItem(key(form), JSON.stringify(draft));
@@ -1300,6 +1312,8 @@
       if (!refused()) store.removeItem(key(form));
       return;
     }
+    var was = form.querySelector("[data-draft-was]");
+    if (was && typeof draft.was === "string") was.value = draft.was;
     for (var open = restored[0].closest("details"); open; open = open.parentElement.closest("details")) {
       open.open = true;
     }
@@ -1317,16 +1331,25 @@
     if (saved) {
       dropLast();
       forget(saved.getAttribute("data-saved"), true);
-      // Other forms the same save settled (the page tools' text and region forms).
-      (saved.getAttribute("data-saved-also") || "").split(" ").forEach(function (action) {
+    }
+    // Other forms the same save settled (the page tools' text and region forms), and the forms
+    // of other pages (a title, a report, a course).
+    document.querySelectorAll("[data-saved-also]:not([data-undone])").forEach(function (notice) {
+      notice.getAttribute("data-saved-also").split(" ").forEach(function (action) {
         if (action) forget(action);
       });
-    }
-    var forms = [];
-    document.querySelectorAll("form [data-edit-field]").forEach(function (field) {
-      var form = field.form;
-      if (form && form.getAttribute("action") && forms.indexOf(form) < 0) forms.push(form);
     });
+    var forms = [];
+    function take(root) {
+      root.querySelectorAll("form [data-edit-field]").forEach(function (field) {
+        var form = field.form;
+        if (!form || !form.getAttribute("action") || forms.indexOf(form) >= 0) return;
+        forms.push(form);
+        restore(form);
+        form.addEventListener("input", function () { save(form); });
+        form.addEventListener("change", function () { save(form); });
+      });
+    }
     // "Cancel" beside a save button: back to the card as it was, the draft forgotten.
     document.addEventListener("click", function (event) {
       var link = event.target instanceof Element ? event.target.closest("[data-forget-draft]") : null;
@@ -1345,11 +1368,9 @@
       var heading = document.getElementById("decision-title");
       if (heading) heading.focus();
     });
-    forms.forEach(function (form) {
-      restore(form);
-      form.addEventListener("input", function () { save(form); });
-      form.addEventListener("change", function () { save(form); });
-    });
+    take(document);
+    // A document that finishes while its page is open brings its title form then.
+    document.addEventListener("htmx:load", function (event) { take(event.target); });
     // The page for a form refused because the session ended: say the text is kept.
     document.querySelectorAll("[data-draft-for]").forEach(function (hint) {
       if (kept(hint.getAttribute("data-draft-for"))) hint.hidden = false;

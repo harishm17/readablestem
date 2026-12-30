@@ -70,15 +70,15 @@
   <p class="hint" id="symbol-forms">Write it in words (“bold d”), in LaTeX (<code>\mathbf{d}</code>) or as the character itself. The note is for you only.</p>
   {% call form("course.add_entry", "/courses/" ~ course.id ~ "/entries", {"novalidate": true, "class": "field-row", "aria-labelledby": "add-heading"}) %}
     {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), describedby="symbol-forms") %}
-      <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" value="{{ values.get('symbol', '') }}"{{ aria }}>
+      <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" data-edit-field value="{{ values.get('symbol', '') }}"{{ aria }}>
     {% endcall %}
     {% call(aria) field("meaning", "What it means", error=field_errors.get("meaning")) %}
-      <select id="meaning" name="meaning"{{ aria }}>
+      <select id="meaning" name="meaning" data-edit-field{{ aria }}>
         {% for value, label in meanings.items() %}<option value="{{ value }}"{% if values.get("meaning") == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     {% endcall %}
     {% call(aria) field("note", "Note (optional)", error=field_errors.get("note")) %}
-      <input type="text" id="note" name="note" maxlength="200" autocomplete="off" value="{{ values.get('note', '') }}"{{ aria }}>
+      <input type="text" id="note" name="note" maxlength="200" autocomplete="off" data-edit-field value="{{ values.get('note', '') }}"{{ aria }}>
     {% endcall %}
     <button type="submit" class="button-secondary">Add symbol</button>
   {% endcall %}
@@ -132,8 +132,9 @@
   <h2 id="settings-heading">Rename or delete</h2>
   <div>
   {% call form("course.rename", "/courses/" ~ course.id ~ "/rename", {"novalidate": true, "class": "field-row", "aria-label": "Rename the course"}) %}
+    <input type="hidden" name="was" value="{{ mark_of(course.name) }}" data-draft-was>
     {% call(aria) field("rename", "Course name", error=field_errors.get("rename")) %}
-      <input type="text" id="rename" name="name" maxlength="200" autocomplete="off" value="{{ rename_value }}"{{ aria }}>
+      <input type="text" id="rename" name="name" maxlength="200" autocomplete="off" data-edit-field value="{{ rename_value }}"{{ aria }}>
     {% endcall %}
     <button type="submit" class="button-secondary">Rename</button>
   {% endcall %}

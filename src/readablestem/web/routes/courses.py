@@ -42,7 +42,7 @@ from readablestem.web.deps import (
     render,
     require_csrf,
 )
-from readablestem.web.forms import submit_once
+from readablestem.web.forms import changed_since, submit_once
 from readablestem.web.logsafe import log_event
 from readablestem.web.routes.job_access import NOT_FOUND, job_access
 from readablestem.web.shares import OWNER, REVIEW, ShareError
@@ -57,6 +57,16 @@ COURSE_EXISTS = "You already have a course with this name, so nothing new was ad
 # A notice lives in the session cookie, which holds no content (`deps.flash`): the notices
 # about a course say what was done, never the symbol or the course's name (the page has them).
 ENTRY_EXISTS = "This course already has that symbol with that meaning, so nothing new was added."
+# The saved text is another one than when the form was drawn (`forms.changed_since`): it is shown,
+# and a second save replaces it.
+RENAMED = (
+    "Not saved. The course was renamed since you opened this page, and its name now is at the top "
+    "of the page. To replace it with the name in this box, save again."
+)
+ENTRY_CHANGED = (
+    "Not saved. This symbol was changed since you opened this page. It is now “{symbol}”, "
+    "{meaning}, with {note}. To replace that with what is in these boxes, save again."
+)
 # The same words for a course that never existed, one that was deleted and another person's
 # (like `routes.job_access.NOT_FOUND` for a document): the page must not say which.
 COURSE_NOT_FOUND = (
@@ -95,6 +105,10 @@ def _not_saved(reason: str) -> PageError:
         "That could not be saved",
         f"Nothing was saved: {reason}. Go back to the review screen and choose again.",
     )
+
+
+def _newer(field_id: str, message: str, values: dict[str, str]) -> notation.NotationInvalid:
+    return notation.NotationInvalid([notation.FieldError(field_id, message)], values)
 
 
 def _errors(exc: notation.NotationInvalid) -> dict[str, Any]:
@@ -137,12 +151,13 @@ def create_course(request: Request, user: UserDep, name: Field = "") -> Response
         if existing is not None:
             # The course is there already (often a second click): open it, as the first
             # click did, and say nothing new was added (SW43, "identical repeat").
-            flash(request, COURSE_EXISTS, undo=False)
+            flash(request, COURSE_EXISTS, undo=False, saved="/courses")
             return RedirectResponse(f"/courses/{existing}", status_code=303)
         extra = _errors(exc) | {"values": exc.values or {"name": name}}
         return _courses_page(request, user, extra, status=422)
     log_event(logger, "course_created", course_id=course_id)
-    flash(request, "Course added. Add the symbols your course uses below.", kind="success")
+    said = "Course added. Add the symbols your course uses below."
+    flash(request, said, kind="success", saved="/courses")
     return RedirectResponse(f"/courses/{course_id}", status_code=303)  # the new row's own id
 
 
@@ -236,17 +251,24 @@ def course_page(request: Request, course_id: str, user: UserDep) -> Response:
 
 @router.post("/courses/{course_id}/rename", dependencies=[Depends(require_csrf)])
 @submit_once("course.rename")
-def rename_course(request: Request, course_id: str, user: UserDep, name: Field = "") -> Response:
+def rename_course(
+    request: Request, course_id: str, user: UserDep, name: Field = "", was: Field = ""
+) -> Response:
     try:
         with session_scope(get_ctx(request).factory) as session:
             course = _course(session, course_id, user)
             owned_id = course.id  # redirects are built from the owned row, not the request
+            if (
+                changed_since(was, course.name)
+                and notation.clean_name(name, field_id="rename") != course.name
+            ):
+                raise _newer("rename", RENAMED, {"rename": name})
             notation.rename_course(session, course, name)
     except notation.NotationInvalid as exc:
         extra = _errors(exc) | {"rename_value": exc.values.get("rename", name)}
         return _course_page(request, course_id, user, extra, status=422)
     log_event(logger, "course_renamed", course_id=course_id)
-    flash(request, "Course renamed.", kind="success")
+    flash(request, "Course renamed.", kind="success", saved=f"/courses/{owned_id}/rename")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -391,14 +413,14 @@ def add_entry(
             if notation.same_entry(course, entry) is not None:
                 # The same symbol with the same meaning and note (often a second click):
                 # nothing to add, and no error to fix (SW43, "identical repeat").
-                flash(request, ENTRY_EXISTS, undo=False)
+                flash(request, ENTRY_EXISTS, undo=False, saved=f"/courses/{owned_id}/entries")
                 return RedirectResponse(f"/courses/{owned_id}", status_code=303)
             notation.add_entry(session, course, entry)
     except notation.NotationInvalid as exc:
         extra = _errors(exc) | {"values": exc.values}
         return _course_page(request, course_id, user, extra, status=422)
     log_event(logger, "notation_added", course_id=course_id, source="user")
-    flash(request, "Symbol added.", kind="success")
+    flash(request, "Symbol added.", kind="success", saved=f"/courses/{owned_id}/entries")
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 
@@ -439,18 +461,32 @@ def save_entry(
     symbol: Field = "",
     meaning: Field = "",
     note: Field = "",
+    was: Field = "",
 ) -> Response:
     try:
         entry = notation.parse_entry(symbol, meaning, note)
         with session_scope(get_ctx(request).factory) as session:
             course = _course(session, course_id, user)
             owned_id = course.id  # redirects are built from the owned row, not the request
-            notation.update_entry(session, course, _entry(course, entry_id), entry)
+            row = _entry(course, entry_id)
+            row_id = row.id
+            stored = (row.symbol, row.meaning, row.note or "")
+            typed = (entry.symbol, entry.meaning, entry.note or "")
+            if changed_since(was, *stored) and typed != stored:
+                now = ENTRY_CHANGED.format(
+                    symbol=row.symbol,
+                    meaning=notation.MEANINGS.get(row.meaning, row.meaning),
+                    note=f"the note “{row.note}”" if row.note else "no note",
+                )
+                values = {"symbol": symbol, "meaning": meaning, "note": note}
+                raise _newer("symbol", now, values)
+            notation.update_entry(session, course, row, entry)
     except notation.NotationInvalid as exc:
         extra = _errors(exc) | {"values": exc.values}
         return _entry_page(request, course_id, entry_id, user, extra, status=422)
     log_event(logger, "notation_changed", course_id=course_id)
-    flash(request, "Symbol saved.", kind="success")
+    saved_form = f"/courses/{owned_id}/entries/{row_id}"
+    flash(request, "Symbol saved.", kind="success", saved=saved_form)
     return RedirectResponse(f"/courses/{owned_id}", status_code=303)
 
 

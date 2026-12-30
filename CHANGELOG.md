@@ -2,6 +2,11 @@
 
 ## After pipeline 0.5.46
 
+- A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
+  saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
+  looked at another page first. Only the same account sees them, which now holds for review decisions too. A title, course
+  name or symbol that was changed in another tab meanwhile is shown before it is replaced. The privacy page says what is
+  kept.
 - A LaTeX file in another encoding than UTF-8 no longer loses its letters without a word (“Café” became “Caf”). The
   conversion stops and names the file and the line. Verbatim text, code listings and bibliography files are checked too. A
   letter in a comment does not count.

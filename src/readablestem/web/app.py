@@ -301,6 +301,7 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
     # The one submit rule (SW43): the `form(key)` macro looks its key up, mints a request
     # token per drawn form and writes the busy label (`web.forms`).
     env.globals["form_row"] = forms.form_row  # ty: ignore[invalid-assignment]
+    env.globals["mark_of"] = forms.mark_of  # ty: ignore[invalid-assignment]
     env.globals["mint_request_token"] = forms.mint_token  # ty: ignore[invalid-assignment]
     env.globals["busy_label"] = forms.busy_label  # ty: ignore[invalid-assignment]
     env.globals["request_token_field"] = forms.REQUEST_TOKEN_FIELD  # ty: ignore[invalid-assignment]
