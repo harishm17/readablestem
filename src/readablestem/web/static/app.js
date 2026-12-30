@@ -1116,7 +1116,8 @@
  * when the tab is closed. A draft is also forgotten when the decision is saved (the
  * notice after it names the item: data-saved; the last one saved is put aside until the next,
  * for Undo: data-undone), when the page is drawn with that text
- * anyway, and when Sign out is chosen in this tab. Without JavaScript nothing is kept
+ * anyway (not by a save that was refused: that text is still nowhere else), and when Sign out
+ * is chosen in this tab. Without JavaScript nothing is kept
  * (the browser's Back button usually still has the text).
  *
  * The privacy page says so ("Cookies": unsaved review text is kept in the browser tab until
@@ -1136,8 +1137,9 @@
   if (!store) return;
 
   // A form's draft is kept under its action, plus its data-draft-key where two forms
-  // post to one place (a table's cell form and its headers form), so neither restores,
-  // removes or overwrites the other's.
+  // have one action (a table's cell form and its headers form, a paragraph's words and its
+  // split, the edges of a picture on each page), so neither restores, removes or overwrites
+  // the other's.
   function key(form) {
     var own = form.getAttribute("data-draft-key");
     return PREFIX + form.getAttribute("action") + (own ? "#" + own : "");
@@ -1212,12 +1214,21 @@
     }
   }
 
+  // This page answers a save that was refused (an error, an out-of-date page, or edges that are
+  // no box): the fields are drawn with what was typed, which was not saved, so it stays a draft.
+  function refused() {
+    return Boolean(
+      document.querySelector('#error-summary-title, #stale-title, [id^="region-error-"]')
+    );
+  }
+
   function save(form) {
     var draft = {};
     var changed = false;
+    var before = (refused() && read(form)) || {};
     fieldsOf(form).forEach(function (field) {
       var value = valueOf(field);
-      if (value !== defaultOf(field)) {
+      if (value !== defaultOf(field) || Object.prototype.hasOwnProperty.call(before, field.name)) {
         draft[field.name] = value;
         changed = true;
       }
@@ -1286,7 +1297,7 @@
       if (valueOf(field) === value) restored.push(field);
     });
     if (!restored.length) {
-      store.removeItem(key(form));
+      if (!refused()) store.removeItem(key(form));
       return;
     }
     for (var open = restored[0].closest("details"); open; open = open.parentElement.closest("details")) {
