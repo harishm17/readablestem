@@ -230,8 +230,9 @@ Without namespaces the program has the same user and sees the same process numbe
   (`sandbox.make_undumpable`).
 
 LaTeXML must start no other process. Perl waits five seconds for each process it is refused, so
-`source/latexml.py` keeps it from looking for any. pandoc needs its threads, which is why a source document
-is converted with no other document beside it.
+`source/latexml.py` keeps it from looking for any. pandoc needs its threads, which is why a Word file
+read directly is converted with no other document beside it. A LaTeX file of at most 5 pages may run beside a PDF
+(`web/fair_queue.py`), and never beside another LaTeX file.
 
 When the backend cannot start, the launcher reports a fixed code for the step that failed, such as
 `landlock_restrict_self` or `prlimit_nproc`, with the name of the error. `abi_below_min` means the kernel is

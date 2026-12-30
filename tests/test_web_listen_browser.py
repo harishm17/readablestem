@@ -94,7 +94,9 @@ def job(site, browser) -> str:
 
 
 def open_listen(browser, site, path, *, init: str = STUB, signed_in=True, **options):
-    context = browser.new_context(viewport=WIDE, **options)
+    # Without the smooth scroll to the item being spoken: the bar moves for a moment after Play,
+    # and a click made then can end beside its button.
+    context = browser.new_context(viewport=WIDE, **{"reduced_motion": "reduce"} | options)
     context.add_init_script(init)
     page = context.new_page()
     if signed_in:
