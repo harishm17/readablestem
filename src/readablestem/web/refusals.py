@@ -194,8 +194,8 @@ SENTENCES = {
     "source_unsafe_zip": "{name} has a file with an unsafe path or link. "
     f"Zip the project again with plain files only, {_OR_PDF}",
     "source_unsupported_file": "{name} has an unsupported kind of file (such as "
-    "an .eps picture or another zip). Convert pictures to PNG, JPEG or PDF and zip the "
-    f"project again, {_OR_PDF}",
+    "an .eps picture or another zip). Convert pictures to PNG, JPEG or PDF, save program "
+    f"listings as .txt, and zip the project again, {_OR_PDF}",
     "source_unsafe": "{name} uses something that is not allowed: a command that starts "
     "a program or writes a file, or a path that leaves the project. Remove it, " + _OR_PDF,
     "source_no_main": "No main file was found in {name}. It needs a .tex file with a "

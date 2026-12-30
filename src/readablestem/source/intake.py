@@ -54,6 +54,10 @@ _ZIP_CODES = {
     "nested_zip": "source_unsupported_file",
 }
 _TEX_SUFFIXES = frozenset({".tex", ".ltx", ".sty", ".cls", ".clo", ".def", ".cfg"})
+# Of the kinds left out, LaTeX finds only a picture by a name without its extension.
+_PICTURES = frozenset(
+    {".eps", ".epsi", ".epsf", ".ps", ".mps", ".svg", ".svgz", ".tif", ".tiff", ".bmp", ".webp"}
+)
 _WORD = re.compile(r'[^\s{}\[\],;=/"]+')
 _ARGUMENT = re.compile(r"[{,]([^{},]*)(?=[},])")  # each of `{a,b}`
 _DOCUMENTCLASS = re.compile(r"\\documentclass\b\s*+")
@@ -155,14 +159,15 @@ def _stem(path: str) -> str:
 
 
 def _reads(texts: dict[str, str], unread: list[str], stems: set[str]) -> bool:
-    """Whether the TeX files name one of the `unread` files: by its whole name, or in braces
-    without its extension when no unpacked file has that name (`stems`). A name built by a macro
-    (`{code/#1.py}`) counts for every file of its kind. Without this a listing or a picture could
-    be missing from the page with nothing said."""
+    """Whether the TeX files name one of the `unread` files: by its whole name, or a picture in
+    braces without its extension when no unpacked file has that name (`stems`). A name built by a
+    macro (`{code/#1.py}`) counts for every file of its kind. Without this a listing or a picture
+    could be missing from the page with nothing said."""
     names = {PurePosixPath(path.lower()).name for path in unread}
     whole = {name for name in names if arc.suffix_of(name)}  # "license" is a word as well
-    in_braces = names | ({_stem(path) for path in unread} - stems)
-    kinds = tuple({arc.suffix_of(name) for name in whole})
+    pictures = {_stem(path) for path in unread if arc.suffix_of(path) in _PICTURES}
+    in_braces = names | (pictures - stems)
+    kinds = {arc.suffix_of(name) for name in whole}
     for path, text in texts.items():  # nothing is collected: the text can be long
         if arc.suffix_of(path) not in _TEX_SUFFIXES:
             continue
@@ -171,7 +176,8 @@ def _reads(texts: dict[str, str], unread: list[str], stems: set[str]) -> bool:
             return True
         for argument in _ARGUMENT.finditer(clean):
             name = argument[1].rsplit("/", 1)[-1].strip()
-            if name in in_braces or (("\\" in name or "#" in name) and name.endswith(kinds)):
+            built = "\\" in name or "#" in name
+            if name in in_braces or (built and name[name.rfind(".") :] in kinds):
                 return True
     return False
 

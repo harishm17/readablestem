@@ -15,7 +15,7 @@ What is refused, each with a short category `code` (never a file name, never con
 - `unsafe_path` (absolute, a drive letter, a backslash, `..`, a control character, too deep or
   too long, or a name used twice), `symlink` (a link, a device or any member that is not a
   regular file or a folder);
-- `nested_zip` (an archive in the archive).
+- `nested_zip` (a .zip, .7z, .rar, .tar or .tgz in the archive).
 
 Build leftovers (`.aux`, `.log`, `.DS_Store`, a `__MACOSX` folder, ...) and every file of a kind
 that is not on the list below (`LICENSE`, `.gitignore`, `Makefile`, an `.eps` picture) are left
