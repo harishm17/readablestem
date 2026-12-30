@@ -209,6 +209,33 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
+def test_work_on_words_said_on_several_pages_stays_on_its_page_when_a_page_is_put_in_front():
+    def said(*pages: str) -> tuple[DocumentResult, dict[str, bytes]]:
+        result, _ = fresh()
+        plain = element(result, PLAIN)
+        result.elements, result.fixes = [], []
+        for page, question in enumerate(pages):
+            for n, text in enumerate((question, "Answer", "Exercises")):
+                at = {"id": f"p{page + 1}-e{n}", "page": page, "order": 10 * page + n}
+                result.elements.append(plain.model_copy(update=at | {"text": text}))
+        result.stats.pages = len(pages)
+        for page in range(len(pages)):
+            page_edits.make_heading(result, f"p{page + 1}-e2", "2")  # the tool asks about each
+            asks = {"status": Status.NEEDS_REVIEW, "reviewed": False, "review": "required"}
+            result.fixes[-1] = result.fixes[-1].model_copy(update=asks)
+        return result, {}
+
+    old, old_crops = said("What is a set?", "What is a map?", "What is a group?")
+    change = page_edits.edit_text(old, "p2-e1", "Answer: a function")
+    decided = next(f for f in old.fixes if f.element_id == "p2-e2")
+    decided.status, decided.reviewed = Status.ACCEPTED, True
+    # As many of each as before: a page put in front, and the last one taken out.
+    new, new_crops = said("What is a ring?", "What is a set?", "What is a map?")
+    done, report, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
+    assert done.items == [(carry_edits.TEXT, "p3-e1")]
+    assert report.carried == ["p3-e2"]
+
+
 # --------------------------------------------------------------------------- pages left out
 
 
