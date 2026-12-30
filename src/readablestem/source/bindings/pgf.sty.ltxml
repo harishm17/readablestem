@@ -1,0 +1,13 @@
+# -*- mode: Perl -*-
+# `pgf`, which `tikz` is made of. LaTeXML's binding stopped every project that loads it, also where
+# nothing of it is used. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+RequirePackage('tikz');
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'pgf', undef, "Can't find package pgf");
+rstemDrawing('pgfpicture');
+1;

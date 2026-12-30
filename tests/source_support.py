@@ -94,13 +94,42 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_class",
         "tufte-handout",
     ),
+    # A drawing nothing here can draw is a figure the person is asked about; a command of these
+    # packages that has no rule (`source/bindings/`), or a drawing inside a line, still stops.
     "tikz_figure": Loss(
         "\\documentclass{article}\\usepackage{tikz}\\usetikzlibrary{arrows.meta}\n"
         "\\begin{document}\\section{Drawn}\n\\begin{figure}\\begin{tikzpicture}"
         "\\draw (0,0) -- (1,1);\\end{tikzpicture}\\caption{A line}\\end{figure}\n"
         "\\end{document}\n",
+        None,
+        "A line",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_plot": Loss(
+        _article(
+            "\\begin{tikzpicture}\\begin{axis}\\addplot {x};\\end{axis}\\end{tikzpicture}\n\n"
+            "After.",
+            "\\usepackage{pgf,pgfplots}\\pgfplotsset{compat=1.18}",
+        ),
+        None,
+        "After.",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_diagram": Loss(
+        _article(
+            "\\[\\begin{tikzcd}A \\arrow[r] & B\\end{tikzcd}\\] After.", "\\usepackage{tikz-cd}"
+        ),
+        None,
+        "After.",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_in_a_line": Loss(
+        _article("A \\tikz\\draw (0,0) -- (1,1); line.", "\\usepackage{tikz}"),
         "source_unsupported_package",
-        "{tikzpicture}",
+        "tikz",
     ),
     "algorithm_unknown_block": Loss(
         _article(
