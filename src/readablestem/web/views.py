@@ -145,9 +145,10 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         )
     if code == "source_syntax_error" and first.get("name") == CHARACTER:
         return (
-            f"This source has letters in another encoding than UTF-8{at}. They would be missing "
-            "from the page, so nothing was converted. Save the file as UTF-8 in your editor and "
-            "upload it again, or upload the PDF."
+            f"This source has letters that cannot be read{at}, usually because the file is not "
+            "saved as UTF-8. They would be missing from the page, so nothing was converted. Save "
+            "the file as UTF-8 in your editor, change the option of the inputenc package to utf8 "
+            "if the source uses it, and upload it again, or upload the PDF."
         )
     if code == "source_syntax_error" and where:
         return (
