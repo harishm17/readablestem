@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- What a reviewer typed stays in the browser tab until it is saved, also after a save that was refused and after “Reload this
+  page”. The words of a paragraph, the lines of its split and the edges of a missing picture each keep their own text, and
+  the edges only on their page. Before, these were lost or turned up in the wrong place.
 - In the Word file a table's columns fit their words. All columns had one width, and LibreOffice broke words and numbers
   that were wider (“10:0” and “0”). A table with more words than the page is wide still breaks some, the longest first. A
   Word file that was already downloaded or kept stays as it is.
