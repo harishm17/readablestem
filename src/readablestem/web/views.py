@@ -110,13 +110,13 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         if total == 1:
             return (
                 f"This source asks for the file {first['name']}{at}, and it is not in the "
-                "upload. Nothing was converted. Zip the whole project folder with that file in "
-                "it and upload the zip, or upload the PDF."
+                "upload or is of a kind that is not read. Nothing was converted. Zip the whole "
+                "project folder with that file in it and upload the zip, or upload the PDF."
             )
         return (
-            f"This source asks for {total} files that are not in the upload, listed below. "
-            "Nothing was converted. Zip the whole project folder with those files in it and "
-            "upload the zip, or upload the PDF."
+            f"This source asks for {total} files that are not in the upload or are of a kind that "
+            "is not read, listed below. Nothing was converted. Zip the whole project folder with "
+            "those files in it and upload the zip, or upload the PDF."
         )
     if code == "source_syntax_error" and detail.get("character") and first:
         # ^ _ & # in running text (`source.report.CHARACTERS`): LaTeX reads them only in a
