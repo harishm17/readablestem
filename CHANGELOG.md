@@ -9,6 +9,11 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- On a phone, and with the page made larger, the line that says what was changed or undone is in view again after an edit in
+  the review. It was above the window.
+- “Change the words” on a question about a paragraph opens the field of its words, and saving them leads back to the
+  question, or on to the next one when the words answered it. With the keyboard that is 9 key presses, not 33. The key E
+  does the same.
 - Changes made by hand stay on their items when a document is converted again and a page then has more or fewer
   blocks. Before, the next conversion after that could drop changed words, headings and quotations without saying so,
   the review record named the wrong items, and Undo could change another item. A document that was already renumbered

@@ -575,6 +575,10 @@ back, and the student page says that something was left out. A tool refuses what
 something: a paragraph that holds an equation, that a link leads to or that an open question is
 about cannot be left out. And each is a review write with an Undo.
 
+"Change the words" on a question or a note leads to the field itself. Saved from a question, the
+words lead back to it while it still waits for an answer, and on to the next one when they answered
+it. Saved from the list of the page's lines, they lead back to the page's tools.
+
 ### What the model costs here
 
 Reading a marked region, reading an equation again and reading a table cell are the only review
@@ -585,7 +589,8 @@ person, however sure the model was.
 ### Working without a mouse or without JavaScript
 
 Every step is a link or a form. JavaScript adds the keys N, P, A and E, which can be turned off. A
-moves to the main answer and Enter chooses it: no single key ever decides.
+moves to the main answer and Enter chooses it: no single key ever decides. E goes to the first field
+of the question, or opens the words of the paragraph it is about.
 
 "All items" (`?list=1`) lists everything with its state. An item kept as a picture can be described
 in words. "Compare with the PDF" shows each page beside the student page. After the last decision a
