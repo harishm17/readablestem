@@ -39,7 +39,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.core.types import DocumentResult, DocumentStats
-from readablestem.web import carry, carry_edits, carry_places
+from readablestem.web import carry, carry_edits, carry_places, carry_rows
 from readablestem.web.database import as_utc
 from readablestem.web.db import (
     Blob,
@@ -124,6 +124,7 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
         .where(
             ReviewEdit.job_id == source.id,
             ReviewEdit.action.in_(STRUCTURE_ACTIONS | {carry.CARRIED_ACTION}),
+            ReviewEdit.element_id.not_like(f"%{carry_rows.GONE}"),
         )
         .order_by(ReviewEdit.created_at, ReviewEdit.id)
     )

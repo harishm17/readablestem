@@ -309,9 +309,13 @@ process dies the lease ends and another worker takes the job. After three such e
 because a file that kills its worker would do it for ever.
 
 `web/fair_queue.py` decides which job is next: people take turns, so a person with twenty files does
-not hold up a person with one. Two long documents never run together, a LaTeX or Word source runs
-alone, and a second job starts beside another only while there is memory and money for both
-(`web/free_memory.py`).
+not hold up a person with one. Two long documents never run together, and a second job
+starts beside another only while there is memory and money for both (`web/free_memory.py`).
+
+A Word source runs alone, because pandoc needs its threads. A LaTeX source of at most 5 pages
+(`LATEX_BESIDE_PAGES`) may run beside a PDF. A longer one runs alone: LaTeXML has two minutes by the
+clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX sources never run
+together, because LaTeXML runs once at a time on the machine.
 
 A job has a time limit that grows with its pages and with the calls it may make
 (`job_time_limit_s`). The workers also run the hourly purge and, when idle, make files of older
@@ -399,6 +403,12 @@ its number among the equations of the block and the LaTeX that was read (`web/ca
 that cannot be told apart are not matched. Where another formula was read in the same place, it asks
 again. The document page says what was not kept, also after "Convert the missing items".
 
+The review edits of a document converted again stay the same rows. Where the ids moved, each row and
+the ids in its snapshots are changed to the ids their items have now (`web/carry_rows.py`), so the next
+conversion, the review record and the counts still read them right. No row is added. A row whose item
+is gone is marked with `-gone`; it stays in the record and is not carried again. When a row had to
+change, the document counts as written, so a form or an Undo from before is refused.
+
 What this needs of the earlier version is copied at upload (`web/carry_snapshot.py`), because the
 earlier document may be deleted while the new one waits. The copy goes as soon as it has been used.
 
@@ -406,9 +416,10 @@ earlier document may be deleted while the new one waits. The copy goes as soon a
 
 Elements have two ids. `Element.id` (`p3-e12`) is a position, so a paragraph added above it renames
 it. The stable id (`core/uid.py`) is a hash of what the element is. It is worked out when needed and
-never stored; decisions and pictures stay keyed by the position. Every route that takes an element
-id takes a stable one too, and one that names nothing is a 404, never the nearest element. When the
-way of making it changes, add a new version beside the old one, so that older addresses still work.
+never stored; decisions and pictures are keyed by the position, and follow it when it changes. Every
+route that takes an element id takes a stable one too, and one that names nothing is a 404, never the
+nearest element. When the way of making it changes, add a new version beside the old one, so that
+older addresses still work.
 
 ## Courses and notation
 
