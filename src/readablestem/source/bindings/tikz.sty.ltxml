@@ -59,11 +59,21 @@ sub rstemDrawing {
   return; }
 rstemDrawing('tikzpicture');
 # Not a `picture`: LaTeXML's last step gives one with nothing in it to `latex`, to draw it.
-DefConstructor('\rstem@drawing', "<ltx:graphics class='ltx_drawing' graphic=''/>");
+DefConstructor('\rstem@drawing', sub {
+    my ($document) = @_;
+    Error('undefined', '\tikzpicture', $document, "A drawing in a formula is not read")    # in an `\mbox`
+      if $document->findnode('ancestor-or-self::ltx:XMath', $document->getNode);
+    $document->insertElement('ltx:graphics', undef, class => 'ltx_drawing', graphic => '');
+    return; });
 
 # `\[ .. \]` around a drawing and nothing else is a way to centre it, not a formula.
-Let('\rstem@display', '\[');
-DefMacro('\[', sub {
+# Set when the document starts: until then `\[` may become amsmath's (`compat.tex`), which keeps a `\tag`.
+AtBeginDocument('\rstem@drawing@display');
+DefPrimitive('\rstem@drawing@display', sub {
+    Let('\rstem@display', '\[');
+    Let('\[',             '\rstem@drawing@or@display');
+    return; });
+DefMacro('\rstem@drawing@or@display', sub {
     my ($gullet) = @_;
     $gullet->skipSpaces;
     return (T_CS('\rstem@display')) unless $gullet->ifNext(T_CS('\begin'));

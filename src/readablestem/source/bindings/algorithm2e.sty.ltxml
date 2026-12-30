@@ -13,7 +13,7 @@ sub rstem2e { return LookupValue("RSTEM_2E_$_[0]"); }
 sub rstem2eSet { my (%set) = @_; AssignValue("RSTEM_2E_$_" => $set{$_}) foreach keys %set; return; }
 rstem2eSet(NAME => 'Algorithm', ENV => 'algorithm', LAST => 1, RESET => 1, END => 'short');
 my %setups = (
-  linesnumbered => { NUMBERS => 1 }, linesnumberedhidden => { NUMBERS => 0 },
+  linesnumbered => { NUMBERS => 1 }, linesnumberedhidden => { NUMBERS => 0, HIDDEN => 1 },
   inoutnumbered => { INOUT => 1 }, commentsnumbered => { COMMENTS => 1 },
   algo2e   => { ENV    => 'algorithm2e' },
   algopart => { WITHIN => 'part' }, algochapter => { WITHIN => 'chapter' }, algosection => { WITHIN => 'section' },
@@ -23,7 +23,7 @@ my %setups = (
   nosemicolon => { NOSEMI => 1 },
   (map { ($_ => { LAST => 1 }) } qw(plain boxed)),
   (map { ($_ => { LAST => 0 }) } qw(ruled algoruled boxruled tworuled plainruled)),
-  (map { ($_ => {}) } qw(english onelanguage procnumbered titlenotnumbered norelsize slide figure
+  (map { ($_ => {}) } qw(english onelanguage procnumbered titlenotnumbered norelsize slide
         scleft sright fillcomment nofillcomment hanginginout hangingcomment noalgohanging dotocloa)));
 foreach my $option (keys %setups) {
   DeclareOption($option, sub { rstem2eSet(%{ $setups{$option} }); }); }
@@ -55,6 +55,8 @@ DefPrimitive('\rstem@TWOe@open', sub {
     ResetCounter('AlgoLine') if rstem2e('RESET');
     Let('\;',   '\rstem@TWOe@semicolon');
     Let('\par', '\rstem@TWOe@next');
+    Let('\rstem@algorithm@after', '\rstem@TWOe@next');
+    rstemBreaks('\rstem@TWOe@next');
     return; });
 
 # ---------------------------------------------------------------- where a line starts
@@ -63,9 +65,16 @@ DefPrimitive('\rstem@TWOe@open', sub {
 my %quiet = map { ("\\$_" => 1) } qw(small footnotesize scriptsize tiny normalsize centering
   raggedright noindent smallskip medskip bigskip par rstem@TWOe@next sffamily rmfamily);
 my %quietwith = map { ("\\$_" => 1) } qw(vspace vskip setstretch label nllabel setlength setcounter);
+# These define a command, which the token after them may be.
+my %defines = (RestyleAlgo => 1, SetKw => 2, SetKwFor => 4, SetKwProg => 4, SetKwBlock => 3, SetKwIF => 8, SetKwSwitch => 9,
+  SetKwRepeat => 3, SetKwInput => 2, SetKwInOut => 2, SetKwFunction => 2, SetKwData => 2, SetKwArray => 2,
+  SetKwComment => 3, map { ("Set${_}Sty" => 1) } qw(Kw Arg Func FuncArg Prog Data Comment));
+# While a line is open, a block or a comment goes on with it, as in the package.
+sub rstem2eOpen { AssignValue(RSTEM_2E_OPEN => $_[0], 'global'); return; }
 sub rstem2eNext {
   my ($gullet) = @_;
   return () unless LookupValue('RSTEM_STEPS');
+  rstem2eOpen(0);
   my @before;
   while (1) {
     $gullet->skipSpaces;
@@ -77,14 +86,19 @@ sub rstem2eNext {
       $gullet->ifNext(T_OTHER('*')) && $gullet->readToken;
       my @args = map { (T_BEGIN, $gullet->readArg->unlist, T_END) } 1 .. ($cs =~ /set[lc]/ ? 2 : 1);
       push(@before, ($cs eq '\nllabel' ? T_CS('\label') : $token), @args) unless $cs =~ /^\\vs/; }
+    elsif (my $n = $defines{ $cs =~ s/^\\//r }) {
+      return (@before, $token, (map { (T_BEGIN, $gullet->readArg->unlist, T_END) } 1 .. $n), T_CS('\rstem@TWOe@next')); }
     elsif ($cs =~ /^\\(?:end|rstem\@.*)$/ || LookupValue("RSTEM_2E_OWN_$cs")) {
       return (@before, $token); }
     else { return (@before, T_CS('\rstem@TWOe@line'), $token); } } }
 DefMacro('\rstem@TWOe@next', \&rstem2eNext);
-DefMacro('\rstem@TWOe@stop', '');
+DefMacro('\rstem@TWOe@stop', sub { rstem2eOpen(0); return; });
 DefMacro('\rstem@TWOe@line', sub {
-    StepCounter('AlgoLine');
+    return (T_SPACE) if rstem2e('OPEN');
+    rstem2eOpen(1);
     my $shown = rstem2e('NUMBERS') || rstem2e('SHOW');
+    StepCounter('AlgoLine') if rstem2e('NUMBERS') || rstem2e('HIDDEN');
+    StepCounter('AlgoLine') if rstem2e('SHOW');
     rstem2eSet(SHOW => 0);
     return TokenizeInternal('\rstem@step{' . ($shown ? '\theAlgoLine' : '') . '}{\theAlgoLine}')->unlist; });
 sub rstem2eEnd { return rstem2e('NOSEMI') ? () : (T_CS('\algocf@endline')); }
@@ -191,8 +205,14 @@ sub rstem2eInput {
       my @label = rstem2eIn('KwSty', Tokens($word->unlist, T_OTHER(':')));
       return ((rstem2e('INOUT') ? (T_CS('\rstem@TWOe@line'), @label, T_SPACE)
           : (T_CS('\rstem@step'), T_BEGIN, @label, T_END, T_BEGIN, T_END)),
-        $words->unlist, T_CS('\rstem@TWOe@next')); });
+        T_BEGIN, T_CS('\rstem@TWOe@words'), $words->unlist, T_END, T_CS('\rstem@TWOe@next')); });
   return; }
+DefPrimitive('\rstem@TWOe@words', sub {    # its lines have no number
+    Let('\;',   '\rstem@TWOe@end');
+    Let('\par', '\rstem@newline');
+    return; });
+DefMacro('\rstem@TWOe@end', sub {
+    return LookupValue('IN_MATH') ? (T_CS('\thickspace')) : (rstem2eEnd(), T_SPACE); });
 DefPrimitive('\SetKwInput{}{}', \&rstem2eInput);
 DefPrimitive('\SetKwInOut{}{}', \&rstem2eInput);
 
@@ -226,7 +246,7 @@ DefPrimitive('\SetKwComment{}{}{}', sub {
         my @words = rstem2eIn('CommentSty', Tokens($open->unlist, $gullet->readArg->unlist, $close->unlist));
         return @words if $where =~ /^[fh]$/;
         return (rstem2eEnd(), T_SPACE, @words, T_CS('\rstem@TWOe@next')) if $star;
-        return ((rstem2e('COMMENTS') ? (T_CS('\rstem@TWOe@line'))
+        return ((rstem2e('COMMENTS') || rstem2e('OPEN') ? (T_CS('\rstem@TWOe@line'))
             : (T_CS('\rstem@step'), T_BEGIN, T_END, T_BEGIN, T_END)), @words, T_CS('\rstem@TWOe@next')); });
     return; });
 
@@ -263,9 +283,6 @@ DefPrimitive('\RestyleAlgo{}', sub {
     return Error('undefined', '\RestyleAlgo', $_[0], 'A style that is not known') unless $setup;
     rstem2eSet(%$setup);
     return; });
-AssignValue('RSTEM_2E_OWN_\\' . $_ => 1) foreach qw(RestyleAlgo SetKw SetKwFor SetKwProg SetKwBlock SetKwIF SetKwSwitch
-  SetKwRepeat SetKwInput SetKwInOut SetKwFunction SetKwData SetKwArray SetKwComment SetKwSty SetArgSty SetFuncSty
-  SetFuncArgSty SetProgSty SetDataSty SetCommentSty);
 
 # The words the package starts with, in English.
 RawTeX(<<'EoTeX');

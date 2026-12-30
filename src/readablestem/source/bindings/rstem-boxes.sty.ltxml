@@ -35,6 +35,27 @@ sub rstemOptions {
     @now = (); }
   return @options; }
 
+# Code of an option prints nothing when each command in it is one of these: it draws, or it leaves
+# space. Another command may be the author's own, with words in it.
+my %mute = map { ("\\$_" => 1) } qw(draw fill filldraw path shade shadedraw clip coordinate begin end
+  useasboundingbox par noindent smallskip medskip bigskip vspace hspace vskip hskip vfill hfill centering
+  nobreak nopagebreak penalty needspace ignorespaces ignorespacesafterend unskip relax p x y n
+  linewidth textwidth columnwidth baselineskip parskip parindent topsep);
+sub rstemMute {
+  my ($tokens) = @_;
+  return !$tokens || (ToString($tokens) !~ /node|\bpic\b/
+      && !grep { $_->getCatcode == CC_CS && !$mute{ $_->toString } } $tokens->unlist); }
+sub rstemOnlySpace {    # and no letter that is not of a length
+  my ($tokens) = @_;
+  my $rest = join('', map { $_->getCatcode == CC_CS ? ' ' : $_->toString } ($tokens ? $tokens->unlist : ()));
+  $rest =~ s/(?<![A-Za-z])(?:pt|mm|cm|em|ex|in|plus|minus|fill?)(?![A-Za-z])//g;
+  return rstemMute($tokens) && $rest !~ /[^\W\d_]/; }
+sub rstemOnlyFont {    # `\bfseries Note:` has words outside every brace
+  my ($tokens) = @_;
+  my $rest = join('', map { $_->getCatcode == CC_CS ? ' ' : $_->toString } ($tokens ? $tokens->unlist : ()));
+  1 while $rest =~ s/\{[^{}]*\}|\[[^][]*\]//g;
+  return $rest !~ /[^\W\d_]/; }
+
 # A box of a kind that is counted: the block that a `\ref` goes to. Any other box is only its
 # paragraphs, as it may stand in a line or in a cell of a table.
 DefPrimitive('\rstem@box@count{}', sub {

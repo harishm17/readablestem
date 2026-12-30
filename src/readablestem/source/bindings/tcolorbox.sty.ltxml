@@ -60,7 +60,11 @@ sub rstemTcbSet {
   my @kept;
   foreach my $option (rstemOptions($tokens)) {
     my ($key, $value) = @$option;
-    if ($key =~ s{/\.(append )?style$}{}) {
+    if ($key =~ m{^every box/\.(?:append )?style$}) { push(@kept, rstemOptions($value)); }
+    elsif ($key =~ m{^every box .*/\.(?:append )?style$}) {    # on some boxes only
+      my $box = rstemTcbRead($gullet, {}, rstemOptions($value));
+      Error('undefined', '\tcbset', $gullet, "Words in '$key'") if grep { $$box{$_} } qw(title before after label); }
+    elsif ($key =~ s{/\.(append )?style$}{}) {
       my $was = $1 && LookupValue("RSTEM_TCB_STYLE_$key");
       AssignValue("RSTEM_TCB_STYLE_$key" => Tokens(($was ? ($was->unlist, T_OTHER(',')) : ()),
           $value->unlist)->packParameters); }
@@ -94,9 +98,10 @@ sub rstemTcbRead {
       $$box{$1} = $2 ? { none => '', colon => ':', dash => "\\ \x{2013}" }->{$2} : $value; }
     elsif ($key eq 'description delimiters parenthesis') { $$box{around} = [T_OTHER('('), T_OTHER(')')]; }
     elsif ($key eq 'description delimiters none')        { delete $$box{around}; }
-    elsif ($key =~ $look || $key eq 'theorem style' && $text eq 'standard') { }
-    elsif ($key =~ $draws && $text !~ /node|includegraphics|\\pic\b/) { }
-    elsif ($key =~ $places && ($text =~ s/\\[A-Za-z@]+//gr) !~ /[A-Za-z]{3}/) { }
+    elsif ($key =~ $look && ($key !~ /^font/ || rstemOnlyFont($value))) { }
+    elsif ($key eq 'theorem style' && $text eq 'standard') { }
+    elsif ($key =~ $draws && rstemMute($value)) { }
+    elsif ($key =~ $places && rstemOnlySpace($value)) { }
     else { Error('undefined', '\tcolorbox', $gullet, "The option '$key' is not known"); } }
   return $box; }
 
@@ -119,7 +124,8 @@ DefMacro('\tcbsubtitle []{}', '\par #2\par');
 DefMacro('\tcbox OptionalMatch:* []{}', sub {
     my ($gullet, $star, $options, $words) = @_;
     my $box = rstemTcbRead($gullet, {}, rstemOptions($options));
-    Error('undefined', '\tcbox', $gullet, 'A title of a box in a line') if $$box{title};
+    Error('undefined', '\tcbox', $gullet, 'A box in a line with words of its own')
+      if grep { $$box{$_} } qw(title before after label);
     return $words->unlist; });
 
 # The number of an author's kind of box. Returns the name of its counter, or nothing.

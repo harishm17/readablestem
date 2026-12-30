@@ -32,13 +32,16 @@
   reference to a line goes to it. A command of the package that is not read still stops the conversion and is named.
 - So do those of `algorithm2e`, with the comments and the lines that say what goes in and what comes out.
 - LaTeX documents with boxes of `tcolorbox` convert: the title, the number and the words of a box, in the order of the
-  PDF, also in kinds of box that the author made. How a box looks is left out.
+  PDF, also in kinds of box that the author made. How a box looks is left out. An option that may print words of its own
+  stops the conversion.
 - So do those with boxes of `mdframed`.
 - A LaTeX document that loads `tikz`, `pgf`, `pgfplots` or `tikz-cd` converts. Each drawing is a figure with its
-  caption and number that says no picture is shown, and the person is asked to describe it. A drawing inside a formula or
-  a line, and one that holds a label, a list or a paragraph box, still stops the conversion.
+  caption and number that says no picture is shown, and the person is asked to describe it. In a line of text the words
+  “(picture below)” stand in its place. A drawing inside a formula, one made with `\tikz` in a line, and one that holds a
+  label, a list or a paragraph box still stop the conversion.
 - A LaTeX project that loads `csquotes` is no longer refused at upload. Many load it and never use it. `\enquote`,
-  `\MakeOuterQuote` and `displayquote` give the quotation marks of English; those of another language stop the conversion.
+  `\MakeOuterQuote` and `displayquote` give the quotation marks of American or British English; a document in another
+  language that uses them stops.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person

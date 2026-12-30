@@ -45,6 +45,7 @@ DefPrimitive('\rstem@alg@open[]', sub {
     AssignValue(RSTEM_ALG_EVERY => int(ToString($every) || 0));
     ResetCounter('ALG@line');
     Let('\item', '\rstem@alg@item');
+    rstemBreaks('\rstem@alg@line');
     return; });
 
 # One command of a block: what stands before its line (`$before`), the line, and what comes after.
@@ -81,7 +82,7 @@ DefPrimitive('\algdef', sub {
       rstemBlockCommand($names[$at], rstemReadCount($gullet), $part ne 'S', $part ne 'E'); }
     return; });
 # \algtext*{EndIf}, \algnotext{EndIf}: that line is not printed
-sub rstemHideLine { AssignValue('RSTEM_ALG_HIDDEN_' . ToString($_[0]) => 1, 'global'); return; }
+sub rstemHideLine { AssignValue('RSTEM_ALG_HIDDEN_' . ToString($_[0]) => 1); return; }
 DefPrimitive('\algtext Match:* {}', sub { rstemHideLine($_[2]); });
 DefPrimitive('\algnotext []{}',     sub { rstemHideLine($_[2]); });
 1;

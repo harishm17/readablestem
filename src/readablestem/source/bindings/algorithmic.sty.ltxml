@@ -73,7 +73,7 @@ foreach my $name (keys %commands) {
   my ($takes, $prints) = @{ $commands{$name} };
   my $out = ($prints =~ s/^<//) ? '\rstem@steps@out' : '';
   my $in  = ($prints =~ s/>$//) ? '\rstem@steps@in'  : '';
-  $prints =~ s/#C/\\ifx.#1.\\else\\ \\algorithmiccomment{#1}\\fi/;
+  $prints =~ s/#C/\\ifx\\relax#1\\relax\\else\\ \\algorithmiccomment{#1}\\fi/;
   my $silent = $out && !$prints;
   $prints = '\rstem@alc@line ' . $prints unless $silent;
   DefMacro("\\rstem\@alc\@$name $takes", "$out$prints$in");

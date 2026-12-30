@@ -21,6 +21,7 @@ DefMacro('\algorithmicrequire', '\textbf{Require:}');
 DefMacro('\algorithmicensure',  '\textbf{Ensure:}');
 DefMacro('\textproc',           '\textsc');
 
+# The blocks are defined as in the package's own file (`algpseudocode.sty`, LPPL 1.3).
 RawTeX(<<'EoTeX');
 \algdef{SE}[WHILE]{While}{EndWhile}[1]{\algorithmicwhile\ #1\ \algorithmicdo}{\algorithmicend\ \algorithmicwhile}
 \algdef{SE}[FOR]{For}{EndFor}[1]{\algorithmicfor\ #1\ \algorithmicdo}{\algorithmicend\ \algorithmicfor}
@@ -39,5 +40,5 @@ if (LookupValue('RSTEM_ALG_NOEND')) {
 DefMacro('\Require',  '\item[\algorithmicrequire]');
 DefMacro('\Ensure',   '\item[\algorithmicensure]');
 DefMacro('\Return',   '\algorithmicreturn\ ');
-DefMacro('\Call{}{}', '\textproc{#1}\ifx.#2.\else(#2)\fi');
+DefMacro('\Call{}{}', '\textproc{#1}\ifx\relax#2\relax\else(#2)\fi');
 1;

@@ -149,10 +149,21 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "{tcbraster}",
     ),
+    "tcolorbox_words_in_an_option": Loss(
+        _article("\\begin{tcolorbox}[before={Q1. }]x\\end{tcolorbox}", "\\usepackage{tcolorbox}"),
+        "source_unsupported_package",
+        "\\tcolorbox",
+    ),
     "mdframed_unknown_command": Loss(
         _article("x", "\\usepackage{mdframed}\\mdfapptodefinestyle{a}{b}"),
         "source_unsupported_package",
         "\\mdfapptodefinestyle",
+    ),
+    "csquotes_other_language": Loss(
+        "\\documentclass[ngerman]{article}\\usepackage{babel,csquotes}\n"
+        "\\begin{document}\\enquote{Eins}\\end{document}\n",
+        "source_unsupported_package",
+        "\\enquote",
     ),
     "csquotes_unknown_command": Loss(
         _article("\\blockquote{Long.}", "\\usepackage{csquotes}"),

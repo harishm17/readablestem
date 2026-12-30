@@ -40,7 +40,8 @@ sub rstemMdfRead {
       if ($style) { rstemMdfRead($gullet, $box, rstemOptions($style)); }
       else { Error('undefined', '\mdframed', $gullet, "The style '$text' is not known"); } }
     elsif ($key eq 'frametitle') { $$box{title} = IsEmpty($value) ? undef : $value; }
-    elsif ($key =~ $look && $text !~ /node|includegraphics|\\pic\b/) { }
+    elsif ($key =~ /extra$/ ? rstemMute($value) : $key =~ /font$/ ? rstemOnlyFont($value)
+      : ($key =~ $look && $text !~ /node/)) { }
     else { Error('undefined', '\mdframed', $gullet, "The option '$key' is not known"); } }
   return $box; }
 

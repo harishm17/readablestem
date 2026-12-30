@@ -160,12 +160,19 @@ AS_IN_THE_PDF = {
         [None, "(T)", "(1)"],
     ),
     # packages LaTeXML has no code for, with their numbers and titles (`bindings/`)
+    "tikz beside a tag": (
+        "\\documentclass{article}\\usepackage{amsmath,tikz}\\begin{document}\n"
+        "\\[a=b\\tag{T}\\label{t}\\] See \\ref{t}.\n\\end{document}\n",
+        ["See T."],
+        ["(T)"],
+    ),
     "algorithm, algpseudocode": (
         "\\documentclass{article}\\usepackage{algorithm}\\usepackage[noend]{algpseudocode}\n"
         "\\algnewcommand\\Stop{\\textbf{stop}}\\begin{document}\n"
         "\\begin{algorithm}\\begin{algorithmic}[1]\\Require a number\n"
         "\\While{it is large}\\Comment{shrink}\n\\State halve it\\label{half}\n\\EndWhile\n"
-        "\\State\\Stop\n\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
+        "\\State\\Stop\\\\ \\Call{Show}{.5}\n"
+        "\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
         "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
         [
             "Algorithm 1 Halving",
@@ -173,6 +180,7 @@ AS_IN_THE_PDF = {
             "1: while it is large do ▷ shrink",
             "2: halve it",
             "3: stop",
+            "4: Show(.5)",
             "Line 2 of Algorithm 1.",
         ],
         [],
@@ -181,30 +189,33 @@ AS_IN_THE_PDF = {
         "\\documentclass{article}\\usepackage[Procedure]{algorithm}\n"
         "\\usepackage[noend]{algorithmic}\\begin{document}\n"
         "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
-        "\\IF{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
+        "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
         "\\end{algorithmic}\\end{algorithm}\n\\end{document}\n",
         [
             "Procedure 1 Halving",
             "Require: a number",
-            "1: if it is odd then",
+            "1: if it is odd then {.5 too}",
             "2: add one {now even}",
         ],
         [],
     ),
     "algorithm2e": (
         "\\documentclass{article}\\usepackage[ruled,linesnumbered]{algorithm2e}\\begin{document}\n"
-        "\\begin{algorithm}\\SetKwInOut{Input}{Input}\\Input{a number}\n"
+        "\\begin{algorithm}\\SetKwInOut{Input}{Input}\\caption{Halving}\\label{alg}\n"
+        "read it\\\\ check it\\;\\Input{a number}\n"
         "\\While{it is large}{halve it\\;\\label{half}\\If{odd}{add one\\tcp*{now even}}}\n"
-        "\\caption{Halving}\\label{alg}\\end{algorithm}\n"
+        "\\end{algorithm}\n"
         "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
         [
             "Algorithm 1: Halving",
+            "1 read it",
+            "2 check it;",
             "Input: a number",
-            "1 while it is large do",
-            "2 halve it;",
-            "4 add one",
+            "3 while it is large do",
+            "4 halve it;",
+            "6 add one",
             "// now even",
-            "Line 2 of Algorithm 1.",
+            "Line 4 of Algorithm 1.",
         ],
         [],
     ),
@@ -384,12 +395,14 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "algorithm_unknown_block",
         "algorithm2e_unknown_command",
         "tcolorbox_unknown_command",
+        "tcolorbox_words_in_an_option",
         "mdframed_unknown_command",
         "tikz_figure",
         "tikz_plot",
         "tikz_diagram",
         "tikz_in_a_line",
         "csquotes_unknown_command",
+        "csquotes_other_language",
         "listings_package",
         "named_colours",
         "cell_picture",
