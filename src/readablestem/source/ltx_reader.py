@@ -131,6 +131,7 @@ SKIP: dict[str, str] = {
     "it, a heading's and a caption's are kept beside its words (`Element.printed`)",
     "ltx_note_mark": "a footnote's mark: the note is written where the mark is",
     "ltx_note_type": 'the word LaTeXML writes before a note\'s text ("thanks:")',
+    "ltx_phantom": "words LaTeX keeps room for and does not print (`\\phantom`)",
 }
 _INLINE_TAGS = frozenset(("span", "a", "em", "strong", "b", "i", "math", "br", "sup", "sub"))
 _SKIP_TAGS = frozenset(k for k in SKIP if not k.startswith("ltx_"))
@@ -833,6 +834,9 @@ class _Reader:
             if skip_tags and "ltx_tag" in classes:
                 return
             if tag in ("script", "style") or (in_note[0] and classes & _SKIP_CLASSES):  # SKIP
+                return
+            if "ltx_phantom" in classes:
+                emit(" ")
                 return
             if tag == "span" and "ltx_item" in classes and not in_note[0]:
                 self.deferred.append(item)  # a list inside a line (a `\\parbox`): its own item
@@ -1821,7 +1825,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
                 shown = _one_line(child.get("alttext")) or "".join(child.itertext())
                 parts.append(shown)
                 length += len(shown)
-            else:
+            elif "ltx_phantom" not in _classes(child):  # SKIP
                 is_link = _local(child.tag) == "a"
                 label = _picture_link_label(child) if is_link else None
                 if label is not None:
