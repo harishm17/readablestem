@@ -190,16 +190,16 @@ AS_IN_THE_PDF = {
         "\\usepackage[noend]{algorithmic}\\begin{document}\n"
         "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
         "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
-        "\\ENSURE it is even\\label{even}\\end{algorithmic}\\end{algorithm}\n"
-        "See \\ref{even}.\n\\end{document}\n",
+        "\\ENSURE it is even\\label{even}\\STATE halve \\[x\\] once\\label{half}\n"
+        "\\end{algorithmic}\\end{algorithm}\nSee \\ref{even} and \\ref{half}.\n\\end{document}\n",
         [
             "Procedure 1 Halving",
             "Require: a number",
             "1: if it is odd then {.5 too}",
             "2: add one {now even}",
-            "See 2.",
+            "See 2 and 3.",
         ],
-        [],
+        [None],
     ),
     "tcolorbox": (
         "\\documentclass{article}\\usepackage[most]{tcolorbox}\n"
