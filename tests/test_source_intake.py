@@ -39,6 +39,26 @@ def test_a_zip_finds_the_main_file_that_nothing_includes():
     assert info.main == "paper.tex" and info.files == 2
 
 
+@pytest.mark.parametrize(
+    ("body", "taken"),
+    [
+        ("\\includegraphics{pics/plot}", True),  # plot.svg has its plot.png beside it
+        ("\\includegraphics{pics/old}", False),  # only old.eps has that name
+        ("\\InputIfFileExists{part.inc}{}{}", False),
+        ("\\newcommand{\\code}[1]{\\lstinputlisting{#1.py}}\\code{a}", False),
+        ("% \\lstinputlisting{run.py}", True),
+    ],
+)
+def test_a_whole_project_folder_is_taken_unless_its_source_reads_a_file_left_out(body, taken):
+    rest = ["LICENSE", ".gitignore", "Makefile", "run.py", "part.inc", "pics/old.eps"]
+    files: dict[str, bytes | str] = dict.fromkeys([*rest, "pics/plot.svg"], "x")
+    data = make_zip({"main.tex": ARTICLE + body, "pics/plot.png": png_bytes(), **files})
+    if taken:
+        assert intake.inspect("p.zip", data).files == 1
+    else:
+        assert refusal("p.zip", data) == "source_unsupported_file"
+
+
 def test_no_document_is_no_main_file():
     assert refusal("p.zip", make_zip({"a.tex": "\\section{x}"})) == "source_no_main"
     assert refusal("a.tex", b"") == "source_no_main"

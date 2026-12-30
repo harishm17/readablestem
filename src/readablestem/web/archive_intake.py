@@ -15,11 +15,12 @@ What is refused, each with a short category `code` (never a file name, never con
 - `unsafe_path` (absolute, a drive letter, a backslash, `..`, a control character, too deep or
   too long, or a name used twice), `symlink` (a link, a device or any member that is not a
   regular file or a folder);
-- `eps` (EPS figures are not read in this release) and `unsupported_file` (an extension that is
-  not on the list below; nested zips included).
+- `nested_zip` (a .zip, .7z, .rar, .tar or .tgz in the archive).
 
-Build leftovers (`.aux`, `.log`, `.DS_Store`, a `__MACOSX` folder, ...) are skipped, not
-refused: a project zipped from a working folder has them. They still count against the limits.
+Build leftovers (`.aux`, `.log`, `.DS_Store`, a `__MACOSX` folder, ...) and every file of a kind
+that is not on the list below (`LICENSE`, `.gitignore`, `Makefile`, an `.eps` picture) are left
+out, not refused: a project zipped from a working folder has them. They still count against the
+limits. `plan` names the second sort: `source.intake` refuses a project whose source reads one.
 The unpacked files are written under one folder the caller gives, with the member's own relative
 path, through `os.open` with `O_EXCL` and no following of links, after the path has been checked
 to stay inside it. Nothing is executed or opened as a document here.
@@ -42,6 +43,7 @@ TEXT_SUFFIXES = frozenset(
 )  # fmt: skip
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".pdf"})
 ALLOWED_SUFFIXES = TEXT_SUFFIXES | IMAGE_SUFFIXES
+ARCHIVE_SUFFIXES = frozenset({".zip", ".7z", ".rar", ".tar", ".tgz"})
 # Left out without a word: what a TeX run or an operating system leaves in a project folder.
 IGNORED_SUFFIXES = frozenset(
     {".aux", ".log", ".out", ".toc", ".lof", ".lot", ".nav", ".snm", ".vrb", ".fls", ".blg",
@@ -120,10 +122,10 @@ def plan(
     limits: ArchiveLimits = DEFAULT_LIMITS,
     *,
     allowed: frozenset[str] = ALLOWED_SUFFIXES,
-) -> tuple[zipfile.ZipFile, list[tuple[zipfile.ZipInfo, Entry]]]:
+) -> tuple[zipfile.ZipFile, list[tuple[zipfile.ZipInfo, Entry]], list[str]]:
     """Open `data` as a zip and check it all against `limits` from its central directory.
-    Returns the open archive and the members to write. Raises `ArchiveRefused`. The caller
-    closes the archive."""
+    Returns the open archive, the members to write, and the paths left out because their kind is
+    not in `allowed`. Raises `ArchiveRefused`. The caller closes the archive."""
     if len(data) > limits.max_zip_bytes:
         raise ArchiveRefused("too_large")
     if not looks_like_zip(data):
@@ -140,6 +142,7 @@ def plan(
         folders: set[str] = set()
         total = 0
         chosen: list[tuple[zipfile.ZipInfo, Entry]] = []
+        unread: list[str] = []
         for info in infos:
             path, is_dir = _clean_name(info.filename, limits)
             mode = info.external_attr >> 16
@@ -179,12 +182,13 @@ def plan(
             suffix = suffix_of(path.name)
             if suffix in IGNORED_SUFFIXES:
                 continue
-            if suffix in (".eps", ".ps", ".epsi"):
-                raise ArchiveRefused("eps")
+            if suffix in ARCHIVE_SUFFIXES:
+                raise ArchiveRefused("nested_zip")
             if suffix not in allowed:
-                raise ArchiveRefused("unsupported_file")
+                unread.append(path.as_posix())
+                continue
             chosen.append((info, Entry(path.as_posix(), info.file_size)))
-        return archive, chosen
+        return archive, chosen, unread
     except BaseException:
         archive.close()
         raise
@@ -203,7 +207,7 @@ def extract(
     delete (it owns `dest`). A member's bytes are counted as they are read: a header that
     understates its size stops at its own limit, so the total and the per-file caps hold for
     what is written, not for what is claimed."""
-    archive, chosen = plan(data, limits, allowed=allowed)
+    archive, chosen, _ = plan(data, limits, allowed=allowed)
     root = dest.resolve()
     written: list[Entry] = []
     budget = limits.max_unpacked_bytes
