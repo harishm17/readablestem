@@ -191,6 +191,23 @@ AS_IN_THE_PDF = {
         ],
         [],
     ),
+    "algorithm2e": (
+        "\\documentclass{article}\\usepackage[ruled,linesnumbered]{algorithm2e}\\begin{document}\n"
+        "\\begin{algorithm}\\SetKwInOut{Input}{Input}\\Input{a number}\n"
+        "\\While{it is large}{halve it\\;\\label{half}\\If{odd}{add one\\tcp*{now even}}}\n"
+        "\\caption{Halving}\\label{alg}\\end{algorithm}\n"
+        "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
+        [
+            "Algorithm 1: Halving",
+            "Input: a number",
+            "1 while it is large do",
+            "2 halve it;",
+            "4 add one",
+            "// now even",
+            "Line 2 of Algorithm 1.",
+        ],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -340,6 +357,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "self_calling_macro",
         "missing_package",
         "algorithm_unknown_block",
+        "algorithm2e_unknown_command",
         "listings_package",
         "named_colours",
         "cell_picture",

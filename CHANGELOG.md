@@ -30,6 +30,7 @@
 - LaTeX documents with algorithms convert (`algorithm` with `algorithmic` or `algpseudocode`). Each one stopped the
   conversion. The title and its number, the line numbers and the depth of each line are those of the PDF, and a
   reference to a line goes to it. A command of the package that is not read still stops the conversion and is named.
+- So do those of `algorithm2e`, with the comments and the lines that say what goes in and what comes out.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
