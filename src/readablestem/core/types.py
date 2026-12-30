@@ -959,8 +959,9 @@ class Element(BaseModel):
     list_marker_bold: bool = Field(default=False, exclude_if=lambda v: not v)
     list_ordered: bool | None = None
     list_level: int | None = None
-    # The first item of a list that stands right after another one, with nothing between them:
-    # two lists, not one (statements, then the answer choices about them).
+    # The first item of a list that stands right after another one, with nothing between them (in
+    # a LaTeX document also with only a display between them): two lists, not one (statements, then
+    # the answer choices about them).
     list_start: bool = Field(default=False, exclude_if=lambda v: not v)
     # A block that stands inside a list item or a definition (a second paragraph, a display, a
     # table under a step): how many of them it is inside, the nearest one before it in reading
