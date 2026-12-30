@@ -215,7 +215,7 @@ def latex_limits() -> dict[str, object]:
 
 
 def one_file(settings: Settings) -> str:
-    """The size of one file, as the pages say it: "500 pages and 100 MB"."""
+    """The size of one file, as the pages say it: "1,000 pages and 100 MB"."""
     return f"{settings.source_page_limit} pages and {settings.upload_limit_mb} MB"
 
 

@@ -301,7 +301,9 @@ def _check_pages(
             raise ProbeRejected("content_too_large") from None
         found = ImagePageCount()
         try:
-            reason, found = probe_pages(doc, count=count)
+            reason, found = probe_pages(
+                doc, count=count, only_blank=allow_image_pages and not count
+            )
         except Exception:
             if not count:
                 raise

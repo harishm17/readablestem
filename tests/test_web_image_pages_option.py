@@ -15,6 +15,7 @@ from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web.db import Job, PendingUpload, session_scope
 from readablestem.web.pdf_probe import inspect
+from readablestem.web.routes import uploads
 from readablestem.web.worker import Worker
 
 IMAGE_REASONS = {"scanned_page", "handwritten_page"}
@@ -95,12 +96,17 @@ def test_a_file_held_for_the_old_choice_can_still_be_converted(web):
         assert (job.page_count, job.image_pages) == (2, True)
 
 
-def test_a_file_that_waits_for_its_pages_to_be_chosen_has_its_scans_counted_with_each_part(web):
+def test_a_file_that_waits_for_its_pages_to_be_chosen_has_its_scans_counted_with_each_part(
+    web, monkeypatch
+):
     """Counting reads every page: of a whole textbook that took the 30 seconds an upload has."""
     client, data = web.browser, scan_pdf(6, typed_first=True)
-    assert inspect(data, max_pages=9, allow_image_pages=True, count_to=5)[1].found == 0
-    assert inspect(data, max_pages=9, allow_image_pages=True, count_to=7)[1].found == 6
+    answers, check = [], uploads.inspect_upload
+    monkeypatch.setattr(
+        uploads, "inspect_upload", lambda *a, **k: answers.append(check(*a, **k)) or answers[-1]
+    )
     held = upload(client, data).headers["location"]
+    assert [found.found for _pages, found, _moved in answers] == [0]
     client.post(held, data={"csrf_token": token(client, held), "parts": "1\n2-4"})
     with session_scope(web.ctx.factory) as session:
         jobs = session.query(Job).filter(Job.part_group == held.rsplit("/", 1)[-1]).all()
