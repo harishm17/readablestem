@@ -144,8 +144,8 @@ def _elapsed(minutes: int) -> str:
 def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict[str, str]:
     """What to do next to finish the batch: choose the pages of a large file (nothing of it
     converts before that), wait (nothing yet), review the documents that need decisions (the
-    first one), look at the stopped ones, or download. `href` and `label` are set when there is a
-    link."""
+    first one), or download; the stopped ones have a line of their own (`_stopped`). `href` and
+    `label` are set when there is a link."""
     if choose:
         return {
             "text": f"Nothing of {choose[0]['filename']} is converted until you choose its pages.",
@@ -155,6 +155,8 @@ def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict
     states = [r["state"] for r in rows]
     going = any(s in {"waiting", "converting"} for s in states)
     decide = [r for r in rows if r["state"] == "decide"]
+    if going and "stopped" in states and not decide:
+        return {"text": "You can leave: the other documents keep converting."}
     if going and not decide:
         return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
     if decide:
@@ -166,10 +168,19 @@ def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict
             "href": f"/jobs/{decide[0]['id']}/review",
             "label": "Review the first one" if many else "Review it",
         }
-    stopped = states.count("stopped")
-    if stopped:
-        return {"text": f"{_word(stopped, 'document', 'documents')} stopped. Open it to see why."}
-    return {}  # all converted: the summary above has said so
+    return {}  # nothing left to do, or only stopped ones: the summary above has said so
+
+
+def _stopped(rows: list[dict[str, Any]]) -> dict[str, str]:
+    """The first stopped document by name, with its page: in thirty rows it is far down."""
+    stopped = [r for r in rows if r["state"] == "stopped"]
+    if not stopped:
+        return {}
+    name = stopped[0]["name"]
+    text = f"{name} stopped."
+    if len(stopped) > 1:
+        text = f"{len(stopped)} documents stopped. The first is {name}."
+    return {"text": text, "name": name, "href": f"/jobs/{stopped[0]['id']}"}
 
 
 def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
@@ -229,6 +240,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
     return {
         "elapsed": _elapsed(minutes) if began else "",
         "next_step": {"text": "", "href": "", "label": "", **_next_step(rows, waiting)},
+        "stopped": _stopped(rows),
         "result_id": result_id,
         "rows": rows,
         "choose": waiting,

@@ -562,7 +562,8 @@ def _place_files(
 ) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
     A refusal of one file does not stop the others: each is its own document. The files are
-    placed in order; the checks of an upload of PDFs alone run a few at once (`ChecksAhead`)."""
+    placed in order; the PDFs of an upload of PDFs and LaTeX files are checked a few at once
+    (`ChecksAhead`)."""
     s = ctx.settings
 
     # Scanned and handwritten pages are read like typed ones (ADR 0007): the probe lets them in,
@@ -576,10 +577,16 @@ def _place_files(
             max_bytes=s.upload_limit_bytes,
         )
 
-    # A Word, PowerPoint or LaTeX file has steps with their own clocks before (or instead of)
-    # the check; checks beside those would take their time, so such an upload has none.
-    pdfs = [file.data for file in files if looks_like_pdf(file.data)]
-    with ChecksAhead(ctx.uploads, pdfs if len(pdfs) == len(files) else [], check) as checks:
+    # A Word or PowerPoint file has steps with their own clocks before (or instead of) the check;
+    # checks beside those would take their time, so such an upload has none. A LaTeX file is only
+    # looked at (`_Placing._read_latex`).
+    checked = [
+        file.data
+        for file in files
+        if not (s.feature_latex_source and source_intake.kind_of(file.filename, file.data))
+    ]
+    ahead = checked if all(looks_like_pdf(data) for data in checked) else []
+    with ChecksAhead(ctx.uploads, ahead, check) as checks:
         placing = _Placing(ctx, user, options, checks)
         return [placing.place(file) for file in files]
 

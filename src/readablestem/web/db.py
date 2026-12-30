@@ -336,6 +336,7 @@ def _keep_html_version(target: Job, value: object, _old: object, _initiator: obj
 # The stored upload of a Word file read from the file itself, a LaTeX file or a project zip has a
 # media type that starts with this; its page count is an estimate (`source.intake`).
 SOURCE_MEDIA_PREFIX = "application/x-readablestem-"
+WORD_SOURCE_MEDIA_TYPE = SOURCE_MEDIA_PREFIX + "docx"
 
 
 class Blob(Base):

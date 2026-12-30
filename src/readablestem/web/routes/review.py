@@ -1939,8 +1939,7 @@ def undo(
         # Ask the model to read it again, or "Not an equation": back on the item (the choice).
         target = edits[0].element_id
         flash(request, UNDO_ITEM, element_id=target, undo=False, kind="success")
-        where = review_url(owned_id, item=target, anchor="decision-title")
-        return RedirectResponse(where, status_code=303)
+        return RedirectResponse(review_url(owned_id, item=target), status_code=303)
     if structural:
         # An edit to the text, a page or something added: back on the page it was on.
         flash(request, "Undone. The document is as it was before.", element_id=None, kind="success")
