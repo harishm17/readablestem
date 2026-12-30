@@ -350,6 +350,22 @@ def _page_marker(node: _Node) -> None:
     _first_words(holder).children.insert(0, f"[{said}] ")
 
 
+def _mark_languages(node: _Node, page: str, here: str) -> None:
+    """The words in another language than the page's, each in a span that says so. Pandoc keeps a
+    language on a span: on a paragraph, an item or a cell it drops it, so the words would be read
+    aloud in the page's voice, and a heading's it gives to all that follows."""
+    if node.tag in ("math", "pre", "code"):  # (as text: a span inside would not be kept)
+        return
+    said = node.attrs.pop("lang", "").strip()
+    here = said if _LANGUAGE.match(said) else here
+    for at, child in enumerate(node.children):
+        if isinstance(child, _Node):
+            _mark_languages(child, page, here)
+        elif here != page and child.strip():
+            span = _Node("span", {"lang": here}, [child])
+            span.parent, node.children[at] = node, span
+
+
 def _prepare(root: _Node) -> None:
     """The changes only the page's own markup can carry (pandoc drops the elements): a long
     description's `<details>` as a bold line and paragraphs, a sidebar's `<aside>` as a div in
@@ -843,6 +859,7 @@ def _fix_document(
     terms, links with no target. Returns the new part and the counts (equations, pictures with
     alt text, tables, header rows, links turned into words)."""
     root = SafeET.fromstring(xml)
+    _all_scripts(root)
     pictures = 0
     for inline in root.iter(f"{{{WP}}}inline"):
         doc_pr = inline.find(f"{{{WP}}}docPr")
@@ -884,6 +901,14 @@ def _fix_document(
     return out, (equations, pictures, tables, headers, unlinked)
 
 
+def _all_scripts(root: ET.Element) -> None:
+    """A run's language, said for each of Word's three kinds of script: pandoc says it for the first
+    only, and Word reads Tamil or Arabic by `bidi` and Chinese by `eastAsia`."""
+    for said in root.iter(f"{{{W}}}lang"):
+        for kind in ("eastAsia", "bidi"):
+            said.set(f"{{{W}}}{kind}", said.get(f"{{{W}}}val", ""))
+
+
 def _bookmarks(source: zipfile.ZipFile) -> set[str]:
     """The names of the bookmarks in the body and the notes: a link in either may name one in
     the other."""
@@ -923,6 +948,7 @@ def _fix_notes(xml: bytes, bookmarks: set[str], token: str) -> tuple[bytes, int,
     (counted with the body's). Returns the new part, those equations and the
     links turned into words."""
     root = SafeET.fromstring(xml)
+    _all_scripts(root)
     unlinked = _unlink(root, bookmarks)
     _shape(root, token)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
@@ -992,6 +1018,7 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
 
     images = {n.attrs["src"] for n in root.walk() if n.tag == "img" and n.attrs.get("src")}
     _sanitise(root, {s for s in images if _DATA_URI.match(s)})
+    _mark_languages(body, lang, lang)
     _prepare(root)
     _webp_to_png(root)
     pictures = _pictures_to_files(root)

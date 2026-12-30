@@ -265,6 +265,20 @@ def test_a_list_says_one_marker_per_item(page):
     assert written["one"] == "decimal" and written["inner"] != "none"  # the browser's numbers
 
 
+def test_words_in_another_language_say_so_and_the_others_do_not():
+    """A paragraph's language was lost, and a heading's went on over all that follows it."""
+    html = (
+        '<html lang="en"><head><title>T</title></head><body><main><h2 lang="fr">Bonjour</h2>'
+        '<p>Hello</p><p lang="ta">வணக்கம்</p></main></body></html>'
+    )
+    said = {}  # by Word's kind of script: Tamil is read by `bidi`
+    for run in open_docx(ed.export_docx(html).data).element.body.iter(f"{W}r"):
+        language = run.find(f"{W}rPr/{W}lang")
+        kinds = [f"{W}val", f"{W}bidi"]
+        said[run.text] = {language.get(k) for k in kinds} if language is not None else None
+    assert said == {"T": None, "Bonjour": {"fr"}, "Hello": None, "வணக்கம்": {"ta"}}
+
+
 def test_the_page_numbers_are_kept_and_take_no_items_number(page):
     _, document = page
     said = [p.text for p in document.paragraphs]

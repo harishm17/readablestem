@@ -21,6 +21,9 @@
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a
   definition or a figure's description, or where a wide table holds handwriting. The formula or the table slides in its
   own box, as others did. Files already made are made again; nothing is converted again. Render 23.
+- In the Word file a paragraph, a list item or a table cell in another language keeps its language, so a screen reader can
+  read it in that language's voice. Only a phrase inside a sentence did. A Word file that was already downloaded or kept
+  stays as it is.
 - On paper, an equation that is too wide for the page now says so. Before, 97 of 2,969 equations in 1,071 stored
   results lost their end in Chrome and nothing said it; now none (in Firefox 5, before 120). Fewer are cut at all (58,
   before 118), because more of them are made smaller, never under 70%. The note is shorter: “Cut off here. It is complete
