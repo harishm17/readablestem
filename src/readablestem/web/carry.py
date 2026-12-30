@@ -118,6 +118,8 @@ class CarryReport:
     edits_dropped: int = 0
     # Which of them, by kind and 1-based page (None: the page is not known).
     edits_not_applied: list[tuple[str, int | None]] = field(default_factory=list)
+    # The new id of each item found again, by the earlier id. Not stored (`web.carry_rows`).
+    became: dict[str, str] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -492,6 +494,8 @@ def carry_decisions(
                 continue
             matched[n] = o
             used_old.add(o)
+
+    report.became = {**(replaced or {}), **{o: n for n, o in matched.items()}}
 
     # Reading order, so a heading's level is checked against the headings before it.
     order = {e.id: e.order for e in new.elements}

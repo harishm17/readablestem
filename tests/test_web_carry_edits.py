@@ -14,12 +14,15 @@ from html import unescape
 import pymupdf
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
-from readablestem.core.types import DocumentResult, Kind, Status
+from readablestem.core.types import DocumentResult, Element, Kind, Status
 from readablestem.web import carry
+from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, ReviewEdit, session_scope
+from readablestem.web.worker import Worker
 
 PLAIN = "p1-e4"  # "Discuss vectors and scalars with the class."
 LATER = "p2-e1"  # "Average speed is distance over time." (page 2)
@@ -195,6 +198,45 @@ def try_again(env, job_id: str, output=None) -> None:
     env.run_worker()
 
 
+def by_newer_converter(env, output) -> DocumentResult:
+    """Convert it again, after a new release each time."""
+    with session_scope(env.ctx.factory) as session:
+        job = session.get(Job, env.first)
+        job.result_json = {**job.result_json, "pipeline_version": "0.0.1"}
+        job.rerun_version = None
+    try_again(env, env.first, output)
+    return stored(env, env.first)
+
+
+def lower(output, by: int):
+    """The output with `by` lines more read at the head of page 1: every id on it moves."""
+
+    def moved(match) -> str:
+        return f"p1-e{int(match[1]) + by}"
+
+    ids = re.compile(r"\bp1-e(\d+)\b")
+    html = output.result.html
+    output.result = DocumentResult.model_validate_json(
+        ids.sub(moved, output.result.model_dump_json())
+    )
+    output.result.html = html
+    output.crops = {ids.sub(moved, i): png for i, png in output.crops.items()}
+    for block in output.result.elements:
+        block.order += by
+    output.result.elements += [
+        Element(
+            id=f"p1-e{n}",
+            kind=Kind.PARAGRAPH,
+            page=0,
+            bbox=(72.0, 20.0 + 14 * n, 300.0, 32.0 + 14 * n),
+            order=n,
+            text=f"Line {n} of the page's head.",
+        )
+        for n in range(by)
+    ]
+    return output
+
+
 @pytest.mark.parametrize("turned", [False, True])
 def test_edits_by_hand_survive_trying_a_document_again(web, turned):
     """When the new run turned the scanned pages upright (`ConversionOutput.turned_pdf`), only the
@@ -221,6 +263,49 @@ def test_edits_by_hand_survive_trying_a_document_again(web, turned):
     assert carried_rows(web, web.first) == {}
 
 
+def test_edits_by_hand_follow_their_items_when_the_ids_move(web, monkeypatch):
+    """Converted again and again, with more or fewer blocks above an edited one: the edits stay
+    on their items, and the review record names those. The rows are the same ones, so nothing
+    is counted twice, and Undo of a write from before the ids moved is refused. The database
+    goes away once at the end of each store, which is then done again."""
+    facts, away = Worker._facts, []
+
+    def lost_once(self, *args):
+        away.append(len(away) % 2 == 0)
+        if away[-1]:
+            raise OperationalError("COMMIT", {}, Exception("connection lost"))
+        return facts(self, *args)
+
+    monkeypatch.setattr(worker_module, "STORE_RETRY_DELAY_S", 0.0)
+
+    def rows() -> list[tuple]:
+        with session_scope(web.ctx.factory) as session:
+            query = select(ReviewEdit).where(ReviewEdit.job_id == web.first)
+            return sorted((r.id, r.action, r.created_at) for r in session.scalars(query))
+
+    make_edits(web, web.first)
+    decide(web, web.first, "p1-e2", action="edit_anyway", latex=r"\Omega")
+    made = rows()
+    monkeypatch.setattr(Worker, "_facts", lost_once)
+    for by in (2, 1, 0):
+        old_tab = version(web, web.first)
+        result = by_newer_converter(web, lower(review_output(), by))
+        assert element(result, f"p1-e{4 + by}").text == (
+            "Discuss vectors and scalars with your class."
+        )
+        kept = {f.element_id for f in result.fixes if f.reviewed}
+        assert kept == {f"p1-e{2 + by}", LATER, EQUATION, "p1-x1"}
+        assert result.fix_for(f"p1-e{2 + by}").equation.latex == r"\Omega"
+        record = web.browser.get(f"/jobs/{web.first}/record.csv").text
+        words = next(line for line in record.splitlines() if "Changed the words" in line)
+        assert "with your class" in words
+        undo = {"csrf_token": token(web.browser), "version": old_tab}
+        web.browser.post(f"/jobs/{web.first}/undo", data=undo)
+        assert stored(web, web.first) == result and rows() == made
+    assert web.job(web.first).carried_json is None  # nothing was lost, so nothing is listed
+    assert away == [True, False] * 3
+
+
 def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     """A page read whole has no crop for the equations in its lines. Converted again, the
     correction of one and the changed words around it are kept, as often as it is done. Where the
@@ -236,12 +321,7 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
         return output
 
     def convert_again(output):
-        with session_scope(web.ctx.factory) as session:
-            job = session.get(Job, web.first)
-            job.result_json = {**job.result_json, "pipeline_version": "0.0.1"}
-            job.rerun_version = None  # a newer converter each time
-        try_again(web, web.first, output)
-        result = stored(web, web.first)
+        result = by_newer_converter(web, output)
         return result.fix_for("p1-e2"), element(result, "p1-e1").text
 
     convert_again(read_whole())

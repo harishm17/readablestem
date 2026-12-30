@@ -116,6 +116,9 @@ class EditsCarried:
     made: set[str] = field(default_factory=set)
     # The new ids that still ask, with the edit made: an error was found there since.
     asked: list[str] = field(default_factory=list)
+    # The new id of each item a person's edit is about, and of the equations in its words, by the
+    # earlier id, whether the edit was made again or not (`web.carry_rows`).
+    became: dict[str, str] = field(default_factory=dict)
 
     def drop(self, kind: str, page: int | None) -> None:
         """An earlier edit that was not made again: `page` is 0-based, as an element's."""
@@ -131,6 +134,7 @@ class EditsCarried:
         self.changes.update(other.changes)
         self.made.update(other.made)
         self.asked.extend(other.asked)
+        self.became.update(other.became)
 
     @property
     def lost_work(self) -> bool:
@@ -345,10 +349,19 @@ def _carry_words(
             roles[element.id] = role
         if origin or has_role or element.id in gone:
             edited[element.id] = origin or Origin(element.kind.value, element.text or "", ())
-    if not edited:
+    if not edited and not rows:
         return out
     old_by = {e.id: e for e in old.elements}
-    matched = _pair(old, new, {i: (old_by[i], origin) for i, origin in edited.items()})
+    was = {i: (old_by[i], origin) for i, origin in edited.items()}
+    matched = _pair(old, new, was)
+    # Where an edit was undone or not kept, only its rows follow the block.
+    touched = {i: (old_by[i], None) for i in {row.element_id for row in rows} & old_by.keys()}
+    new_by = {e.id: e for e in new.elements}
+    for old_id, new_id in (_pair(old, new, touched | was) | matched).items():
+        if old_id in matched or new_id not in matched.values():
+            said = edited[old_id].text if old_id in edited else old_by[old_id].text or ""
+            now = _markers(new_by[new_id].text or "")
+            out.became |= zip([old_id, *_markers(said)], [new_id, *now], strict=False)
 
     old_fixes = {f.element_id: f for f in old.fixes}
     for old_id, origin in edited.items():
@@ -543,6 +556,7 @@ def _carry_split(
                 lost.remove(BLOCK_SPLIT)
                 out.made.add(before.id)
                 out.items.append((BLOCK_SPLIT, new_id))
+                out.became |= zip(parts, change.after[STRUCTURE_KEY]["elements"], strict=False)
                 out.changes[(BLOCK_SPLIT, new_id)] = change
         for kind in lost:
             out.drop(kind, page)
@@ -626,6 +640,7 @@ def _carry_added(
         page_edits.insert_element(new, element.model_copy(update={"id": new_id, "order": 0}))
         new.fixes.append(fix.model_copy(deep=True, update={"element_id": new_id}))
         out.crops[new_id] = png
+        out.became[element.id] = new_id
         out.items.append((kind, new_id))
     if out.items:
         _recount(new)
@@ -685,6 +700,7 @@ def _carry_not_equation(
             out.drop(NOT_EQUATION, held.page)
             continue
         out.items.append((NOT_EQUATION, found[0].id))
+        out.became[row.element_id] = found[0].id
         out.changes[(NOT_EQUATION, found[0].id)] = change
     return out
 

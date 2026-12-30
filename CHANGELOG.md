@@ -9,6 +9,12 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- Changes made by hand stay on their items when a document is converted again and a page then has more or fewer
+  blocks. Before, the next conversion after that could drop changed words, headings and quotations without saying so,
+  the review record named the wrong items, and Undo could change another item. A document that was already renumbered
+  this way before this version can still lose such a change once more.
+- When the database goes away while a document converted again is stored, the second try starts from the conversion as
+  it was made. It could call changes lost that were kept.
 - On the site, a LaTeX file of up to 5 pages no longer waits until the PDF in front of it is done, and nobody waits
   behind the LaTeX file for that: it converts beside the PDF. One LaTeX file converts at a time, and a longer one alone.
 - PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
