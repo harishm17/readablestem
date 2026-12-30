@@ -464,7 +464,8 @@ def _mark_shapes(math: _Node, token: str) -> None:
     Word file. The version the image has writes scripts before a symbol (a nuclide's numbers) and
     the symbol as nothing: they are scripts on an empty base and on the symbol. Word's matrices
     have no lines, so a line between two columns or rows (an augmented
-    matrix, a sum over its total) is a column or a row of line characters."""
+    matrix, a sum over its total) is a column or a row of line characters. A degree sign would be
+    a raised ring on an empty base ("30 raised to the composed with power"): as text it stays."""
 
     def row(tag: str, children: list[_Node | str]) -> _Node:
         made = _Node(tag, {}, children)
@@ -475,7 +476,9 @@ def _mark_shapes(math: _Node, token: str) -> None:
 
     for node in list(math.walk()):
         kids = [n for n in node.children if isinstance(n, _Node)]
-        if node.tag == "menclose":
+        if node.tag in ("mi", "mo") and "\u00b0" in _text(node):
+            node.tag = "mtext"
+        elif node.tag == "menclose":
             notation = node.attrs.get("notation", "").split()
             lines = "".join(str(i) for i, name in enumerate(_STRIKES) if name in notation)
             if not lines:
@@ -768,6 +771,87 @@ def _mark_decorative(doc_pr: ET.Element) -> None:
     ET.SubElement(extension, f"{{{ADEC}}}decorative", {"val": "1"})
 
 
+# The text width of the page pandoc writes (Letter, 1-inch margins), the width it gives a table and
+# a cell's side margins, in twentieths of a point; and the widths of the characters of its 12-point
+# body font (Cambria).
+_TEXT_WIDTH = 9360
+_TABLE_WIDTH = 7920
+_CELL_MARGINS = 216
+_WIDE_SCRIPT = re.compile("([\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60])")
+
+
+_WIDTHS = {c: 75 for c in "fijltI.,:;'|!()[]/- "} | {c: 210 for c in "mwMW%@"}
+
+
+def _line_width(text: str) -> int:
+    """(A number broken in two is another number, so a digit is taken wider than it is.)"""
+
+    def width(c: str) -> int:
+        if c.isdigit():
+            return 142
+        return _WIDTHS.get(c) or (240 if _WIDE_SCRIPT.match(c) else 150 if c.isupper() else 128)
+
+    return sum(map(width, text))
+
+
+def _fit_columns(table: ET.Element) -> None:
+    """Column widths that fit what the columns hold. Pandoc writes equal ones. LibreOffice keeps
+    them, and so does Word for a table pandoc writes as fixed (a cell of several blocks): a word
+    or a number wider than its column is broken ("10:0" and "0"). Each column gets its longest
+    word (a formula counts as one), and the room that is left goes to the columns with the longest
+    text; a table that needs less than pandoc's width keeps that width. Where the words alone are
+    wider than the page, the widest columns give way first."""
+    grid = table.findall(f"{{{W}}}tblGrid/{{{W}}}gridCol")
+    if not grid:
+        return
+    cells: list[tuple[int, int, int, int]] = []  # first column, columns, longest word, line
+    for row in table.findall(f"{{{W}}}tr"):
+        at = 0
+        for cell in row.findall(f"{{{W}}}tc"):
+            span = cell.find(f"{{{W}}}tcPr/{{{W}}}gridSpan")
+            across = int(span.get(f"{{{W}}}val", "1")) if span is not None else 1
+            word = line = 0
+            for paragraph in cell.iter(f"{{{W}}}p"):
+                text = ""
+                for part in paragraph.iter():
+                    if part.tag == f"{{{M}}}t":
+                        text += re.sub(r"\s", "_", part.text or "")
+                    elif part.tag in (f"{{{W}}}t", f"{{{W}}}br"):
+                        text += part.text or " "
+                pieces = re.split(r"[ \t\n]+", _WIDE_SCRIPT.sub(r" \1 ", text))
+                word = max([word, *map(_line_width, pieces)])
+                line = max(line, _line_width(text))
+            cells.append((at, across, word + _CELL_MARGINS, line + _CELL_MARGINS))
+            at += across
+    if not cells:
+        return
+    indent = table.find(f"{{{W}}}tblPr/{{{W}}}tblInd")  # (a table in a list starts further in)
+    inset = int(indent.get(f"{{{W}}}w", "0")) if indent is not None else 0
+    text_width = max(_TEXT_WIDTH - inset, _TEXT_WIDTH // 4)
+    least, whole = [0.0] * len(grid), [0.0] * len(grid)
+    for first, across, word, line in sorted(cells, key=lambda c: c[1]):  # single columns first
+        held = range(first, min(first + across, len(grid)))
+        for widths, needed in ((least, word), (whole, line)):
+            short = needed - sum(widths[i] for i in held)
+            for i in held if short > 0 else ():
+                widths[i] += short / len(held)
+    spare = min(1.1, max(1.0, text_width / sum(least)))  # (for a wider font, where it fits)
+    least = [narrow * spare for narrow in least]
+    room, left = float(text_width), len(grid)
+    for narrow in sorted(least):  # the most a column may take, so that all fit the page
+        if narrow * left > room:
+            break
+        room, left = room - narrow, left - 1
+    most = room / left if left else float(text_width)
+    least = [min(narrow, most) for narrow in least]
+    more = [max(0.0, wide - narrow) for wide, narrow in zip(whole, least, strict=True)]
+    share = min(1.0, (text_width - sum(least)) / (sum(more) or 1.0))
+    widths = [narrow + share * extra for narrow, extra in zip(least, more, strict=True)]
+    spread = max(1.0, min(_TABLE_WIDTH, text_width) / sum(widths))
+    for column, width in zip(grid, widths, strict=True):
+        column.set(f"{{{W}}}w", str(round(width * spread)))
+
+
 def _fix_document(
     xml: bytes, title: str, bookmarks: set[str], token: str
 ) -> tuple[bytes, tuple[int, int, int, int, int]]:
@@ -809,6 +893,8 @@ def _fix_document(
     if body is not None:
         _drop_title_paragraph(body, title)
     _shape(root, token)
+    for table in root.iter(f"{{{W}}}tbl"):  # (a formula without its marks has its own length)
+        _fit_columns(table)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
     unlinked = _unlink(root, bookmarks)
     out = ET.tostring(root, encoding="UTF-8", xml_declaration=True)

@@ -187,7 +187,7 @@ The tests that speak MathML skip when the build is absent; CI does not build it.
 
 `tests/test_student_file_browsers.py` opens the committed demo document (as the pipeline
 writes it, and as the Canvas export's `index.html`) in Chromium, Firefox and WebKit at 1280
-and 375 CSS px and checks that the page loads without errors, the pictures load, and the
+CSS px and checks that the page loads without errors, the pictures load, and the
 MathML is drawn as math (fractions stacked, scripts raised and lowered, nothing cut off).
 Install the engines you want (`uv run playwright install chromium firefox webkit`; WebKit
 also needs `uv run playwright install-deps webkit`) and run
