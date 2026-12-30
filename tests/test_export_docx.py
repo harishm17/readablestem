@@ -230,6 +230,13 @@ def test_a_tables_columns_are_as_wide_as_their_words():
     assert len(widths) == 11 and sum(widths) <= 9370  # the page's text width, rounded
     # five characters of Cambria at 12 points (30 points), and the cell's margins (10.8)
     assert min(widths) >= 20 * (30 + 10.8)
+    listed = html.replace("<table>", "<ul><li>a<ul><li>b<table>").replace(
+        "</table>", "</table></li></ul></li></ul>"
+    )
+    table = next(open_docx(ed.export_docx(listed).data).element.body.iter(f"{W}tbl"))
+    widths = [int(column.get(f"{W}w")) for column in table.iter(f"{W}gridCol")]
+    indent = int(table.find(f"{W}tblPr/{W}tblInd").get(f"{W}w"))
+    assert indent > 0 and indent + sum(widths) <= 9370  # its right edge is the text's
 
 
 def test_a_list_says_one_marker_per_item(page):

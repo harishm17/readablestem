@@ -776,12 +776,12 @@ def _line_width(text: str) -> int:
 
 
 def _fit_columns(table: ET.Element) -> None:
-    """Column widths that fit what the columns hold. Pandoc writes equal ones. Word works the
-    widths out again when it opens the file; LibreOffice keeps them and breaks a word or a number
-    that is wider than its column ("10:0" and "0"). Each column gets its longest word (a formula
-    counts as one), and the room that is left goes to the columns with the longest text; a table
-    that needs less than pandoc's width keeps that width. Where the words alone are wider than
-    the page, the widest columns give way first."""
+    """Column widths that fit what the columns hold. Pandoc writes equal ones. LibreOffice keeps
+    them, and so does Word for a table pandoc writes as fixed (a cell of several blocks): a word
+    or a number wider than its column is broken ("10:0" and "0"). Each column gets its longest
+    word (a formula counts as one), and the room that is left goes to the columns with the longest
+    text; a table that needs less than pandoc's width keeps that width. Where the words alone are
+    wider than the page, the widest columns give way first."""
     grid = table.findall(f"{{{W}}}tblGrid/{{{W}}}gridCol")
     if not grid:
         return
@@ -799,13 +799,16 @@ def _fit_columns(table: ET.Element) -> None:
                         text += re.sub(r"\s", "_", part.text or "")
                     elif part.tag in (f"{{{W}}}t", f"{{{W}}}br"):
                         text += part.text or " "
-                pieces = _WIDE_SCRIPT.sub(r" \1 ", text).split()  # (a line breaks beside these)
+                pieces = re.split(r"[ \t\n]+", _WIDE_SCRIPT.sub(r" \1 ", text))
                 word = max([word, *map(_line_width, pieces)])
                 line = max(line, _line_width(text))
             cells.append((at, across, word + _CELL_MARGINS, line + _CELL_MARGINS))
             at += across
     if not cells:
         return
+    indent = table.find(f"{{{W}}}tblPr/{{{W}}}tblInd")  # (a table in a list starts further in)
+    inset = int(indent.get(f"{{{W}}}w", "0")) if indent is not None else 0
+    text_width = max(_TEXT_WIDTH - inset, _TEXT_WIDTH // 4)
     least, whole = [0.0] * len(grid), [0.0] * len(grid)
     for first, across, word, line in sorted(cells, key=lambda c: c[1]):  # single columns first
         held = range(first, min(first + across, len(grid)))
@@ -813,19 +816,19 @@ def _fit_columns(table: ET.Element) -> None:
             short = needed - sum(widths[i] for i in held)
             for i in held if short > 0 else ():
                 widths[i] += short / len(held)
-    spare = min(1.1, max(1.0, _TEXT_WIDTH / sum(least)))  # (for a wider font, where it fits)
+    spare = min(1.1, max(1.0, text_width / sum(least)))  # (for a wider font, where it fits)
     least = [narrow * spare for narrow in least]
-    room, left = float(_TEXT_WIDTH), len(grid)
+    room, left = float(text_width), len(grid)
     for narrow in sorted(least):  # the most a column may take, so that all fit the page
         if narrow * left > room:
             break
         room, left = room - narrow, left - 1
-    most = room / left if left else float(_TEXT_WIDTH)
+    most = room / left if left else float(text_width)
     least = [min(narrow, most) for narrow in least]
     more = [max(0.0, wide - narrow) for wide, narrow in zip(whole, least, strict=True)]
-    share = min(1.0, (_TEXT_WIDTH - sum(least)) / (sum(more) or 1.0))
+    share = min(1.0, (text_width - sum(least)) / (sum(more) or 1.0))
     widths = [narrow + share * extra for narrow, extra in zip(least, more, strict=True)]
-    spread = max(1.0, _TABLE_WIDTH / sum(widths))
+    spread = max(1.0, min(_TABLE_WIDTH, text_width) / sum(widths))
     for column, width in zip(grid, widths, strict=True):
         column.set(f"{{{W}}}w", str(round(width * spread)))
 
