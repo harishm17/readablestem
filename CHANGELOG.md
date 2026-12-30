@@ -2,6 +2,21 @@
 
 ## After pipeline 0.5.46
 
+- In a LaTeX document the headings, figures and tables show their numbers, as in its PDF (“2 Results”, “Figure 3: …”).
+  LaTeXML had them, but the page left them out and nothing said so, while the text went on saying “see Section 2”. The
+  exports have them too, and “Figure 3” typed in the text now links to its figure.
+- An equation of several lines under one number (`aligned` inside `equation`) shows that number, and so does a `\tag` inside
+  `\[ … \]`. Both were lost, although the text refers to them. Two equations on one line of an `align` stay apart. “x = 1
+  y = 2” was run together as “x = 1y = 2”.
+- `\today` in a LaTeX document is the day it is converted. Every such page said January 1, 1970.
+- Papers that use REVTeX, `elsarticle`, `llncs` or `jheppub` number their subsections, equations, tables and appendices as
+  in their PDF (“II A”, “Table IV”, “(A1)”, “(2.3)”). They had the numbers of LaTeX's `article`, also where the text refers
+  to them.
+- Papers in REVTeX 4 and 4.1, `jheppub` and `acmart` cite by number (“[12]”), as in their PDF. They had author and year,
+  often with the name twice (“Smith Smith (1960)”), or the author's private key for the work (“smith:1960a”).
+- A LaTeX document converts when it uses a colour name of `dvipsnames` (“ForestGreen”). Each one stopped the conversion,
+  because LaTeXML was not given the file with the names.
+- LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A LaTeX file in another encoding than UTF-8 no longer loses its letters without a word (“Café” became “Caf”). The
   conversion stops and names the file and the line. Verbatim text, code listings and bibliography files are checked too. A
   letter in a comment does not count.

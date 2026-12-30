@@ -160,7 +160,7 @@ class EvidenceFinder:
         """The sentence of the text that refers to the figure by its number ("Figure 2"),
         the nearest to it, not the caption's own line. "" when it has no number or no one
         refers to it."""
-        numbered = FIGURE_NUMBER.match(figure.caption or "")
+        numbered = FIGURE_NUMBER.match((figure.printed or "") + (figure.caption or ""))
         if numbered is None:
             return ""
         number = re.escape(numbered.group(1))

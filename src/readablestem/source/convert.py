@@ -397,9 +397,7 @@ def _finish(
     """From a reading to a stored result: the figure steps, the assembler, the checks."""
     # Addresses typed with no link, and references by number ("Figure 2", "Section 3"), get the
     # links the PDF text pass gives them; the links the file has are kept as they are.
-    elements = text_pass.source_links(
-        sorted(reading.elements, key=lambda e: e.order), reading.printed
-    )
+    elements = text_pass.source_links(sorted(reading.elements, key=lambda e: e.order))
     for element in elements:  # a source has no pages to number (the reading's are estimates)
         element.page = 0
     page_list = [0]

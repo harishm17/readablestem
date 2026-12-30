@@ -76,28 +76,40 @@ def test_an_inline_formula_is_an_exact_equation_with_a_marker(tmp_path):
     assert fix.calls == []  # nothing was asked of a model
 
 
-def test_a_display_equation_keeps_its_number(tmp_path):
+# an equation's own number, and the one number of `aligned` alone in an `equation`
+@pytest.mark.parametrize("tag", ["ltx_tag_equation", "ltx_tag_equationgroup"])
+def test_a_display_equation_keeps_its_number(tmp_path, tag):
+    number = f"(3{math('*', '<mo>*</mo>')})"  # `\tag{3$*$}`: the formula in it is the number's
     body = (
         '<table class="ltx_equation ltx_eqn_table"><tbody><tr class="ltx_equation">'
         f"<td>{math('v=at', '<mi>v</mi><mo>=</mo><mi>a</mi><mi>t</mi>', 'inline')}</td>"
-        '<td><span class="ltx_tag ltx_tag_equation">(3)</span></td></tr></tbody></table>'
+        f'<td><span class="ltx_tag {tag}">{number}</span></td></tr></tbody></table>'
     )
     result = read(body, tmp_path)
     [equation] = result.elements
-    assert equation.display == "block" and equation.equation_label == "(3)"
+    assert equation.display == "block" and equation.equation_label == "(3*)"
     fix = result.fixes[equation.id]
     assert fix.equation is not None and 'display="block"' in fix.equation.mathml
+    assert fix.equation.latex == "v=at"
 
 
-def test_an_aligned_row_joins_its_cells_into_one_equation(tmp_path):
+# `y`: a second equation in the row (`x &= 1 & y &= 2`); `x>0`: a condition after an empty column
+# (`x &= 1 && x>0`)
+@pytest.mark.parametrize("side", ["right", "left"])
+def test_an_aligned_row_joins_its_cells_into_one_equation_and_keeps_two_apart(tmp_path, side):
     body = (
         '<table class="ltx_equationgroup"><tbody><tr class="ltx_equation">'
-        f"<td>{math(r'\\displaystyle x', '<mi>x</mi>')}</td>"
-        f"<td>{math(r'\displaystyle=1', '<mrow><mi></mi><mo>=</mo><mn>1</mn></mrow>')}</td>"
+        f"<td class='ltx_align_right'>{math('x', '<mi>x</mi>')}</td>"
+        f"<td class='ltx_align_left'>{math('=1', '<mo>=</mo><mn>1</mn>')}</td>"
+        f"<td class='ltx_align_{side}'>{math('y', '<mi>y</mi>')}</td>"
         "</tr></tbody></table>"
     )
-    [equation] = read(body, tmp_path).elements
-    assert equation.kind is Kind.EQUATION
+    result = read(body, tmp_path)
+    [equation] = result.elements
+    fix = result.fixes[equation.id]
+    assert equation.kind is Kind.EQUATION and fix.equation is not None
+    assert fix.equation.latex == r"x =1 \quad y"
+    assert "<mn>1</mn><mspace" in fix.equation.mathml
 
 
 def test_a_formula_with_an_error_is_a_required_decision_with_our_own_proposal(tmp_path):

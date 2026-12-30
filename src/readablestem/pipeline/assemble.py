@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from html import unescape
 from itertools import accumulate, groupby, pairwise
-from typing import Final, Literal
+from typing import Any, Final, Literal
 from urllib.parse import quote
 from xml.etree.ElementTree import Element as XmlElement
 from xml.etree.ElementTree import ParseError
@@ -1225,8 +1225,9 @@ def same_title(a: str, b: str) -> bool:
 
 @dataclass(frozen=True)
 class TitlePlan:
-    """How `render_html` writes the document's one `<h1>` (SW6c). `text` is the H1's text and
-    the page's `<title>`. `heading_id` is the heading written as the H1, or None when the
+    """How `render_html` writes the document's one `<h1>` (SW6c). `text` is the H1's text (without
+    the number LaTeX printed before it, `Element.printed`) and the page's `<title>`.
+    `heading_id` is the heading written as the H1, or None when the
     title is added above the headings. Every other heading is written `shift` levels below
     the outline repair's level (`Outline`), except the ones in `unshifted`: the H1 heading,
     the headings of its own section, which already sit under it, and the headings before it,
@@ -2702,6 +2703,61 @@ def _without_dead_table_links(fixes: dict[str, Fix], known: Collection[str]) -> 
     return out
 
 
+def _with_printed(
+    ordered: list[Element], fixes: dict[str, Fix]
+) -> tuple[list[Element], dict[str, Fix]]:
+    """The elements and fixes with what LaTeX printed before a heading or a caption
+    (`Element.printed`) in front of its words, as the text of a PDF has it, and every span moved
+    along. Words that open with it (a person typed the number) keep theirs."""
+    out: list[Element] = []
+    fixes = dict(fixes)
+    for element in ordered:
+        if not (lead := element.printed):
+            out.append(element)
+            continue
+
+        def before(words: str | None, lead: str = lead) -> str:
+            words = words or ""
+            return words if f"{words} ".startswith(lead) else lead + words
+
+        def along(links: list[Link], by: int = len(lead)) -> list[Link]:
+            return [k.model_copy(update={"start": k.start + by, "end": k.end + by}) for k in links]
+
+        def of_grid(grid: TableGrid) -> TableGrid:
+            update: dict[str, Any] = {"caption": before(grid.caption).strip()}
+            if update["caption"] != grid.caption:
+                update["caption_links"] = along(grid.caption_links)
+                if grid.caption_latex:
+                    update["caption_latex"] = f"{table_html.text_latex(lead)} {grid.caption_latex}"
+            return grid.model_copy(update=update)
+
+        fix = fixes.get(element.id)
+        if element.kind is Kind.FIGURE:
+            shown = element.caption_marked or element.caption
+            update: dict[str, Any] = {"caption": before(element.caption).strip()}
+            if element.caption_marked:
+                update["caption_marked"] = before(element.caption_marked)
+            if before(shown) != shown:
+                update["caption_links"] = along(element.caption_links)
+        elif element.kind is Kind.TABLE:
+            update = {"table": of_grid(element.table)} if element.table is not None else {}
+            if fix is not None and fix.table is not None:
+                table = fix.table.model_copy(update={"grid": of_grid(fix.table.grid)})
+                fixes[element.id] = fix.model_copy(update={"table": table})
+        else:
+            update = {}
+            text = before(element.text)
+            if element.text and text != element.text:
+                by = len(lead)
+                update, _ = inline.moved(element, lambda a, b, by=by: (a + by, b + by))
+                update["text"] = text
+            if fix is not None and fix.heading is not None and fix.heading.text.strip():
+                heading = fix.heading.model_copy(update={"text": before(fix.heading.text)})
+                fixes[element.id] = fix.model_copy(update={"heading": heading})
+        out.append(element.model_copy(update=update))
+    return out, fixes
+
+
 def _unread_parts(
     ordered: list[Element], fixes: dict[str, Fix], placed: Collection[str]
 ) -> dict[int, tuple[str, str]]:
@@ -2851,6 +2907,7 @@ def render_html(
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
 
     titles = title_plan(ordered, fixes, title=title, title_set=title_set, filename=filename)
+    ordered, first_fix = _with_printed(ordered, first_fix)
     renderer = _Renderer(
         fixes=first_fix,
         crops=crops,

@@ -904,18 +904,15 @@ class _Targets:
         return self.unique(ref.kind, ref.number)
 
 
-def crossref_targets(
-    elements: Iterable[Element], printed: Mapping[str, str] | None = None
-) -> _Targets:
-    """The figures, tables, equations, sections, ... that references can name, by number.
-    `printed` is what a source file printed in front of an element's own text, which its
-    reader left out ("1.2 " before a heading, "Figure 3: " before a caption): the PDF's text
-    holds it, so this is read as if it were there."""
+def crossref_targets(elements: Iterable[Element]) -> _Targets:
+    """The figures, tables, equations, sections, ... that references can name, by number. What
+    LaTeX printed in front of an element's own text (`Element.printed`) is read as a part of it,
+    as it is in the text of a PDF."""
     targets = _Targets()
     for element in elements:
-        lead = (printed or {}).get(element.id, "")
-        caption = element.caption or (element.table.caption if element.table else None)
-        if element.kind in (Kind.FIGURE, Kind.TABLE) and caption:
+        lead = element.printed or ""
+        caption = element.caption or (element.table.caption if element.table else None) or ""
+        if element.kind in (Kind.FIGURE, Kind.TABLE) and lead + caption:
             for kind, pattern in _CAPTION_NUMBER.items():
                 if match := pattern.match(lead + caption):
                     targets.ids[kind][_key(match.group(1))].add(element.id)
@@ -926,14 +923,14 @@ def crossref_targets(
                 if match.group(1) and match.group(3):
                     targets.bracketed.add(key)
         elif element.kind in LINK_KINDS and element.text:
-            _label_targets(element, targets, lead)
+            _label_targets(element, targets)
     return targets
 
 
-def _label_targets(element: Element, targets: _Targets, lead: str = "") -> None:
+def _label_targets(element: Element, targets: _Targets) -> None:
     """The section, chapter, appendix, theorem, ... that this heading or paragraph is, by the
     number it starts with (`heading_number`: "3.2 Title", "Chapter 4", "Appendix A")."""
-    text = lead + (element.text or "")
+    text = (element.printed or "") + (element.text or "")
     if element.kind is Kind.HEADING and (read := heading_number(text)):
         label, number = read
         if label in ("", "section") and number[0].isdigit():
@@ -1766,16 +1763,13 @@ def _guessed_links(
     return links
 
 
-def source_links(
-    elements: list[Element], printed: Mapping[str, str] | None = None
-) -> list[Element]:
+def source_links(elements: list[Element]) -> list[Element]:
     """The elements of a source document (Word, LaTeX: `source.convert`), or of parts of a PDF
     joined into one file (`combine.join`), with the same two
     kinds of link the PDF pass adds: typed addresses and references by number. Links the
     reader made from the file (web and email links) are kept, never overlapped; a source has
-    no pages, glyphs or link annotations, so nothing else of the pass runs. `printed` is
-    what the file printed before an element's text and the reader left out (`crossref_targets`)."""
-    targets = crossref_targets(elements, printed)
+    no pages, glyphs or link annotations, so nothing else of the pass runs."""
+    targets = crossref_targets(elements)
     out: list[Element] = []
     for element in elements:
         if element.kind not in LINK_KINDS or not element.text:

@@ -361,12 +361,14 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
                     if number
                     else f"Unnumbered equation {numbers[fix.element_id]}"
                 )
-    captions = {e.id: e.caption for e in result.elements if e.kind is Kind.TABLE}
+    captions = {
+        e.id: (e.printed or "") + (e.caption or "") for e in result.elements if e.kind is Kind.TABLE
+    }
     printed: dict[str, str] = {}
     for fix in result.fixes:
         if fix.kind is not Kind.TABLE or fix.element_id in printed:
             continue
-        found = _PRINTED_TABLE_NUMBER.match(captions.get(fix.element_id) or "")
+        found = _PRINTED_TABLE_NUMBER.match(captions.get(fix.element_id, ""))
         if found is None:
             return labels  # one without: ordinals for all, so no two names clash
         printed[fix.element_id] = found.group(1)
