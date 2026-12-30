@@ -29,7 +29,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline.image_page import IMAGE_PAGE_REASON
 from readablestem.pipeline.notices import NOT_ON_PAGE_REASON
-from readablestem.web import carry
+from readablestem.web import carry, carry_snapshot
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, ReviewEdit, session_scope
 from readablestem.web.worker import Worker
@@ -316,7 +316,7 @@ def test_edits_by_hand_follow_their_items_when_the_ids_move(web, monkeypatch):
     assert away == [True, False] * 3
 
 
-def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
+def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web, monkeypatch):
     """A page read whole has no crop for the equations in its lines. Converted again, the
     correction of one and the changed words around it are kept, as often as it is done. Where the
     tool now reads another formula, nothing is put on it: it asks, and the job page says so."""
@@ -369,6 +369,18 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
         drawn = pdf_with(lambda doc, page=changed: doc[page].insert_text((72, 700), "."))
         second = revise(web, web.first, drawn, output=read_whole(r"\beta"))
         assert stored(web, second).fix_for("p1-e2").equation.latex == latex
+    # Also where the server is replaced while the pages are compared: the next one does it all.
+    old, new, looks = web.worker(), web.worker(), carry_snapshot.looks_of
+
+    def told_to_stop(pdf, regions):
+        old.stop()
+        return looks(pdf, regions)
+
+    monkeypatch.setattr(carry_snapshot, "looks_of", told_to_stop)
+    monkeypatch.setattr(web, "run_worker", lambda: [old.run_once(), new.run_once()])
+    drawn = pdf_with(lambda doc: doc[2].insert_text((72, 720), "."))
+    second = revise(web, web.first, drawn, output=read_whole(r"\beta"))
+    assert stored(web, second).fix_for("p1-e2").equation.latex == r"\Omega"
 
 
 def test_an_answered_doubt_of_the_reader_is_not_asked_again(web):
