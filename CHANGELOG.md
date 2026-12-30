@@ -2,6 +2,7 @@
 
 ## After pipeline 0.5.46
 
+- Back to My documents from a document names the chosen file again, not an upload that is over.
 - “Convert it again” and “Try again” keep a person's corrections of equations inside a line, and the words they changed
   in a paragraph with such an equation. On pages that are read whole these were lost, and nothing said so. The same
   holds for the same file uploaded as a new version. Where the tool now reads another formula in that place it asks
@@ -14,6 +15,10 @@
   this way before this version can still lose such a change once more.
 - When the database goes away while a document converted again is stored, the second try starts from the conversion as
   it was made. It could call changes lost that were kept.
+- On the site, a LaTeX file of up to 5 pages no longer waits until the PDF in front of it is done, and nobody waits
+  behind the LaTeX file for that: it converts beside the PDF. One LaTeX file converts at a time, and a longer one alone.
+- PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
+  for their number, no longer as an upload that “did not arrive complete”.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

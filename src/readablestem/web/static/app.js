@@ -317,7 +317,8 @@
 
   // Back to this page from the next one (the browser's page cache): ready again.
   window.addEventListener("pageshow", function () {
-    status.textContent = problems(input.files) ? "" : chosen(input.files);
+    var found = check(input.files);
+    status.textContent = found.stop ? "" : chosen(found.usable);
   });
 })();
 
