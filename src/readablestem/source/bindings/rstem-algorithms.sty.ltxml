@@ -1,0 +1,129 @@
+# -*- mode: Perl -*-
+# What the packages that write algorithms share. An algorithm is a block that opens with its number
+# and title. Its lines are a list: each with the number printed before it, and the lines of a block
+# one level deeper. The page then says which lines belong to which `if`, and formulas in a line stay
+# formulas. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+NewCounter('rstem@step', undef, idprefix => 'step');
+
+# How deep the next line stands, kept while the source is read; the lists open and close when the
+# line is written, so that what follows `\If{..}` on its own line stays with it.
+sub rstemSteps { return LookupValue('RSTEM_STEPS') || 0; }
+DefPrimitive('\rstem@steps@in',  sub { AssignValue(RSTEM_STEPS => rstemSteps() + 1, 'global'); return; });
+DefPrimitive('\rstem@steps@out', sub { AssignValue(RSTEM_STEPS => rstemSteps() - 1, 'global') if rstemSteps() > 1; return; });
+
+DefConstructor('\rstem@steps@begin', '',
+  afterDigest => sub { AssignValue(RSTEM_STEPS => 1, 'global'); return; });
+
+sub rstemStepLists {
+  my ($document) = @_;
+  my @lists = $document->findnodes('ancestor-or-self::ltx:enumerate[@class="ltx_steps"]',
+    $document->getNode);
+  return scalar(@lists); }
+
+sub rstemStepEnd {    # an empty line (`\Statex`) says nothing
+  my ($document) = @_;
+  my $item = $document->maybeCloseElement('ltx:item');
+  $document->removeNode($item) if $item && !$item->hasChildNodes;
+  return; }
+
+sub rstemStepsTo {    # leaves the lists deeper than `$depth`
+  my ($document, $depth) = @_;
+  while (rstemStepLists($document) > $depth) {
+    rstemStepEnd($document);
+    last unless $document->maybeCloseElement('ltx:enumerate'); }
+  return; }
+
+# \rstem@step{number to show}{number to refer to}: opens a line
+DefConstructor('\rstem@step{}{}', sub {
+    my ($document, $mark, $number, %props) = @_;
+    my $depth = $props{depth};
+    rstemStepsTo($document, $depth);
+    if (rstemStepLists($document) < $depth) {
+      $document->maybeCloseElement('ltx:p');
+      $document->openElement('ltx:enumerate', class => 'ltx_steps'); }
+    else { rstemStepEnd($document); }
+    $document->openElement('ltx:item', 'xml:id' => $props{id});
+    $document->absorb($props{tags}) if $props{tags};
+    return; },
+  properties => sub {
+    my ($stomach, $mark, $number) = @_;
+    Error('undefined', '\item', $stomach, "A line of an algorithm outside of one") unless rstemSteps();
+    my @tags = (    # the last one is what a `\ref` shows
+      (IsEmpty($mark)   ? () : Invocation(T_CS('\lx@tag@intags'), undef,             $mark)),
+      (IsEmpty($number) ? () : Invocation(T_CS('\lx@tag@intags'), T_OTHER('refnum'), $number)));
+    return (RefStepID('rstem@step'), depth => rstemSteps(),
+      (@tags ? (tags => Digest(Tokens(T_CS('\lx@tags'), T_BEGIN, @tags, T_END))) : ())); });
+
+DefConstructor('\rstem@steps@end', sub { rstemStepsTo($_[0], 0); return; },
+  afterDigest => sub { AssignValue(RSTEM_STEPS => 0, 'global'); return; });
+
+# The block around the lines: `$env` with its number from `$counter`. In it, `\caption` is the
+# algorithm's title, which stands first wherever the author wrote it, or last (`$last`) where the
+# package prints it below the lines.
+sub rstemAlgorithm {
+  my ($env, $counter, $caption, $last) = @_;
+  DefEnvironmentI($env, '[]',
+    "<ltx:theorem xml:id='#id' class='ltx_theorem_algorithm'>#body</ltx:theorem>",
+    beforeDigest => sub {
+      AssignValue(RSTEM_ALGORITHM_COUNTER => $counter);
+      Let('\caption', $caption || '\rstem@algorithm@caption');
+      return; },
+    properties     => sub { RefStepID($counter) },
+    afterConstruct => sub {
+      my ($document) = @_;
+      my $block = $document->getNode->lastChild;
+      my ($tags, $title) = ($block ? $block->childNodes : ());
+      $block->appendChild($title) if $last && &$last() && $title
+        && $document->getNodeQName($tags) eq 'ltx:tags';
+      return; });
+  return; }
+
+# A `\label` right after it is the algorithm's, not that of the line it stands in.
+DefMacro('\rstem@algorithm@caption OptionalMatch:* []{}', sub {
+    my ($gullet, $star, $short, $words) = @_;
+    my @words = $words->unlist;
+    $gullet->skipSpaces;
+    if ($gullet->ifNext(T_CS('\label'))) {
+      $gullet->readToken;
+      push(@words, T_CS('\label'), T_BEGIN, $gullet->readArg->unlist, T_END); }
+    my $counter = T_OTHER(LookupValue('RSTEM_ALGORITHM_COUNTER'));
+    return ($star
+      ? (T_CS('\rstem@algorithm@title'), T_BEGIN, T_END, T_BEGIN, @words, T_END)
+      : (T_CS('\rstem@algorithm@count'), T_CS('\rstem@algorithm@title'), T_BEGIN,
+        T_CS('\bfseries'), Invocation(T_CS('\lx@fnum@@'), $counter)->unlist, T_END,
+        T_BEGIN, @words, T_END)); });
+DefPrimitive('\rstem@algorithm@count', sub {
+    AssignValue(RSTEM_ALGORITHM => { RefStepCounter(LookupValue('RSTEM_ALGORITHM_COUNTER')) }, 'global');
+    return; });
+DefConstructor('\rstem@algorithm@title{}{}', sub {
+    my ($document, $number, $words, %props) = @_;
+    my $was = $document->getNode;
+    my $block = $document->findnode(
+      'ancestor-or-self::ltx:theorem[@class="ltx_theorem_algorithm"]', $was);
+    return Error('undefined', '\caption', $document, "A second title in one algorithm")
+      if !$block || $document->findnode('ltx:tags', $block);
+    my $first = $block->firstChild;
+    my $last  = $block->lastChild;
+    $document->setNode($block);
+    $document->absorb($props{tags}) if $props{tags};
+    $document->openElement('ltx:para');
+    $document->openElement('ltx:p');
+    $document->absorb($number);
+    $document->absorb(' ') if $props{tags};
+    $document->absorb($words);
+    $document->closeElement('ltx:p');
+    $document->closeElement('ltx:para');
+    if ($first) {
+      while (my $new = $last->nextSibling) { $block->insertBefore($new, $first); } }
+    $document->setNode($was);
+    return; },
+  properties => sub {
+    my $counted = LookupValue('RSTEM_ALGORITHM');
+    AssignValue(RSTEM_ALGORITHM => undef, 'global');
+    return $counted ? (tags => $$counted{tags}) : (); });
+1;

@@ -159,6 +159,38 @@ AS_IN_THE_PDF = {
         ["See T and 1."],
         [None, "(T)", "(1)"],
     ),
+    # packages LaTeXML has no code for, with their numbers and titles (`bindings/`)
+    "algorithm, algpseudocode": (
+        "\\documentclass{article}\\usepackage{algorithm}\\usepackage[noend]{algpseudocode}\n"
+        "\\algnewcommand\\Stop{\\textbf{stop}}\\begin{document}\n"
+        "\\begin{algorithm}\\begin{algorithmic}[1]\\Require a number\n"
+        "\\While{it is large}\\Comment{shrink}\n\\State halve it\\label{half}\n\\EndWhile\n"
+        "\\State\\Stop\n\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
+        "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
+        [
+            "Algorithm 1 Halving",
+            "Require: a number",
+            "1: while it is large do ▷ shrink",
+            "2: halve it",
+            "3: stop",
+            "Line 2 of Algorithm 1.",
+        ],
+        [],
+    ),
+    "algorithmic": (
+        "\\documentclass{article}\\usepackage[Procedure]{algorithm}\n"
+        "\\usepackage[noend]{algorithmic}\\begin{document}\n"
+        "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
+        "\\IF{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
+        "\\end{algorithmic}\\end{algorithm}\n\\end{document}\n",
+        [
+            "Procedure 1 Halving",
+            "Require: a number",
+            "1: if it is odd then",
+            "2: add one {now even}",
+        ],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -307,6 +339,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
     [
         "self_calling_macro",
         "missing_package",
+        "algorithm_unknown_block",
         "listings_package",
         "named_colours",
         "cell_picture",
@@ -341,7 +374,8 @@ def test_the_report_names_what_latexml_said(name):
     assert sum(1 for e in result.elements if e.kind is Kind.FIGURE) == row.figures
     if row.decision is not None:
         assert any(
-            f.review == "required" and any(c.code == row.decision for c in f.checks if not c.passed)
+            f.review == "required"
+            and row.decision in (f.reason, *(c.code for c in f.checks if not c.passed))
             for f in result.fixes
         )
     assert result.source_report is not None

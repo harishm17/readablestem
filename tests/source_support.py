@@ -102,6 +102,14 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "{tikzpicture}",
     ),
+    "algorithm_unknown_block": Loss(
+        _article(
+            "\\begin{algorithmic}\\State a\\algstore{x}\\end{algorithmic}",
+            "\\usepackage{algpseudocode}",
+        ),
+        "source_unsupported_package",
+        "\\algstore",
+    ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.
     "listings_package": Loss(

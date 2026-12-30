@@ -57,8 +57,11 @@ holds the model API keys and the database address in its environment, in the sam
 
 - The image grows by about 270 MB (`INSTALL_LATEXML`, docs/deploy-railway.md).
 - `kpsewhich` is hidden from LaTeXML (`LATEXML_KPSEWHICH` names no program): with TeX Live's base installed,
-  LaTeXML otherwise reads raw TeX for packages and failed slowly on `siunitx`. It uses its own bindings and the
-  two of `source/bindings/`.
+  LaTeXML otherwise reads raw TeX for packages and failed slowly on `siunitx`. It uses its own bindings and those
+  of `source/bindings/`, which are for packages it has no code for.
+- A binding in `source/bindings/` holds the commands of a package that most authors use, and keeps the words, titles,
+  numbers and order of the PDF, not the look. It reports its package as not read (`missing_file`), so a command of
+  the package that it does not name stops the project as before.
 - LaTeXML 0.8.8 in Debian trixie has no `mhchem` binding and, without TeX Live's pictures
   packages, no TikZ: `\ce` and TikZ pictures become decisions, not conversions. Custom `.sty`
   files are not read (`--includestyles` is off): a document that depends on one may produce

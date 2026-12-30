@@ -1,0 +1,98 @@
+# -*- mode: Perl -*-
+# `algorithmic`: the lines of an algorithm, with commands in capitals. LaTeXML's binding reads the
+# package's own TeX, which it does not see (`source/latexml.py`). The words a command prints are
+# commands of their own, as in the package, as authors change them. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+DeclareOption('noend', sub { AssignValue(RSTEM_ALC_NOEND => 1, 'global'); });
+ProcessOptions();
+RequirePackage('ifthen');
+RequirePackage('keyval');
+RequirePackage('rstem-algorithms');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'algorithmic', undef, "Can't find package algorithmic");
+
+foreach my $word (qw(end if then else for do while loop repeat until print return and or xor not to
+  inputs outputs globals true false)) {
+  DefMacroI("\\algorithmic$word", undef, "\\textbf{$word}"); }
+DefMacro('\algorithmicbody',        '\textbf{do}');
+DefMacro('\algorithmicforall',      '\textbf{for all}');
+DefMacro('\algorithmicrequire',     '\textbf{Require:}');
+DefMacro('\algorithmicensure',      '\textbf{Ensure:}');
+DefMacro('\algorithmiccomment{}',   '\{#1\}');
+DefMacro('\algorithmicelsif',       '\algorithmicelse\ \algorithmicif');
+DefMacro('\algorithmicend' . $_, '\algorithmicend\ \algorithmic' . $_) foreach qw(if for while loop);
+DefMacro('\algsetup{}',             '');    # indent, and how the number of a line looks
+DefRegister('\algorithmicindent' => Dimension('1em'));
+NewCounter('ALC@line');
+
+# \rstem@alc@line: a line with its number. `[1]` numbers every line, `[n]` every nth, `[0]` none.
+DefMacro('\rstem@alc@line', sub {
+    StepCounter('ALC@line');
+    my $every = LookupValue('RSTEM_ALC_EVERY');
+    my $shown = $every && !(CounterValue('ALC@line')->valueOf % $every);
+    return TokenizeInternal('\rstem@step{' . ($shown ? '\arabic{ALC@line}:' : '') . '}{\theALC@line}')
+      ->unlist; });
+DefMacro('\rstem@alc@item []', sub {
+    my ($gullet, $label) = @_;
+    Error('undefined', '\item', $gullet, "An item with no label in an algorithm") unless $label;
+    return (T_CS('\rstem@step'), T_BEGIN, ($label ? $label->unlist : ()), T_END, T_BEGIN, T_END); });
+
+# What the commands print, from the package's documentation. `>`: the lines after it stand one level
+# deeper; `<`: the block before it ends here. `#C` is the note that a command takes in brackets.
+my %commands = (
+  STATE   => ['',       ''],
+  STMT    => ['',       ''],
+  PRINT   => ['',       '\algorithmicprint\ '],
+  RETURN  => ['',       '\algorithmicreturn\ '],
+  GLOBALS => ['',       '\algorithmicglobals\ '],
+  IF      => ['[]{}',   '\algorithmicif\ #2\ \algorithmicthen#C>'],
+  ELSIF   => ['[]{}',   '<\algorithmicelsif\ #2\ \algorithmicthen#C>'],
+  ELSE    => ['[]',     '<\algorithmicelse#C>'],
+  FOR     => ['[]{}',   '\algorithmicfor\ #2\ \algorithmicdo#C>'],
+  FORALL  => ['[]{}',   '\algorithmicforall\ #2\ \algorithmicdo#C>'],
+  WHILE   => ['[]{}',   '\algorithmicwhile\ #2\ \algorithmicdo#C>'],
+  LOOP    => ['[]',     '\algorithmicloop#C>'],
+  REPEAT  => ['[]',     '\algorithmicrepeat#C>'],
+  UNTIL   => ['{}',     '<\algorithmicuntil\ #1'],
+  INPUTS  => ['[]',     '\algorithmicinputs#C>'],
+  OUTPUTS => ['[]',     '\algorithmicoutputs#C>'],
+  BODY    => ['[]',     '\algorithmicbody#C>'],
+  ENDIF      => ['', '<\algorithmicendif'],
+  ENDFOR     => ['', '<\algorithmicendfor'],
+  ENDWHILE   => ['', '<\algorithmicendwhile'],
+  ENDLOOP    => ['', '<\algorithmicendloop'],
+  ENDINPUTS  => ['', '<'],
+  ENDOUTPUTS => ['', '<'],
+  ENDBODY    => ['', '<']);
+foreach my $name (keys %commands) {
+  my ($takes, $prints) = @{ $commands{$name} };
+  my $out = ($prints =~ s/^<//) ? '\rstem@steps@out' : '';
+  my $in  = ($prints =~ s/>$//) ? '\rstem@steps@in'  : '';
+  $prints =~ s/#C/\\ifx.#1.\\else\\ \\algorithmiccomment{#1}\\fi/;
+  my $silent = $out && !$prints;
+  $prints = '\rstem@alc@line ' . $prints unless $silent;
+  DefMacro("\\rstem\@alc\@$name $takes", "$out$prints$in");
+  DefMacro("\\rstem\@alc\@$name", '\rstem@steps@out')
+    if $name =~ /^END/ && LookupValue('RSTEM_ALC_NOEND'); }
+DefMacro('\rstem@alc@REQUIRE',   '\rstem@step{\algorithmicrequire}{}');
+DefMacro('\rstem@alc@ENSURE',    '\rstem@step{\algorithmicensure}{}');
+DefMacro('\rstem@alc@COMMENT{}', '\algorithmiccomment{#1}');
+DefMacro('\rstem@alc@' . $_, '\algorithmic' . lc($_) . '\ ') foreach qw(TRUE FALSE AND OR XOR NOT TO);
+
+# The commands exist inside `algorithmic` only: `\OR` or `\IF` may be the author's elsewhere.
+DefPrimitive('\rstem@alc@open[]', sub {
+    my ($stomach, $every) = @_;
+    AssignValue(RSTEM_ALC_EVERY => int(ToString($every) || 0));
+    ResetCounter('ALC@line');
+    Let("\\$_", "\\rstem\@alc\@$_")
+      foreach (keys %commands, qw(REQUIRE ENSURE COMMENT TRUE FALSE AND OR XOR NOT TO));
+    Let('\item', '\rstem@alc@item');
+    return; });
+DefMacro('\algorithmic []', '\rstem@alc@open[#1]\rstem@steps@begin');
+DefMacro('\endalgorithmic', '\rstem@steps@end');
+1;
