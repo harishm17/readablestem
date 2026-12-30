@@ -94,13 +94,19 @@ figcaption { margin-top: 0.75em; font-size: 0.9em; }
 }
 @media print {
   .flagged { break-inside: avoid; } .skip-link { display: none; }
-  /* Nothing is cut on paper without a mark (SW45 rule 6). The sheet is the container. An
-     equation too wide even at 70% stays in its box, which clips on paper (letting it out
-     would make the browser shrink the whole sheet), and prints a note. */
+  /* Nothing is cut on paper without a mark (SW45 rule 6). An equation is made smaller to fit
+     the sheet. One still too wide is clipped by its box (letting it out would make the browser
+     shrink the whole sheet), and a note that has no room beside it starts a line below. */
   main { container: sheet / inline-size; }
   .pw math { font-size: max(0.77em, min(1.1em, 100cqw / var(--pw))); }
-  .pw::after { display: none; font-size: 0.8em; font-style: italic;
-    content: "This equation is wider than the paper. It is complete on the web page."; }
+  .equation { display: flex; flex-wrap: wrap; column-gap: 0; }
+  .equation-scroll { display: inline-flex; flex-wrap: wrap; padding: 0.25em 0.25em 0.25em 0;
+    margin-right: -0.25em; }
+  .equation > math, .equation-scroll > math { flex: 99999 0 auto; }
+  .equation::after, .equation-scroll::after { flex: 1 0 0; width: 0; min-width: 0;
+    overflow: hidden; white-space: nowrap; font-size: 0.9rem; line-height: 1.25;
+    font-style: italic; content: "Cut off here. It is complete on the web page."; }
+  .equation-label { order: 1; padding-left: 1em; }
 }
 @media screen and (prefers-color-scheme: dark) {
   body { background: #121212; color: #ececec; }
@@ -144,6 +150,7 @@ figcaption { margin-top: 0.75em; font-size: 0.9em; }
 @media screen and (prefers-color-scheme: dark) {
   .pagebreak { border-top-color: #8c8c8c; color: #c4c4c4; }
 }
+@media print { .pw-16 { --pw: 16; } }
 .table-scroll { margin: 1.5em 0; overflow-x: auto; position: relative; }
 table { border-collapse: collapse; }
 caption { caption-side: top; text-align: left; font-weight: 700; padding: 0 0 0.4em; }
@@ -314,7 +321,7 @@ p.transcriber-note { margin: 0 0 1em; padding-left: 0.75em; border-left: 3px sol
 <h4 id="p10-e5">Strategy</h4>
 <p id="p10-e6">The slope of a curve at a point is equal to the slope of a straight line tangent to the curve at that point.</p>
 <h4 id="p10-e7">Solution</h4>
-<ol><li id="p10-e8">Find the tangent line to the curve at <math display="inline" id="p10-e9"><mrow><mi>t</mi><mo>=</mo><mn>25</mn><mtext> </mtext><mtext intent=":unit">s</mtext></mrow></math>.</li><li id="p10-e10">Determine the endpoints of the tangent. These correspond to a position of 1,300 m at time 19 s and a position of 3120 m at time 32 s.</li><li id="p10-e11">Plug these endpoints into the equation to solve for the slope, <math display="inline" id="p10-e12"><mrow><mi>𝐯</mi></mrow></math>.<div class="equation equation-labelled" id="p10-e13" tabindex="0" role="group" aria-label="Equation 2.9"><math display="block"><mrow><mtable data-aligned-rows="true"><mtr><mtd columnalign="right"><mtext>slope</mtext></mtd><mtd columnalign="left"><mo>=</mo><msub><mi>v</mi><mi>Q</mi></msub><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>d</mi><mi>Q</mi></msub></mrow><mrow><mi>Δ</mi><msub><mi>t</mi><mi>Q</mi></msub></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mn>3120</mn><mo>−</mo><mn>1300</mn><mo stretchy="false">)</mo><mtext> </mtext><mtext>m</mtext></mrow><mrow><mo stretchy="false">(</mo><mn>32</mn><mo>−</mo><mn>19</mn><mo stretchy="false">)</mo><mtext> </mtext><mtext>s</mtext></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mfrac><mrow><mn>1820</mn><mtext> </mtext><mtext intent=":unit">m</mtext></mrow><mrow><mn>13</mn><mtext> </mtext><mtext intent=":unit">s</mtext></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mn>140</mn><mtext> </mtext><mtext intent=":unit">m</mtext><mo>/</mo><mtext intent=":unit">s</mtext></mtd></mtr></mtable></mrow></math><span class="equation-label"><span class="visually-hidden readablestem">Equation </span>2.9</span></div></li></ol>
+<ol><li id="p10-e8">Find the tangent line to the curve at <math display="inline" id="p10-e9"><mrow><mi>t</mi><mo>=</mo><mn>25</mn><mtext> </mtext><mtext intent=":unit">s</mtext></mrow></math>.</li><li id="p10-e10">Determine the endpoints of the tangent. These correspond to a position of 1,300 m at time 19 s and a position of 3120 m at time 32 s.</li><li id="p10-e11">Plug these endpoints into the equation to solve for the slope, <math display="inline" id="p10-e12"><mrow><mi>𝐯</mi></mrow></math>.<div class="equation equation-labelled pw pw-16" id="p10-e13" tabindex="0" role="group" aria-label="Equation 2.9"><math display="block"><mrow><mtable data-aligned-rows="true"><mtr><mtd columnalign="right"><mtext>slope</mtext></mtd><mtd columnalign="left"><mo>=</mo><msub><mi>v</mi><mi>Q</mi></msub><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>d</mi><mi>Q</mi></msub></mrow><mrow><mi>Δ</mi><msub><mi>t</mi><mi>Q</mi></msub></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mn>3120</mn><mo>−</mo><mn>1300</mn><mo stretchy="false">)</mo><mtext> </mtext><mtext>m</mtext></mrow><mrow><mo stretchy="false">(</mo><mn>32</mn><mo>−</mo><mn>19</mn><mo stretchy="false">)</mo><mtext> </mtext><mtext>s</mtext></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mfrac><mrow><mn>1820</mn><mtext> </mtext><mtext intent=":unit">m</mtext></mrow><mrow><mn>13</mn><mtext> </mtext><mtext intent=":unit">s</mtext></mrow></mfrac></mtd></mtr><mtr><mtd columnalign="right"></mtd><mtd columnalign="left"><mo>=</mo><mn>140</mn><mtext> </mtext><mtext intent=":unit">m</mtext><mo>/</mo><mtext intent=":unit">s</mtext></mtd></mtr></mtable></mrow></math><span class="equation-label"><span class="visually-hidden readablestem">Equation </span>2.9</span></div></li></ol>
 <h4 id="p10-e14">Discussion</h4>
 <p id="p10-e15">The entire graph of <math display="inline" id="p10-e16"><mrow><mi>𝐯</mi></mrow></math> versus <math display="inline" id="p10-e17"><mrow><mi>t</mi></mrow></math> can be obtained in this fashion.</p>
 <div class="pagebreak readablestem"><hr role="doc-pagebreak" aria-label="Page 11" id="pagebreak-11"><span aria-hidden="true">Page 11</span></div>

@@ -159,7 +159,7 @@ log = logging.getLogger(__name__)
 # 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
 # 22: a wide figure fits a narrow window whole, and is full size while it has focus.
 # 23: a formula in a list, a definition or a figure's description, and a table with handwriting,
-# no longer make the page wider than a phone's screen.
+# no longer make the page wider than a phone's screen; an equation cut on paper always has its note.
 RENDER_VERSION = 23
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
@@ -877,26 +877,30 @@ def _picture_scroller_attrs(body: str) -> str:
 
 # An equation estimated at least this wide (em of the maths font) may not fit a sheet: at
 # Letter and 150% the text column is about 22 em of it. On paper it is scaled to fit the
-# column down to 70% of its size; wider than that it keeps 70% and the page prints a note
-# (`student_sheet.PRINT`, SW45 rule 6). The estimate is not calibrated (A23); it errs wide.
+# column down to 70% of its size (`student_sheet.PRINT`, SW45 rule 6). The estimate only
+# chooses the size: the browser's layout says whether an equation is still cut and needs its
+# note, so an estimate that is wrong costs size or a note, never a silent cut.
 PRINT_FIT_EM = 14.0
+# Half of the wide equations are wider than their estimate (by up to 1.7 times: 2,457 formulas
+# in Chromium). With this much added, 58 of 2,969 are cut on Letter where 94 were without it,
+# and 33 are wider than the paper even at 70%; adding more shrinks seven to save one.
+_PRINT_MARGIN = 1.1
+# What each indent of a list (1.75 em of the text) takes of the column on Letter at 1 inch
+# margins (32.9 em), so of the width an equation in it is fitted to.
+_PRINT_INDENT_SHARE = 1.75 / 32.9
 
 
-def print_width_bucket(mathml: str) -> int | None:
-    """The estimated width of an equation, rounded up to a step (4 em, then 16 em), when it
-    may not fit a sheet; None when it does. Few steps, so the stylesheet gets few rules."""
-    width = min(estimate_width_em(mathml), 512.0)
+def print_fit(mathml: str, indents: int = 0) -> str:
+    """The classes that fit an equation to its column on paper (" pw pw-24"), or "" when it fits
+    any sheet (SW45 rule 6): the width the sheet should have for it at full size, rounded up to
+    a step (4 em, then 16 em), so the stylesheet gets few rules. The page adds the rules of each
+    step it holds. `indents`: as in `scroller_attrs`."""
+    column = max(0.5, 1 - indents * _PRINT_INDENT_SHARE)
+    width = min(estimate_width_em(mathml) * _PRINT_MARGIN / column, 512.0)
     if width < PRINT_FIT_EM:
-        return None
+        return ""
     step = 4 if width <= 48 else 16
-    return math.ceil(width / step) * step
-
-
-def print_fit(mathml: str) -> str:
-    """The classes that fit an equation to the sheet on paper (" pw pw-24"), or "" when it fits
-    any sheet (SW45 rule 6). The page adds the rules of each width step it holds."""
-    bucket = print_width_bucket(mathml)
-    return "" if bucket is None else f" pw pw-{bucket}"
+    return f" pw pw-{math.ceil(width / step) * step}"
 
 
 _PRINT_FIT = re.compile(r'class="[^"]* pw pw-(\d{1,3})"', re.ASCII)
@@ -1912,7 +1916,8 @@ class _Renderer:
         mathml, reason = self.converted_mathml(element, "block", with_id=False)
         label = _equation_label(element.equation_label)
         if mathml is not None:
-            css = ("equation equation-labelled" if label else "equation") + print_fit(mathml)
+            css = "equation equation-labelled" if label else "equation"
+            css += print_fit(mathml, self.indents)
             scroller = scroller_attrs(mathml, element.equation_label, self.indents)
             attrs = self.id_attr(element.id) + scroller
             return f'<div class="{css}"{attrs}>{mathml}{label}</div>'
@@ -1943,7 +1948,7 @@ class _Renderer:
             # (only those, since a scroll box sits on the text's baseline differently).
             scroller = scroller_attrs(mathml, None, self.indents)
             if scroller:
-                fit = print_fit(mathml)
+                fit = print_fit(mathml, self.indents)
                 return f'<span class="equation-scroll{fit}"{scroller}>{mathml}</span>'
             return mathml
         self.flagged.add(element.id)

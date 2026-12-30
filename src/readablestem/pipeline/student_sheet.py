@@ -166,16 +166,28 @@ NARROW = """\
   figure[tabindex]:focus::after { content: var(--open-hint) / ""; }
 }
 """
+# On paper the browser's own layout says which equation is cut, in whatever maths font it has: the
+# note is a flex item of no width after the maths. It stays on the maths' line, unseen (the maths
+# takes all the free room), and starts a line of its own, which it then fills, only when the
+# maths alone is wider than the box. An estimate (`--pw`) sets the size and nothing else. The
+# padding of a box in a line keeps ink that reaches past the maths' own box: a tall accent, and
+# the last digit in Firefox, which draws some formulas up to 4 px wider than the room it gives.
 PRINT = """\
 @media print {
   .flagged { break-inside: avoid; } .skip-link { display: none; }
-  /* Nothing is cut on paper without a mark (SW45 rule 6). The sheet is the container. An
-     equation too wide even at 70% stays in its box, which clips on paper (letting it out
-     would make the browser shrink the whole sheet), and prints a note. */
+  /* Nothing is cut on paper without a mark (SW45 rule 6). An equation is made smaller to fit
+     the sheet. One still too wide is clipped by its box (letting it out would make the browser
+     shrink the whole sheet), and a note that has no room beside it starts a line below. */
   main { container: sheet / inline-size; }
   .pw math { font-size: max(0.77em, min(1.1em, 100cqw / var(--pw))); }
-  .pw::after { display: none; font-size: 0.8em; font-style: italic;
-    content: "This equation is wider than the paper. It is complete on the web page."; }
+  .equation { display: flex; flex-wrap: wrap; column-gap: 0; }
+  .equation-scroll { display: inline-flex; flex-wrap: wrap; padding: 0.25em 0.25em 0.25em 0;
+    margin-right: -0.25em; }
+  .equation > math, .equation-scroll > math { flex: 99999 0 auto; }
+  .equation::after, .equation-scroll::after { flex: 1 0 0; width: 0; min-width: 0;
+    overflow: hidden; white-space: nowrap; font-size: 0.9rem; line-height: 1.25;
+    font-style: italic; content: "Cut off here. It is complete on the web page."; }
+  .equation-label { order: 1; padding-left: 1em; }
 }
 """
 DARK = """\
@@ -383,23 +395,9 @@ p.medium-note { margin: 1em 0 0.5em; font-style: italic; }
 """
 
 
-# An equation estimated at least this wide (em of the maths font) may not fit a sheet: at
-# Letter and 150% the text column is about 22 em of it. On paper it is scaled to fit the
-# column down to 70% of its size; wider than that it keeps 70% and the page prints a note
-# (`PRINT`, SW45 rule 6). The estimate is not calibrated (A23); it errs wide.
-PRINT_FLOOR = 0.7  # of the size on screen, whose maths is set at 1.1 em
-
-
 def print_fit(bucket: int) -> str:
-    """The rules of one width step: the width the sheet fits the equation to, and the note
-    that shows where even 70% is too wide (the column, in em of its 1.125 rem text, is
-    narrower than the equation at 70% of 1.1 em)."""
-    narrower = round(bucket * PRINT_FLOOR * 1.1, 2)
-    return (
-        f"@media print {{ .pw-{bucket} {{ --pw: {bucket}; }}\n"
-        f"@container (inline-size < {narrower:g}em) "
-        f"{{ .pw-{bucket}::after {{ display: block; }} }} }}\n"
-    )
+    """The rule of one width step (`assemble.print_fit`): the width `PRINT` fits the maths to."""
+    return f"@media print {{ .pw-{bucket} {{ --pw: {bucket}; }} }}\n"
 
 
 def screen(added: dict[str, str]) -> str:

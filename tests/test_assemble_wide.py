@@ -167,6 +167,16 @@ def in_chromium(
             browser.close()
 
 
+def on_paper(html: str) -> list[tuple[bool, bool]]:
+    """Of each equation's box on Letter with 1 in margins: is it cut, and does its note show?"""
+    script = """() => [...document.querySelectorAll('.equation, .equation-scroll')].map((box) => {
+      const note = getComputedStyle(box, '::after');
+      return [box.scrollWidth > box.clientWidth + 1,
+              note.content !== 'none' && note.display !== 'none' && parseFloat(note.width) > 0];
+    })"""
+    return [tuple(box) for box in in_chromium(html, script, media="print", width=624)[0]]
+
+
 @pytest.mark.browser
 def test_a_wide_equation_scrolls_in_its_box_and_the_page_does_not():
     html = document([SHORT, long_sum(), long_sum()], [None, None, "(2.4)"])
@@ -195,9 +205,25 @@ def test_the_page_stays_as_wide_as_the_phone_and_paper_cuts_nothing(html: str):
     facts, _ = in_chromium(html, MEASURE)
     scroll_width, client_width = facts["page"]
     assert scroll_width <= client_width
-    cut = """() => [...document.querySelectorAll('.equation-scroll')]
-      .map((box) => box.scrollWidth - box.clientWidth).filter((cut) => cut > 1)"""
-    assert in_chromium(html, cut, media="print", width=624)[0] == []  # Letter at 1 in margins
+    assert not any(cut for cut, _ in on_paper(html))
+
+
+@pytest.mark.browser
+def test_an_equation_cut_on_paper_always_has_its_note_and_no_other_has():
+    """Whatever the estimate says, which takes every letter to be as wide as the next."""
+
+    def row(letter: str, count: int) -> str:
+        return f"<math><mrow>{f'<mi>{letter}</mi>' * count}</mrow></math>"
+
+    wide, thin = [row("m", n) for n in range(18, 60, 6)], [row("i", n) for n in (20, 60, 100)]
+    boxes = [
+        *on_paper(document([*wide, *thin, SHORT, long_sum()])),
+        *on_paper(document(wide, ["(2.4)"] * len(wide))),
+        *on_paper(paragraph_with([*wide, *thin])),
+        *on_paper(nested_items(wide[-1])),
+    ]
+    assert [note for _, note in boxes] == [cut for cut, _ in boxes]
+    assert {cut for cut, _ in boxes} == {True, False}
 
 
 @pytest.mark.browser
