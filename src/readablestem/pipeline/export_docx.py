@@ -804,6 +804,8 @@ def _fit_columns(table: ET.Element) -> None:
                 line = max(line, _line_width(text))
             cells.append((at, across, word + _CELL_MARGINS, line + _CELL_MARGINS))
             at += across
+    if not cells:
+        return
     least, whole = [0.0] * len(grid), [0.0] * len(grid)
     for first, across, word, line in sorted(cells, key=lambda c: c[1]):  # single columns first
         held = range(first, min(first + across, len(grid)))
