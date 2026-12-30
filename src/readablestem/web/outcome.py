@@ -463,6 +463,13 @@ FAILURES: dict[str, Failure] = {
 }
 
 
+# A LaTeX or Word file that stopped before any model work (`source.convert` raises these codes
+# ahead of its first call): its pages are given back (`web.quota`). Not the one that used up its
+# time or memory: the count of pages is what bounds how often a person can start such a file.
+SOURCE_STOPS_GIVEN_BACK = frozenset(c for c in FAILURES if c.startswith("source_")) - {
+    "source_timeout"
+}
+
 # The worker is stuck or stopped (`health.worker_paused`): said on `/status` and on the page
 # of a document that is waiting or converting.
 CONVERSIONS_PAUSED = (

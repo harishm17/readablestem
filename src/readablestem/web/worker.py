@@ -215,6 +215,10 @@ DEFAULT_LEASE_S = 120.0
 # (1.4-1.7 s a page), so 30 pages get 18 minutes, 20 times the measurement. It was 300 s
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
+# A LaTeX or Word file that stops after longer than this keeps its pages counted. It is what LaTeXML
+# may take (`source.latexml.LIMITS`): the pictures are drawn after it, before the stop is known,
+# under no limit but the job's own.
+SOURCE_STOP_FREE_S = 120.0
 JOB_PER_PAGE_S = 30.0
 # The end of that limit is kept for finishing the file and storing it: no model call begins or runs
 # in the last `STORE_S`. A request the service does not answer is waited for (`models.base`) until
@@ -1435,15 +1439,17 @@ class Worker:
         `detail`: the names that stopped a source (`Job.error_detail`). A file that is only scans
         or handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction,
         when they were counted today: the upload refuses the same file without counting it when
-        its probe can tell in its allowance (`web.quota`). One that has a file keeps its pages
-        counted: they paid for that file."""
+        its probe can tell in its allowance (`web.quota`). So does a LaTeX or Word file that
+        stopped before any model work (`outcome.SOURCE_STOPS_GIVEN_BACK`). One that has a file
+        keeps its pages counted: they paid for that file."""
         with session_scope(self.factory) as session:
             job = session.scalar(select(Job).where(*self._owned(attempt.claim)).with_for_update())
             if job is None:
                 return DISCARDED
             job.held_usd = 0.0  # nothing of a stopped job is in flight any more
             if retry_rules.stop(job, code, self.clock(), detail):
-                if code in IMAGE_PAGE_REFUSALS:
+                stopped = code in outcome.SOURCE_STOPS_GIVEN_BACK
+                if code in IMAGE_PAGE_REFUSALS or (stopped and self._cost_nothing(job, attempt)):
                     self._give_back_pages(session, job)
                 self._end_snapshot(session, job, code)
         return JobStatus.FAILED
@@ -1463,8 +1469,15 @@ class Worker:
         ):
             carry_snapshot.drop(session, job.id)
 
+    @staticmethod
+    def _cost_nothing(job: Job, attempt: _Attempt) -> bool:
+        """Whether a source stop used little: no try of the job asked a model (one before may
+        have, and this one stopped at the source), and this one did not hold its place long."""
+        ran_s = (attempt.converted or 0.0) - (attempt.began or 0.0)
+        return not job.model_calls and ran_s <= SOURCE_STOP_FREE_S
+
     def _give_back_pages(self, session: Session, job: Job) -> None:
-        """The pages of a job the upload could not tell was only scans or handwriting, back on
+        """The pages of a job that stopped with nothing converted and no model work done, back on
         the day they were counted (`quota.give_back_pages`): the day of the upload, so a job
         that fails after midnight gives nothing back, as for a canceled one."""
         if utc_today(as_utc(job.created_at)) == utc_today(self.clock()):
