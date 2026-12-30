@@ -43,7 +43,7 @@
   {% else %}
   {% call form("course.create", "/courses", {"novalidate": true}) %}
     {% call(aria) field("name", "Course name", error=field_errors.get("name"), hint="For example “Physics 1”.") %}
-      <input type="text" id="name" name="name" maxlength="200" autocomplete="off" value="{{ values.get('name', '') }}"{{ aria }}>
+      <input type="text" id="name" name="name" maxlength="200" autocomplete="off" data-edit-field value="{{ values.get('name', '') }}"{{ aria }}>
     {% endcall %}
     <button type="submit" class="{{ 'button-secondary' if courses else 'button' }}">Add course</button>
   {% endcall %}

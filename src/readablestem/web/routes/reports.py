@@ -111,5 +111,6 @@ def send_report(
         f"Its reference is {number}.",
         undo=False,
         kind="success",
+        saved=f"/jobs/{where.job_id}/report#{where.item_ref or 'document'}",
     )
     return RedirectResponse(_back(where), status_code=303)

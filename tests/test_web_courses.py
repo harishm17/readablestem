@@ -191,6 +191,17 @@ def test_an_entry_is_edited_and_removed(web):
     assert saved.status_code == 303
     changed = next(e for e in rows(web, CourseNotation) if e.id == entry.id)
     assert (changed.meaning, changed.note) == ("other", "distance")
+    # Drawn before that change: a mistake in between does not hide it. It is shown, then replaced.
+    was = re.compile(r'name="was" value="([^"]+)"')
+    typed = {"meaning": "other", "note": "speed"}
+    mark = was.search(form)[1]
+    mistake = post(web.browser, path, path, symbol="??", was=mark, **typed)
+    mark = was.search(mistake.text)[1]
+    newer = post(web.browser, path, path, symbol="bold d", was=mark, **typed)
+    assert newer.status_code == 422 and "the note “distance”" in newer.text
+    mark = was.search(newer.text)[1]
+    again = post(web.browser, path, path, symbol="bold d", was=mark, **typed)
+    assert again.status_code == 303
     clash = post(web.browser, path, path, symbol="bold v", meaning="vector")
     assert clash.status_code == 422 and "already has bold v" in clash.text
     # "Remove" only opens the question; the symbol stays until it is answered.
