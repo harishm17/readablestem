@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
+  file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
+  nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.
 - A zip of a whole LaTeX project folder is taken when it also holds a license, a `.gitignore`, a Makefile or another file
   that the document does not use. Those files are left out. One such file refused the whole project before. A project whose
   source reads a file of a kind that cannot be read, such as an `.eps` picture, is still refused.

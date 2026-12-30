@@ -215,7 +215,7 @@ def latex_limits() -> dict[str, object]:
 
 
 def one_file(settings: Settings) -> str:
-    """The size of one file, as the pages say it: "500 pages and 100 MB"."""
+    """The size of one file, as the pages say it: "1,000 pages and 100 MB"."""
     return f"{settings.source_page_limit} pages and {settings.upload_limit_mb} MB"
 
 
@@ -507,6 +507,7 @@ def inspect_upload(
     max_pages: int,
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
+    count_to: int | None = None,
     max_bytes: int | None = None,
 ) -> tuple[int, ImagePageCount, bytes]:
     """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
@@ -516,7 +517,9 @@ def inspect_upload(
     checks on them only once they are all here (`_take_checked`), so a page cannot change what is
     stored. The moved bytes are at most `structure_move.moved_cap(len(data), max_bytes)`
     (`max_bytes` is the most a stored file may be): over it the upload is "too_large", and the
-    child's output is not read past it. Raises `UploadRejected`."""
+    child's output is not read past it. The image pages of a file over `count_to` pages are not
+    counted: that reads every page, and the count is for a document that is converted whole. Raises
+    `UploadRejected`."""
     _pdf_or_reject(data)
     first, moved, last = _run_check_child(
         [
@@ -524,7 +527,7 @@ def inspect_upload(
             str(max_pages),
             str(len(data)),
             "-" if max_bytes is None else str(max_bytes),
-            *_page_words(allow_image_pages),
+            *_page_words(allow_image_pages, count_to),
         ],
         data,
         timeout_s,
@@ -758,9 +761,11 @@ def _pdf_or_reject(data: bytes) -> None:
         raise UploadRejected("not_pdf")
 
 
-def _page_words(allow_image_pages: bool) -> list[str]:
+def _page_words(allow_image_pages: bool, count_to: int | None = None) -> list[str]:
     """What the child is told of scanned and handwritten pages (`pdf_probe`, module text)."""
-    return ["image_pages"] if allow_image_pages else []
+    if not allow_image_pages:
+        return []
+    return ["image_pages"] if count_to is None else ["image_pages", str(count_to)]
 
 
 def _image_pages(answer: dict) -> ImagePageCount:

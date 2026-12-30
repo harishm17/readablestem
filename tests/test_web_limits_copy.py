@@ -1,6 +1,6 @@
 """Every number a person reads about the upload limits comes from the settings.
 
-The limits were raised (100 pages, 50 MB; 500 pages and 100 MB kept for choosing pages; a new
+The limits were raised (100 pages, 50 MB; 1,000 pages and 100 MB kept for choosing pages; a new
 account's day 150 pages) and the pages that mention them are templates, so a number written
 into one would go on saying the old limit. These tests give the settings values no default
 has, and look for them in every page that talks about limits, and for the old defaults in none.

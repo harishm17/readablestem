@@ -160,7 +160,7 @@ class Settings(BaseSettings):
     # together. Railway documents no request-size limit (docs/deploy-railway.md). Equal to the
     # limits above, it turns the feature off (the file is refused, as before).
     max_large_upload_mb: int = Field(default=100, gt=0)
-    max_source_pages: int = Field(default=500, gt=0)
+    max_source_pages: int = Field(default=1000, gt=0)
     # Word and PowerPoint uploads (T3-30): converted to a tagged PDF by LibreOffice in a
     # sandboxed child process (`web.office_convert`). Taken only when LibreOffice is
     # installed (the production image has it only when built with INSTALL_LIBREOFFICE=true,

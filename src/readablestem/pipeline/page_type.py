@@ -2617,7 +2617,9 @@ def surely_convertible(page: pymupdf.Page) -> bool:
     return seen - covered >= TEXT_MIN and other + covered < seen - covered
 
 
-def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | None, ImagePageCount]:
+def probe_pages(
+    doc: pymupdf.Document, *, count: bool = False, only_blank: bool = False
+) -> tuple[str | None, ImagePageCount]:
     """`(refusal_code, image page count)` of a whole open document (the upload probe). A page
     that is surely typed is told from its spans (`surely_convertible`); of any other the text is
     read first, glyph by glyph, so only a page that is not clearly typed pays for the drawings
@@ -2627,9 +2629,11 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
     far as the first clearly typed page (the document is then not refused and its count is not
     made); with it every page is read, and the refusal and the count come from one analysis of
     the same pages (`count_image_pages`, `ImagePageCount.unanalysed` for a page whose ink was
-    not analysed)."""
+    not analysed). `only_blank` (without `count`): the caller takes scans and handwriting, so only
+    a document of blank pages is refused, and the first page that is not blank ends the reading."""
     candidates: list[tuple[pymupdf.Page, TextStats, float]] = []
     typed = False
+    looks = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)  # of `only_blank`
     for number in range(doc.page_count):
         page = doc[number]
         convertible = surely_convertible(page)
@@ -2638,12 +2642,17 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
             images, coverage = image_boxes(page)
             stats = text_stats(page, raw, images, None)
             convertible = clearly_convertible(stats, coverage)
-            if not convertible:
+            if not convertible and only_blank:
+                if decide(stats, _probe_ink(page, looks), coverage).kind != "blank":
+                    return None, ImagePageCount()
+            elif not convertible:
                 candidates.append((page, stats, coverage))
         if convertible:
             typed = True
             if not count:
                 return None, ImagePageCount()
+    if only_blank:
+        return "no_content", ImagePageCount()
     if not candidates:
         return None, ImagePageCount()
     budget = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)

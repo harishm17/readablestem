@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -56,8 +57,14 @@ from readablestem.web.intake import store_job
 from readablestem.web.logsafe import log_event
 from readablestem.web.quota import next_day_start, pages_left, part_read_today
 from readablestem.web.refusals import Placed, message, refused, wait_for
-from readablestem.web.routes.uploads import CLOSED_CODES, conversions_paused, upload_busy
+from readablestem.web.routes.uploads import (
+    CLOSED_CODES,
+    INSPECT_BUDGET_S,
+    conversions_paused,
+    upload_busy,
+)
 from readablestem.web.uploads import (
+    REJECTION_STATUS,
     ExtractFailed,
     UploadRejected,
     extract_part_isolated,
@@ -279,6 +286,11 @@ def _why_not_started(item: Placed, ctx: AppContext, tier: str) -> str:
             "very detailed, or the site may be busy. Choose fewer pages at a time, or try "
             "again later: this file is kept."
         )
+    if item.code == "too_large":  # the check ran out of memory: the size limit has its own words
+        return (
+            f"{named} was not converted: a page in it is too detailed to check. Choose other "
+            "pages, or fewer at a time: this file is kept."
+        )
     if item.code in ("too_many_active", "too_many_stored"):
         holds = (
             f"You already have {access.files_per_upload(tier)} documents waiting or being "
@@ -343,8 +355,16 @@ def _start_parts(
     enforce_each(len(parts))  # each part is an upload for the rate limits
     limit_bytes = s.max_upload_mb * 1024 * 1024
     sent: set[int] = set()
+    deadline = time.monotonic() + INSPECT_BUDGET_S
     for number, part in enumerate(parts, start=1):
         named = f"Part {number} (pages {part.label})" if len(parts) > 1 else f"Pages {part.label}"
+        if out.started and time.monotonic() > deadline:
+            out.error = (
+                f"{named} was not started: checking the parts before it took long. Choose it "
+                "again here: this file is kept."
+            )
+            out.status = REJECTION_STATUS["too_slow"]
+            break
         try:
             cut = extract_part_isolated(data, list(part.pages), shrink=shrink)
             if len(cut) > limit_bytes:

@@ -160,6 +160,17 @@ def test_a_page_cannot_be_converted_twice(web):
     assert len(jobs_of(web)) == 1
 
 
+def test_a_press_that_takes_too_long_starts_what_it_checked_and_keeps_the_rest(web, monkeypatch):
+    """The host closes a request that is silent for five minutes."""
+    monkeypatch.setattr(parts_routes, "INSPECT_BUDGET_S", 0.0)
+    upload_id = keep_big(web, 12)
+    response = choose(web, upload_id, "1-4\n5-8")
+    assert response.status_code == 422 and "Part 2 (pages 5-8) was not started" in response.text
+    assert [j.part_label for j in jobs_of(web)] == ["1-4"]
+    choose(web, upload_id, "5-8")
+    assert [j.part_label for j in jobs_of(web)] == ["1-4", "5-8"]
+
+
 # --------------------------------------------------------------------------- shrinking
 
 

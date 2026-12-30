@@ -36,7 +36,9 @@ Besides counting pages it refuses, before any quota is spent:
   (`page_type.PROBE_GUARD_S`): a page not analysed never refuses the upload.
   With `image_pages` after the page limit (`python -m readablestem.web.pdf_probe MAX_PAGES
   image_pages`, `FEATURE_IMAGE_PAGES` on) a document of scanned or handwritten pages is
-  accepted: the conversion reads them from an image of the page (ADR 0007).
+  accepted: the conversion reads them from an image of the page (ADR 0007), and they are
+  counted. In a file over `COUNT_TO` pages they are not: it is kept for its pages to be chosen,
+  and each part is checked and counted when it is cut.
 
 The review screen uses the same child, with the same memory cap, for more things
 (`web.page_images` is the caller):
@@ -68,8 +70,8 @@ The review screen uses the same child, with the same memory cap, for more things
   right has none and does not say it is tagged. The bookmarks and named destinations that
   land on the part's pages are kept, and the links to pages it does not hold are removed. On
   any failure it writes nothing and exits with status 2.
-- `python -m readablestem.web.pdf_probe check MAX_PAGES SIZE LIMIT [image_pages]` is one
-  upload, start to end (`web.uploads.inspect_upload`), in two steps:
+- `python -m readablestem.web.pdf_probe check MAX_PAGES SIZE LIMIT [image_pages [COUNT_TO]]` is
+  one upload, start to end (`web.uploads.inspect_upload`), in two steps:
   1. It reads the SIZE bytes of the upload from stdin, does the checks that load no page (the
      file opens, no password, `content_budget.check_objects`, the page count and limit, the
      annotations per page) and moves the file (`structure_move.move`: the catalog's structure
@@ -158,13 +160,14 @@ IMAGE_PAGE_REFUSALS = frozenset({"scanned", "scanned_ocr", "handwritten", "handw
 
 
 def inspect(
-    data: bytes, *, max_pages: int, allow_image_pages: bool = False
+    data: bytes, *, max_pages: int, allow_image_pages: bool = False, count_to: int | None = None
 ) -> tuple[int, ImagePageCount]:
     """`(pages, image_pages)` or raise ProbeRejected. `image_pages` is how many pages the
     image page pass reads, by kind (`page_type.count_image_pages`, "at least" when some page's
     drawings were not analysed). It is counted with `allow_image_pages` (the deployment reads
-    them: a document of such pages is not refused); none otherwise. The checks that load
-    no page run on `data` as it is; the pages are loaded from `structure_move.for_pages(data)`."""
+    them: a document of such pages is not refused) in a file of up to `count_to` pages (None:
+    any); none otherwise. The checks that load no page run on `data` as it is; the pages are
+    loaded from `structure_move.for_pages(data)`."""
     if not data:
         raise ProbeRejected("empty")
     if not looks_like_pdf(data):
@@ -181,7 +184,8 @@ def inspect(
     except Exception as exc:
         raise _unreadable(exc) from None
     try:
-        image_pages = _check_pages(doc, allow_image_pages=allow_image_pages)
+        count = allow_image_pages and (count_to is None or pages <= count_to)
+        image_pages = _check_pages(doc, allow_image_pages=allow_image_pages, count=count)
     finally:
         doc.close()
     return pages, image_pages
@@ -275,9 +279,11 @@ def _largest_image_pixels(doc: pymupdf.Document, number: int) -> int:
         return 0  # unreadable page objects fail the checks after this one
 
 
-def _check_pages(doc: pymupdf.Document, *, allow_image_pages: bool = False) -> ImagePageCount:
+def _check_pages(
+    doc: pymupdf.Document, *, allow_image_pages: bool = False, count: bool = False
+) -> ImagePageCount:
     """Refuse oversized pages, too much content and documents with nothing to convert
-    (module docstring); with `allow_image_pages`, the pages the image page pass reads, from the same
+    (module docstring); with `count`, the pages the image page pass reads, from the same
     analysis (`page_type.probe_pages`). A page MuPDF cannot read only costs the count: the
     document is checked as it would be without it."""
     from readablestem.pipeline.page_type import ImagePageCount, probe_pages
@@ -295,9 +301,11 @@ def _check_pages(doc: pymupdf.Document, *, allow_image_pages: bool = False) -> I
             raise ProbeRejected("content_too_large") from None
         found = ImagePageCount()
         try:
-            reason, found = probe_pages(doc, count=allow_image_pages)
+            reason, found = probe_pages(
+                doc, count=count, only_blank=allow_image_pages and not count
+            )
         except Exception:
-            if not allow_image_pages:
+            if not count:
                 raise
             reason = probe_pages(doc)[0]
     except ProbeRejected:
@@ -850,10 +858,14 @@ def _rect(value: str) -> tuple[float, float, float, float]:
 
 def _page_answer(data: bytes, words: list[str], *, max_pages: int) -> dict[str, object]:
     """What `inspect` says of `data`, as the answer the parent reads. `words`: `image_pages`
-    (scanned and handwritten pages are accepted, and counted)."""
+    (scanned and handwritten pages are accepted, and counted), then the most pages of a file they
+    are counted in."""
     images = "image_pages" in words
+    count_to = int(words[1]) if len(words) > 1 else None
     try:
-        pages, image_pages = inspect(data, max_pages=max_pages, allow_image_pages=images)
+        pages, image_pages = inspect(
+            data, max_pages=max_pages, allow_image_pages=images, count_to=count_to
+        )
     except ProbeRejected as exc:
         return _refused(exc)
     except Exception as exc:

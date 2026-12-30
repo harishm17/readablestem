@@ -567,13 +567,15 @@ def _place_files(
     s = ctx.settings
 
     # Scanned and handwritten pages are read like typed ones (ADR 0007): the probe lets them in,
-    # and counts them for the document's spend cap.
+    # and counts them for the document's spend cap. A file longer than one document has no cap yet:
+    # each part of it is checked and counted when it is cut (`routes.parts`).
     def check(data: bytes, timeout_s: float) -> Checked:
         return inspect_upload(
             data,
             max_pages=s.source_page_limit,
             timeout_s=timeout_s,
             allow_image_pages=s.feature_image_pages,
+            count_to=s.max_pages_per_job,
             max_bytes=s.upload_limit_bytes,
         )
 
