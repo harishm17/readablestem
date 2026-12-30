@@ -113,7 +113,7 @@
       <p class="hint">{{ ed.leave_out_why_not }}</p>
       {% endif %}
       {% if ed.can_split %}
-      {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"class": "decide-form"}) %}
+      {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"class": "decide-form", "data-draft-key": "split"}) %}
         {{ tool_fields() }}<input type="hidden" name="action" value="split">
         <div class="{{ field_classes(ed.errors.get("split")) }}">
           <label for="split-{{ eid }}">Split this {{ ed.label|lower }} into separate parts</label>
@@ -162,7 +162,7 @@
       </div>
     {% endcall %}
     {% else %}
-    <form method="get" action="/jobs/{{ job.id }}/review" class="decide-form add-region-form">
+    <form method="get" action="/jobs/{{ job.id }}/review" class="decide-form add-region-form" data-draft-key="page-{{ tools.number }}">
       <input type="hidden" name="page" value="{{ tools.number }}"><input type="hidden" name="tools" value="1">
       <p class="hint" id="add-hint">Say where it is on the page. You see it cut out before anything is added.</p>
       <fieldset class="table-fieldset" aria-describedby="add-hint">
