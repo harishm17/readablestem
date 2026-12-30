@@ -1474,7 +1474,11 @@ class Worker:
         job_id = attempt.claim.job_id
         attempt.turned_pdf = output.turned_pdf
         attempt.compared = self._compare_ahead(attempt)
-        attempt.same_pages = self._same_pages(attempt, output)
+        same_pages = self._same_pages(attempt, output)
+        if same_pages is None:  # given back or canceled: another attempt stores it, or none
+            log_event(logger, "job_result_discarded", job_id=job_id)
+            return DISCARDED
+        attempt.same_pages = same_pages
         attempt.page = self._page_ahead(attempt, output)
         self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
         try:
@@ -2008,12 +2012,13 @@ class Worker:
             log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
         return answers
 
-    def _same_pages(self, attempt: _Attempt, output: ConversionOutput) -> dict[int, int]:
+    def _same_pages(self, attempt: _Attempt, output: ConversionOutput) -> dict[int, int] | None:
         """The pages of a revised file that are the same as in the earlier one, for the equations
         known only by their place (`carry_places`). Those that may be are drawn from both files,
         before the store's transaction and never in it. None is the same where a drawing fails,
         all of it takes half the lease or the earlier file is gone: then what was decided on such
-        an equation is asked again. Never fails the conversion."""
+        an equation is asked again. None: this attempt was stopped before all were drawn, so its
+        result must not be stored without those decisions. Never fails the conversion."""
         looks: tuple[dict[int, str | None], dict[int, str | None]] = ({}, {})
         try:
             with session_scope(self.factory) as session:
@@ -2031,6 +2036,8 @@ class Worker:
             )
             if old_pdf is None or new_pdf is None or not all(pages):
                 return {}
+            if attempt.cancelled.is_set():
+                return None
             self._beat(attempt)
             beaten = time.monotonic()
             until = beaten + self.lease_s / 2
@@ -2041,14 +2048,16 @@ class Worker:
             for pair in itertools.zip_longest(*drawn):  # two at once, as in `_drawn_alike`
                 for known, page in zip(looks, pair, strict=True):
                     known.update([page] if page else [])
-                if time.monotonic() > until or attempt.cancelled.is_set():
+                if attempt.cancelled.is_set():
+                    return None
+                if time.monotonic() > until:
                     return {}
                 if time.monotonic() - beaten >= self.lease_s / 12:  # a Cancel is seen soon
                     self._beat(attempt)
                     beaten = time.monotonic()
         except Exception as exc:
             log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
-            return {}
+            return None if attempt.cancelled.is_set() else {}
         return carry_places.same_pages(*looks)
 
     def _unchanged(
