@@ -158,7 +158,9 @@ log = logging.getLogger(__name__)
 # table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
 # 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
 # 22: a wide figure fits a narrow window whole, and is full size while it has focus.
-RENDER_VERSION = 22
+# 23: a formula in a list, a definition or a figure's description, and a table with handwriting,
+# no longer make the page wider than a phone's screen.
+RENDER_VERSION = 23
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -819,9 +821,12 @@ def _equation_label(label: str | None) -> str:
 # The estimate came within -18% / +44% of Chromium's widths for the gold equations, and
 # maths fonts differ between systems, hence the margin.
 WIDE_EQUATION_EM = 11.0
+# Each indent of a list or definition around it (`student_sheet.LISTS`; two where the page's own
+# markers are kept) takes 1.6 of those 14.5 em, so 1.2 of these 11.
+_LIST_INDENT_EM = 1.2
 
 
-def _scroller_attrs(mathml: str, label: str | None) -> str:
+def scroller_attrs(mathml: str, label: str | None, indents: int = 0) -> str:
     """Attributes that make a wide equation's box a named tab stop ("" if not wide).
 
     `.equation` (display) and `.equation-scroll` (inline) scroll sideways when the
@@ -829,9 +834,10 @@ def _scroller_attrs(mathml: str, label: str | None) -> str:
     Keyboard users can only scroll a box that can take focus (axe
     `scrollable-region-focusable`), but a tab stop on every equation would make a long
     document tedious to tab through, so only equations that may be too wide for a
-    phone get one, named "Equation" (plus its number) for the focus.
+    phone get one, named "Equation" (plus its number) for the focus. `indents`: the indents
+    of the lists it stands in, each of which leaves it a narrower column.
     """
-    if estimate_width_em(mathml) < WIDE_EQUATION_EM:
+    if estimate_width_em(mathml) < WIDE_EQUATION_EM - indents * _LIST_INDENT_EM:
         return ""
     name = f"Equation {' '.join(label.split())}" if label and label.strip() else "Equation"
     return f' tabindex="0" role="group" aria-label="{_escape(name)}"'
@@ -863,7 +869,7 @@ def _figure_scroller_attrs(image: str, caption: str) -> str:
 def _picture_scroller_attrs(body: str) -> str:
     """The tab stop and name of a kept picture's box when its picture can be wider than the
     box ("" otherwise). A keyboard user can only scroll a box that takes focus (axe
-    `scrollable-region-focusable`), as for equations (`_scroller_attrs`)."""
+    `scrollable-region-focusable`), as for equations (`scroller_attrs`)."""
     if not _can_be_wider(body):
         return ""
     return ' tabindex="0" role="group" aria-label="Original picture"'
@@ -884,6 +890,16 @@ def print_width_bucket(mathml: str) -> int | None:
         return None
     step = 4 if width <= 48 else 16
     return math.ceil(width / step) * step
+
+
+def print_fit(mathml: str) -> str:
+    """The classes that fit an equation to the sheet on paper (" pw pw-24"), or "" when it fits
+    any sheet (SW45 rule 6). The page adds the rules of each width step it holds."""
+    bucket = print_width_bucket(mathml)
+    return "" if bucket is None else f" pw pw-{bucket}"
+
+
+_PRINT_FIT = re.compile(r'class="[^"]* pw pw-(\d{1,3})"', re.ASCII)
 
 
 def _fix_attrs(fix: Fix | None, reason: str | None) -> str:
@@ -1312,6 +1328,7 @@ class _Renderer:
     fixes: dict[str, Fix]
     crops: dict[str, bytes]
     equations: dict[str, Element]
+    indents: int = 0  # of the lists around what is being written (`scroller_attrs`)
     used_ids: set[str] = field(
         default_factory=lambda: {ABOUT_ID, ABOUT_TITLE_ID, NOTICE_ID, NOTICE_TITLE_ID, LEFT_OUT_ID}
     )
@@ -1760,11 +1777,11 @@ class _Renderer:
             attrs = self.id_attr(entry.id) + inline_text.passage_attrs(entry)
             page = self.page_mark(entry) + "".join(self.medium_note(entry))
             term = self.part(entry, 0, end, without="strong")  # the whole term is bold
-            said = self.part(entry, end, len(text))
-            out.append(
-                f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
-                f"<dd>{said}{''.join(self.siblings(inside))}{self.notes_apart(entry)}</dd>"
-            )
+            self.indents += 1
+            said = self.part(entry, end, len(text)) + "".join(self.siblings(inside))
+            said += self.notes_apart(entry)
+            self.indents -= 1
+            out.append(f"<dt{attrs}>{page}<strong>{term}</strong></dt><dd>{said}</dd>")
         return f"<dl>{''.join(out)}</dl>"
 
     def part(self, element: Element, start: int, end: int, *, without: str = "") -> str:
@@ -1825,6 +1842,8 @@ class _Renderer:
         if style.printed:
             attrs += f' class="{PRINTED_MARKERS_CLASS}" role="list"'
         lis = []
+        indents = 2 if style.printed else 1  # the list, and a printed marker's item
+        self.indents += indents
         for item, inside in members:
             # (its page marker is asked before what stands in it is written, so the markers
             # come in reading order: once per page)
@@ -1838,6 +1857,7 @@ class _Renderer:
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
             within = "".join(self.siblings(inside)) + self.notes_apart(item)
             lis.append(f"<li{item_attrs}>{page}{medium}{marker}{text}{within}</li>")
+        self.indents -= indents
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
     def heading(self, element: Element) -> str:
@@ -1888,21 +1908,13 @@ class _Renderer:
             return None, "mathml_rejected"
         return mathml, ""
 
-    def print_fit(self, mathml: str) -> str:
-        """The classes that fit an equation to the sheet on paper (" pw pw-24") and the rules
-        of its width step, or "" when it fits any sheet (SW45 rule 6)."""
-        bucket = print_width_bucket(mathml)
-        if bucket is None:
-            return ""
-        self.add_style(f"print-fit-{bucket:03d}", student_sheet.print_fit(bucket))
-        return f" pw pw-{bucket}"
-
     def block_equation(self, element: Element) -> str:
         mathml, reason = self.converted_mathml(element, "block", with_id=False)
         label = _equation_label(element.equation_label)
         if mathml is not None:
-            css = ("equation equation-labelled" if label else "equation") + self.print_fit(mathml)
-            attrs = self.id_attr(element.id) + _scroller_attrs(mathml, element.equation_label)
+            css = ("equation equation-labelled" if label else "equation") + print_fit(mathml)
+            scroller = scroller_attrs(mathml, element.equation_label, self.indents)
+            attrs = self.id_attr(element.id) + scroller
             return f'<div class="{css}"{attrs}>{mathml}{label}</div>'
         original = (
             self.original(element, self.image_alt(element, equation_alt(element, self.audience)))
@@ -1929,9 +1941,9 @@ class _Renderer:
         if mathml is not None:
             # A long one would widen the page: it scrolls in a box of its own instead
             # (only those, since a scroll box sits on the text's baseline differently).
-            scroller = _scroller_attrs(mathml, None)
+            scroller = scroller_attrs(mathml, None, self.indents)
             if scroller:
-                fit = self.print_fit(mathml)
+                fit = print_fit(mathml)
                 return f'<span class="equation-scroll{fit}"{scroller}>{mathml}</span>'
             return mathml
         self.flagged.add(element.id)
@@ -2916,6 +2928,8 @@ def render_html(
     skip_target = NOTICE_ID if top else (renderer.h1_id or navigation.MAIN_ID)
     if any("<menclose" in part for part in body):
         renderer.add_style("enclosed", student_sheet.ENCLOSED)
+    for step in {int(n) for part in body for n in _PRINT_FIT.findall(part)}:
+        renderer.add_style(f"print-fit-{step:03d}", student_sheet.print_fit(step))
     # Feature CSS (tables, ...) only in documents that use it, in a fixed order.
     style = student_sheet.screen(renderer.styles)
     page = "\n".join(
