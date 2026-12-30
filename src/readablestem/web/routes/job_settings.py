@@ -77,9 +77,11 @@ def _job_page_with_errors(
     message: str,
     typed: str,
     *,
+    was: str = "",
     status: int = 400,
 ) -> Response:
-    """The job page again with `message` under `field` and `typed` kept."""
+    """The job page again with `message` under `field` and `typed` kept. `was`: the title form's
+    own mark, kept while a newer title has not been shown (`forms.changed_since`)."""
     job = load_job_status(request, job_id, user)
     context: dict[str, Any] = status_context(request, job) | {"auto_reload": False}
     context["course"] = _job_course(request, job_id, user, job)
@@ -88,6 +90,7 @@ def _job_page_with_errors(
     context["errors"] = [{"field_id": field, "message": message}]
     context["field_errors"] = {field: {"field_id": field, "message": message}}
     context["typed"] = {field: typed}
+    context["was"] = was
     return render(request, "job.html", context, status_code=status)
 
 
@@ -132,7 +135,7 @@ def set_title(
     try:
         typed = titles.clean_title(title)
     except titles.Invalid as exc:
-        return _job_page_with_errors(request, job_id, user, "title", str(exc), title)
+        return _job_page_with_errors(request, job_id, user, "title", str(exc), title, was=was)
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # redirects are built from the owned row, not the request

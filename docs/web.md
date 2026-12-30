@@ -543,13 +543,15 @@ refused form gets a 409, shows the decision as it is now and keeps what was type
 
 A form posted while signed out is not saved, says so, and signing in returns to the question or the
 page it was on (the browser's `Referer`, of this site only, through `safe_return`). With
-JavaScript, what was typed is kept in the tab (`sessionStorage`) and put back. It never goes to the
-server before it is saved, another account in the tab does not see it, and signing out deletes it.
+JavaScript, what was typed is kept in the tab (`sessionStorage`) and put back. The draft never
+goes to the server (the LaTeX check while typing sends the field, and stores nothing), another
+account in the tab does not see it, and signing out or deleting the account in the tab deletes it.
 The same holds for the title, the problem report, a new course, a course's name and its symbols.
 
 A form that replaces a saved text (title, course name, symbol) carries a mark of the text it was
 drawn with. If another text was saved since, the save is refused once with a 409 or 422 that shows
-the newer text, and saving again replaces it.
+the newer text, and saving again replaces it. A save refused for a mistake in the form keeps the
+mark, so the newer text is still shown before it is replaced.
 
 ### The page and its marks
 

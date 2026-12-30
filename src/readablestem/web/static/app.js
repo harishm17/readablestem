@@ -1113,12 +1113,12 @@
  * this device." and the older draft is dropped, so nothing claims protection that is not
  * there.
  *
- * sessionStorage belongs to this browser tab: it is never sent to the server and is gone
- * when the tab is closed. A draft is also forgotten when the decision is saved (the
- * notice after it names the item: data-saved; the last one saved is put aside until the next,
+ * sessionStorage belongs to this browser tab: it is never sent to the server (the LaTeX check
+ * while typing sends the field itself, not the draft) and is gone when the tab is closed.
+ * A draft is also forgotten when the decision is saved (the notice after it names the item: data-saved; the last one saved is put aside until the next,
  * for Undo: data-undone; the notice after another form names its address: data-saved-also),
- * when the page is drawn with that text anyway (not by a save that was refused: that text is still nowhere else), and when Sign out
- * is chosen in this tab. Without JavaScript nothing is kept
+ * when the page is drawn with that text anyway (not by a save that was refused: that text is
+ * still nowhere else), and when Sign out or "Delete my account" is chosen in this tab. Without JavaScript nothing is kept
  * (the browser's Back button usually still has the text).
  *
  * A form that replaces a saved text carries a mark of the text it was drawn with
@@ -1375,8 +1375,8 @@
     document.querySelectorAll("[data-draft-for]").forEach(function (hint) {
       if (kept(hint.getAttribute("data-draft-for"))) hint.hidden = false;
     });
-    // Signing out in this tab forgets every draft (a shared computer).
-    document.querySelectorAll('form[action="/logout"]').forEach(function (form) {
+    // Signing out or deleting the account in this tab forgets every draft (a shared computer).
+    document.querySelectorAll('form[action="/logout"], form[action="/account/delete"]').forEach(function (form) {
       form.addEventListener("submit", function () {
         for (var i = store.length - 1; i >= 0; i--) {
           var name = store.key(i);

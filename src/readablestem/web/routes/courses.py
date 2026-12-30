@@ -262,10 +262,11 @@ def rename_course(
                 changed_since(was, course.name)
                 and notation.clean_name(name, field_id="rename") != course.name
             ):
+                was = ""  # the newer name is shown now: the next save replaces it
                 raise _newer("rename", RENAMED, {"rename": name})
             notation.rename_course(session, course, name)
     except notation.NotationInvalid as exc:
-        extra = _errors(exc) | {"rename_value": exc.values.get("rename", name)}
+        extra = _errors(exc) | {"rename_value": exc.values.get("rename", name), "was": was}
         return _course_page(request, course_id, user, extra, status=422)
     log_event(logger, "course_renamed", course_id=course_id)
     flash(request, "Course renamed.", kind="success", saved=f"/courses/{owned_id}/rename")
@@ -479,10 +480,11 @@ def save_entry(
                     note=f"the note “{row.note}”" if row.note else "no note",
                 )
                 values = {"symbol": symbol, "meaning": meaning, "note": note}
+                was = ""  # the newer symbol is shown now: the next save replaces it
                 raise _newer("symbol", now, values)
             notation.update_entry(session, course, row, entry)
     except notation.NotationInvalid as exc:
-        extra = _errors(exc) | {"values": exc.values}
+        extra = _errors(exc) | {"values": exc.values, "was": was}
         return _entry_page(request, course_id, entry_id, user, extra, status=422)
     log_event(logger, "notation_changed", course_id=course_id)
     saved_form = f"/courses/{owned_id}/entries/{row_id}"

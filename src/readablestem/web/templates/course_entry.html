@@ -10,7 +10,7 @@
 <h1>Edit {{ entry.words }}</h1>
 {% include "_error_summary.html" %}
 {% call form("course.save_entry", "/courses/" ~ course.id ~ "/entries/" ~ entry.id, {"novalidate": true}) %}
-  <input type="hidden" name="was" value="{{ mark_of(entry.symbol, entry.meaning, entry.note) }}" data-draft-was>
+  <input type="hidden" name="was" value="{{ was|default("") or mark_of(entry.symbol, entry.meaning, entry.note) }}" data-draft-was>
   {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), hint="In words, in LaTeX or as the character: " ~ examples ~ ".") %}
     <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" data-edit-field value="{{ values.get('symbol', '') }}"{{ aria }}>
   {% endcall %}

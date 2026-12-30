@@ -132,7 +132,7 @@
   <h2 id="settings-heading">Rename or delete</h2>
   <div>
   {% call form("course.rename", "/courses/" ~ course.id ~ "/rename", {"novalidate": true, "class": "field-row", "aria-label": "Rename the course"}) %}
-    <input type="hidden" name="was" value="{{ mark_of(course.name) }}" data-draft-was>
+    <input type="hidden" name="was" value="{{ was|default("") or mark_of(course.name) }}" data-draft-was>
     {% call(aria) field("rename", "Course name", error=field_errors.get("rename")) %}
       <input type="text" id="rename" name="name" maxlength="200" autocomplete="off" data-edit-field value="{{ rename_value }}"{{ aria }}>
     {% endcall %}

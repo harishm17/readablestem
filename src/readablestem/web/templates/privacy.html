@@ -186,13 +186,18 @@
 
 <h2 id="cookies">Cookies and browser storage</h2>
 <p>One cookie keeps you signed in (for up to {{ session_days }} days) and protects forms against forgery.
-  There are no analytics, advertising or third-party tracking cookies. While you type a
-  review decision, a document’s title, a problem report, a course’s name or a course’s symbol with
-  its note, the text is kept in your browser tab. It stays there until you save or send it, close
-  the tab or sign out in it. It is kept with the ids of your account and of the document or course, is
-  not shown to another account in the same tab, and is not sent to the server before you save or
-  send it. The last review text you saved stays in the tab until your next decision, so that Undo
-  can bring it back.</p>
+  There are no analytics, advertising or third-party tracking cookies.</p>
+<p>While you type a review decision, a document’s title, a problem report, a course’s name or a course’s
+  symbol with its meaning and note, the text is kept in your browser tab, so that it is not lost if it
+  could not be saved. It stays there until you save or send it, close the tab, or sign out or delete your
+  account in it. If you duplicate the tab, your browser copies it, and if you reopen a closed tab, your
+  browser may bring it back. The last review text you saved stays in the tab until your next decision, so
+  that Undo can bring it back.</p>
+<p>The text is kept with the ids of your account and of the document or course and the place in it, and is not
+  shown to another account in the same tab. For a title, a course’s name or a symbol, a short code made from
+  the text saved before is kept too, to notice a change made elsewhere. LaTeX you type for an equation is sent
+  to our server while you type, to check it, and is not stored there before you save. All other text is sent
+  only when you save or send it.</p>
 <p>The Listen page remembers where you stopped and your speed, voice and other player settings
   in your browser's local storage, for the last {{ listen_keep }} documents you listened to. It keeps a
   document's id and the ids of places in it, never its text, and it is not sent to the server.
