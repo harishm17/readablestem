@@ -757,7 +757,10 @@ def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(w
     assert held() == before
 
     # Not an equation: the glyphs go back to the text as a paragraph, with no fix left.
-    assert post(web, "p1-e5", action="not_equation").status_code == 303
+    answered = post(web, "p1-e5", action="not_equation")
+    assert answered.status_code == 303
+    said = fetch(web.browser, answered.headers["location"]).text
+    assert 'role="status"' in said and f'data-saved="/jobs/{web.job_id}/review/p1-e5"' in said
     after = result(web)
     assert after.fix_for("p1-e5") is None
     assert "p1-e5:" not in fetch(web.browser, f"/jobs/{web.job_id}/download").text

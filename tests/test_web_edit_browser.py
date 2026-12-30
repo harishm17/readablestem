@@ -184,7 +184,8 @@ def test_each_form_of_the_page_tools_keeps_its_own_typed_text(doc_site, browser,
     page.get_by_role("button", name=re.compile("^Save the words")).click()
     page.locator("#decision-notice", has_text="The text was changed.").wait_for()
     page.goto(first)
-    assert page.locator(".kept-draft").count() == 0
+    assert page.locator(f"#kept-draft-text-{PARAGRAPH}, #kept-draft-split-{PARAGRAPH}").count() == 0
+    assert page.get_by_label("Left edge").input_value() == "12"  # not saved by that
     context.close()
 
 

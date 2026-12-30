@@ -707,7 +707,7 @@
     {# What the last answer did, with Undo for it (only from the page that answer
        made: the form carries its version). `data-saved` names the item it saved, so
        app.js can forget a draft of it kept in this browser. #}
-    <div class="decision-notice"{% if saved_target %} data-{{ "undone" if undone else "saved" }}="/jobs/{{ job.id }}/review/{{ saved_target }}" data-saved-also="/jobs/{{ job.id }}/edit/{{ saved_target }}{% if page %} /jobs/{{ job.id }}/pages/{{ page.number }}/add /jobs/{{ job.id }}/review#page-{{ page.number }}{% endif %}"{% endif %}>
+    <div class="decision-notice"{% if saved_target %} data-{{ "undone" if undone else "saved" }}="/jobs/{{ job.id }}/review/{{ saved_target }}" data-saved-also="/jobs/{{ job.id }}/edit/{{ saved_target }}{% if page and added %} /jobs/{{ job.id }}/pages/{{ page.number }}/add /jobs/{{ job.id }}/review#page-{{ page.number }}{% endif %}"{% endif %}>
       <p id="decision-notice" role="status">{% if saved_target and not undone %}{{ icon("check") }}{% endif %}{{ notice }}</p>
       {% if undo %}
       {% call form("review.undo", "/jobs/" ~ job.id ~ "/undo", {"class": "undo-form"}) %}

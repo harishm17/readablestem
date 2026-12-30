@@ -1214,10 +1214,12 @@
     }
   }
 
-  // This page answers a save that was refused (an error, or an out-of-date page): the fields are
-  // drawn with what was typed, which was not saved, so it stays a draft.
+  // This page answers a save that was refused (an error, an out-of-date page, or edges that are
+  // no box): the fields are drawn with what was typed, which was not saved, so it stays a draft.
   function refused() {
-    return Boolean(document.querySelector("#error-summary-title, #stale-title"));
+    return Boolean(
+      document.querySelector('#error-summary-title, #stale-title, [id^="region-error-"]')
+    );
   }
 
   function save(form) {
