@@ -8,8 +8,8 @@
    changes. The flags come from routes/pages.py `_features`, the same ones the landing page
    lists features from. Each fact is said once, here; other pages link to it. #}
 <h1>Accuracy and limits</h1>
-<p class="lede">What ReadableSTEM converts well, what to check, and what you can upload. Compare the result with your PDF
-  before you post it.</p>
+<p class="lede">This page covers how accurate ReadableSTEM is, what to check in the result, and what you can
+  upload. Always compare the result with your PDF before you post it.</p>
 {% from "_contents.html" import contents %}
 {{ contents([
   ("accuracy", "How accurate it is"),
@@ -25,54 +25,60 @@
 
 <h2 id="handles">What to check in the result</h2>
 <dl class="limits-list">
-  <div><dt>Equations</dt><dd>Each one is compared with the PDF's own text, and a difference becomes a question for
-    you. A mistake that agrees with that text gets through. Math inside a table cell or a figure is often
-    missed.</dd></div>
-  <div><dt>Chemistry</dt><dd>The weakest area. In the newest test (3 textbook sections, November 2026), about a
-    third of the equations were right as chemistry. Check every one.</dd></div>
-  <div><dt>Tables</dt><dd>A table that cannot be read stays a picture, marked “Not converted”, and you are asked
+  <div><dt>Equations</dt><dd>Each equation is compared with the PDF's own text, and when the two differ you’re asked
+    about it. When that text has the same mistake, nothing flags it, so read the equations too. Math
+    inside a table cell or a figure is often missed.</dd></div>
+  <div><dt>Chemistry</dt><dd>This is the weakest area. In the newest test, on three textbook sections in November 2026,
+    only about a third of the equations were right as chemistry, so check every one.</dd></div>
+  <div><dt>Tables</dt><dd>A table that can’t be read stays a picture, marked “Not converted”, and you’re asked
     about it. A table without ruled lines can come out as plain text.</dd></div>
-  <div><dt>Figures</dt><dd>Charts and diagrams can also get a longer description or a table of values. Their
-    quality has not been measured, so read them. For an exam, check the exam box so descriptions leave out
-    the answers.</dd></div>
+  <div><dt>Figures</dt><dd>Charts and diagrams get a description, and sometimes a longer one or a table of values as
+    well. We
+    haven’t measured how good those are, so read them before you post. If the document is an exam, tick the exam box when you upload it so the
+    descriptions leave out the answers.</dd></div>
   {% if image_pages_on %}
-  <div><dt>Scans and handwriting</dt><dd>Read from a picture of the page. Nothing in the PDF can confirm what was
-    read, so compare each such page with the original. <a href="#accuracy">Results on 40 such pages</a>.</dd></div>
+  <div><dt>Scans and handwriting</dt><dd>These are read from a picture of the page. Nothing in the PDF can
+    confirm what was read, so compare each of these pages with the original. <a href="#accuracy">Results on 40 such pages</a>.</dd></div>
   {% else %}
-  <div><dt>Scans and handwriting</dt><dd>Not converted. Each such page stays a picture, marked “Not converted”, and
+  <div><dt>Scans and handwriting</dt><dd>These aren’t converted. Each such page stays a picture, marked “Not converted”, and
     a PDF made only of them is refused.</dd></div>
   {% endif %}
-  <div><dt>Two columns</dt><dd>These pages convert less well than one column. Check the reading order.</dd></div>
-  <div><dt>Slides</dt><dd>In Beamer decks, lists with drawn bullets (Warsaw, Madrid) come out as one paragraph. Steps of
-    one frame are merged. A PowerPoint deck keeps every step.</dd></div>
-  <div><dt>Links and marks</dt><dd>Links over pictures or in captions are lost. So are text colors, and strikes inside
-    tables and equations. A blank to fill in inside an equation is not marked as a blank.</dd></div>
-  <div><dt>Language</dt><dd>Worked out from the text unless you choose it. You are asked when it is uncertain. A
-    passage in another language is marked only when it is a whole paragraph or list item.</dd></div>
-  <div><dt>Comments</dt><dd>A sticky note in the PDF becomes a paragraph that starts “Note on the page:”. Remove the
-    ones meant only for you. Files attached to the PDF are not converted.</dd></div>
+  <div><dt>Two columns</dt><dd>Pages with two columns don’t convert as well as pages with one, so check the reading
+    order.</dd></div>
+  <div><dt>Slides</dt><dd>In a Beamer deck, the steps of one frame are merged, and a list with drawn bullets (as in the
+    Warsaw and Madrid themes) comes out as one paragraph. A PowerPoint deck keeps every step.</dd></div>
+  <div><dt>Links and marks</dt><dd>Links over pictures or in captions are lost, and so are text colors and
+    strikethrough inside tables and equations. If an equation has a blank to fill in, it isn’t marked as a
+    blank.</dd></div>
+  <div><dt>Language</dt><dd>The language is worked out from the text unless you choose it, and you’re asked when it’s
+    uncertain. A passage in another language is marked only when it is a whole paragraph or list item.</dd></div>
+  <div><dt>Comments</dt><dd>A sticky note in the PDF becomes a paragraph that starts “Note on the page:”, so
+    remove any that were meant only for you. Files attached to the PDF are not converted.</dd></div>
 </dl>
 
 <h2 id="not-yet">What it does not do</h2>
 <ul>
   <li><strong>Certify compliance.</strong> ReadableSTEM does not state that a document meets WCAG, the ADA, Section 508
     or any other standard or law.</li>
-  <li><strong>Check meaning.</strong> The automatic checks cover structure: language, title, headings, lists and
-    alt text. They do not replace testing with a screen reader.</li>
-  <li><strong>Use hidden text.</strong> Text a scanner or tablet guessed and hid in the PDF is left
-    out, because it is often wrong. Some hidden text can still get through, such as white text on a white page.</li>
+  <li><strong>Check meaning.</strong> The automatic checks look at structure: language, title, headings, lists
+    and alt text. They can’t replace testing with a screen reader.</li>
+  <li><strong>Use hidden text.</strong> Scanners and tablets often guess at the words and hide them in the
+    PDF. Those guesses are often wrong, so they’re left out. Some hidden text can still get through, such as
+    white text on a white page.</li>
 </ul>
 
 <h2 id="review-time">How much review it needs</h2>
-<p>In the December 2026 tests, typed pages had 48 questions on 420 pages, about one in nine pages. Scanned,
-  photographed and handwritten pages had 69 on 40, about 1.7 a page. Read the pages without questions too.</p>
+<p>In the December 2026 tests, 420 typed pages raised 48 questions, or about one for every nine pages.
+  Scanned, photographed and handwritten pages need more: 40 of them raised 69 questions, about 1.7 a page. Read
+  the pages without questions too.</p>
 
 <h2 id="use">What you can upload</h2>
 {# The numbers are the settings' (routes/pages.py `limits`, web/deps.py). #}
 {% include "_upload_limits.html" %}
 
 <h2 id="earlier">Earlier tests</h2>
-<p>Older versions were tested on equations, headings, figure descriptions and handwriting, one part at a
-  time. <a href="{{ source_url }}/blob/main/docs/results.md">All earlier results</a> are public, with their reports, and
-  the <a href="{{ source_url }}/blob/main/PROOF.md">first registered test</a> can be run again from its recording.</p>
+<p>We tested older versions one part at a time: equations, headings, figure descriptions and
+  handwriting. <a href="{{ source_url }}/blob/main/docs/results.md">All earlier results</a> are public, with
+  their reports, and you can run the <a href="{{ source_url }}/blob/main/PROOF.md">first registered test</a>
+  again from its recording.</p>
 {% endblock %}

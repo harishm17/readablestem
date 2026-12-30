@@ -15,7 +15,8 @@
    is stated here: the rule is 28 CFR part 35, subpart H. #}
 <section class="hero" aria-labelledby="hero-title">
   <h1 id="hero-title">Course PDFs all your <span class="hero-line">students can read.</span></h1>
-  <p class="lede">Turn notes, slides and problem sets into web pages a screen reader can read: equations, tables, figures and headings.</p>
+  <p class="lede">Upload your notes, slides or problem sets and get back web pages that work with a
+    screen reader, including the equations, tables and figures.</p>
   <p class="hero-actions">
     {% if user %}
     <a class="button" href="/app">Go to my documents</a>
@@ -30,7 +31,8 @@
   <h2 id="hear-title" class="visually-hidden">Hear the difference</h2>
   {{ script_table(hero.rows, "What a screen reader says for three pieces of the same document") }}
   <div class="script-after">
-    <p class="hint">Roughly what a screen reader says. Each one differs a little.</p>
+    <p class="hint">This is roughly what a screen reader says. The exact words vary a little between
+      screen readers.</p>
     <p><a class="act" href="/demo/compare">See these pages beside the PDF</a></p>
   </div>
 </section>
@@ -38,9 +40,9 @@
 <section class="landing-section decide" aria-labelledby="decide-title">
   <div>
     <h2 id="decide-title">You decide what students get</h2>
-    <p>ReadableSTEM asks you about anything its checks doubt. You answer, edit the text, or leave it
-      out.</p>
-    <p>Compare every page with your PDF before you post it. The questions do not catch every error.</p>
+    <p>When ReadableSTEM isn’t sure it read something correctly, it asks you. You can confirm what it
+      read, correct it, or leave that part out.</p>
+    <p>The questions won’t catch every mistake, so compare each page with your PDF before you post it.</p>
     <p><a class="act" href="/help/review">How reviewing works</a></p>
   </div>
   <figure class="example">
@@ -62,30 +64,33 @@
 <section class="landing-section" aria-labelledby="accuracy-title">
   <h2 id="accuracy-title" class="visually-hidden">Accuracy</h2>
   <p class="big-line">In our tests, 817 of 840 typed pages had no error that would mislead a student.</p>
-  <p class="lede">That is 97 percent. AI models graded the pages in December 2026.</p>
-  <p><a class="act" href="/limits#accuracy">See the results and what to check</a></p>
+  <p class="lede">That’s 97 percent. The tests ran in December 2026, with AI models comparing each finished page
+    with its original.</p>
+  <p><a class="act" href="/limits#accuracy">See the full results and what to check</a></p>
 </section>
 
 <section class="landing-section" aria-labelledby="facts-title">
   <h2 id="facts-title" class="visually-hidden">What to know before you start</h2>
   <dl class="know">
-    <div><dt>You upload</dt><dd>Lecture notes, slides or a problem set, as a PDF{% if office_on %} or a {{ office_files }} file{% endif %},
-      up to {{ max_pages }} pages at a time.{% if image_pages_on %} Scanned and handwritten pages are read too;
-      check those closely.{% endif %}</dd></div>
-    <div><dt>You get</dt><dd>One HTML file to post where the PDF was. {% if word_export %}Word, EPUB and Canvas files too.{% else %}EPUB and Canvas files too.{% endif %}
+    <div><dt>You upload</dt><dd>Lecture notes, slides or a problem set, as a PDF{% if office_on %} or a {{ office_files }} file{% endif %}. You can send up to
+      {{ max_pages }} pages at a time.{% if image_pages_on %} Scanned and handwritten pages work too, but check
+      those more closely.{% endif %}</dd></div>
+    <div><dt>You get</dt><dd>One HTML file, which you post where the PDF was. You can also download the result {% if word_export %}as Word, EPUB
+      or a Canvas page.{% else %}as EPUB or a Canvas page.{% endif %}
       <a href="/limits">What it cannot do yet</a></dd></div>
     {# Links from elsewhere point at these two ids. #}
-    <div id="documents"><dt>Your files</dt><dd>Private to you and deleted {{ retention_hours }} hours after you last work on them, or
-      whenever you choose. {% include "_vendor_line.html" %}</dd></div>
+    <div id="documents"><dt>Your files</dt><dd>They stay private to you, and they’re deleted {{ retention_hours }} hours after you last work on
+      them. You can also delete them at any time. {% include "_vendor_line.html" %}</dd></div>
     <div id="who"><dt>Cost</dt><dd>
-      {%- if signup_open %}Free during the beta, with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}
-      (a Microsoft account must be from a university that is set up for it){% endif %}. A new account can convert
-      {% include "_new_account_pages.html" %}. Upload only materials you wrote or may adapt, and no student records.
+      {%- if signup_open %}It’s free during the beta. You sign in with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}
+      (a Microsoft account must be from a university that is set up for it){% endif %}, and a new account can convert
+      {% include "_new_account_pages.html" %}. Please upload only materials you wrote or may adapt, and never
+      student records.
       <a href="/pricing">Daily limits</a>
       {%- else %}Free. The beta is open to a small group of instructors, by invitation. Upload only materials you wrote or
       have the right to adapt, never student records.{% endif %}</dd></div>
-    <div><dt>Accessibility offices</dt><dd>One course and one document are enough for a pilot. ReadableSTEM supports your
-      review and does not certify that a document meets WCAG, the ADA or Section 508.
+    <div><dt>Accessibility offices</dt><dd>You can try it with one course and one document. ReadableSTEM helps with your
+      review, but it does not certify that a document meets WCAG, the ADA or Section 508.
       <a href="/for-accessibility-offices">What to check first</a></dd></div>
     <div><dt>The ADA rule</dt><dd>The Department of Justice&rsquo;s Title II web rule asks public universities to make online
       course materials accessible. <a href="/guides/ada-title-ii-stem-course-materials">What it means for STEM

@@ -8,9 +8,9 @@
     have the LaTeX source (.tex, or a zip of the project up to {{ project_zip }}), upload that: its
     equations are then read from the file itself. Every {{ chars_per_page }} characters or figure count as one page.
     <a href="/help/latex">Which LaTeX files work</a>.{% endif %}</dd></div>
-  <div><dt>Size</dt><dd>One document is up to {{ one_document }}.
-    {% if in_parts %}One file is up to {{ one_file }}: choose which pages of a bigger file to convert, then
-    join the finished parts.{% else %}Split longer documents.{% endif %}</dd></div>
+  <div><dt>Size</dt><dd>One document can be up to {{ one_document }}.
+    {% if in_parts %}You can also upload a longer file, up to {{ one_file }}. You then
+    choose which pages to convert, and join the finished parts.{% else %}Split longer documents.{% endif %}</dd></div>
   <div><dt>Daily limits</dt><dd>{% if signup_open %}A new account can convert
     {% include "_new_account_pages.html" %}. Pages over the limit stay in
     the document as pictures, and you can convert them the next day.{% if invited_page_quota %} An invited account
@@ -19,7 +19,7 @@
     <a href="{{ feedback_url }}">send feedback</a>.{% endif %}{% endif %}
     {% elif invited_page_quota %}You can convert {{ invited_page_quota }} pages a day.
     {% endif %}
-    On a busy day, conversions can wait until the next one. Limits reset at midnight UTC.</dd></div>
+    On a busy day, conversions can wait until the next day. Limits reset at midnight UTC.</dd></div>
   <div><dt>Storage</dt><dd>Up to {{ storage_mb }} MB of uploads and results at
     once{% if signup_open %} ({{ open_storage_mb }} MB for a new account){% endif %}. Delete documents to make
     room.</dd></div>
