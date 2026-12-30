@@ -45,8 +45,8 @@ DefMacro('\rstem@alc@item []', sub {
 # What the commands print, from the package's documentation. `>`: the lines after it stand one level
 # deeper; `<`: the block before it ends here. `#C` is the note that a command takes in brackets.
 my %commands = (
-  STATE   => ['',       ''],
-  STMT    => ['',       ''],
+  STATE   => ['',       '\rstem@set@in'],
+  STMT    => ['',       '\rstem@set@in'],
   PRINT   => ['',       '\algorithmicprint\ '],
   RETURN  => ['',       '\algorithmicreturn\ '],
   GLOBALS => ['',       '\algorithmicglobals\ '],

@@ -31,7 +31,7 @@ DefMacro('\rstem@alg@line', sub {
     my $shown = $every && !(CounterValue('ALG@line')->valueOf % $every);
     return TokenizeInternal('\rstem@step{' . ($shown ? '\alglinenumber{\arabic{ALG@line}}' : '')
         . '}{\theALG@line}')->unlist; });
-DefMacro('\State',  '\rstem@alg@line');
+DefMacro('\State',  '\rstem@alg@line\rstem@set@in');
 DefMacro('\Statex', '\rstem@step{}{\theALG@line}');
 DefMacro('\rstem@alg@item []', sub {
     my ($gullet, $label) = @_;
@@ -46,7 +46,7 @@ DefPrimitive('\rstem@alg@open[]', sub {
     AssignValue(RSTEM_ALG_EVERY => int(ToString($every) || 0));
     ResetCounter('ALG@line');
     Let('\item', '\rstem@alg@item');
-    rstemBreaks('\rstem@alg@line');
+    rstemBreaks('\State');
     return; });
 
 # One command of a block: what stands before its line (`$before`), the line, and what comes after.

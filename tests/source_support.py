@@ -152,6 +152,14 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "\\listofalgorithms",
     ),
+    "algorithm_step_set_in_by_hand": Loss(
+        _article(
+            "\\begin{algorithmic}\\State a\\State $\\deeper b$\\end{algorithmic}",
+            "\\usepackage{algpseudocode}\\newcommand\\deeper{\\quad}",
+        ),
+        "source_unsupported_package",
+        "\\quad",
+    ),
     "algorithm_unknown_block": Loss(
         _article(
             "\\begin{algorithmic}\\State a\\algstore{x}\\end{algorithmic}",

@@ -442,6 +442,7 @@ class _Reader:
         self.loose: list[Node] = []
         # inside `\\begin{verse}` or an author block: line ends are kept (a "break" run)
         self.keep_lines = False
+        self.in_steps = False  # inside the lines of an algorithm (`bindings/rstem-algorithms`)
         self.lead: _Lead | None = None  # the next element is it, or opens with it (`_paragraph`)
         self.pictured: set[str] = set()  # figure elements made from a picture
         self.coloured = 0  # passages printed in a colour of their own (counted, not kept)
@@ -920,8 +921,10 @@ class _Reader:
         items = [c for c in _children(node) if _local(c.tag) == "li"]
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
         ordered = ordered or _loses_marks(items)
+        kept, self.in_steps = self.in_steps, self.in_steps or "ltx_steps" in _classes(node)
         for item in items:
             self._item(item, ordered, level)
+        self.in_steps = kept
 
     def _item(self, node: Node, ordered: bool, level: int) -> None:
         """A list item: its marker, the words that open it, then its other blocks in order."""
@@ -934,6 +937,7 @@ class _Reader:
             else:
                 body.append(child)
         element = self._new(Kind.LIST_ITEM, text="", list_ordered=ordered, list_level=level)
+        first = len(self.out.elements)
         if tag is not None:
             element.list_marker = self._inline_text(tag, element, spoken=True)[0] or None
         blocks = _item_blocks(body)
@@ -950,6 +954,11 @@ class _Reader:
             else:
                 self.walk(block, 1)
         self._tie(node, element)  # what no element made in the item holds
+        if self.in_steps:
+            # a formula or a second paragraph stands inside its step: later lines keep their depth
+            for made in self.out.elements[first:]:
+                if made.kind is not Kind.LIST_ITEM and made.display != "inline":
+                    made.item_level = made.item_level or level
 
     def _deferred_items(self, ordered: bool, level: int) -> None:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`

@@ -171,7 +171,8 @@ AS_IN_THE_PDF = {
         "\\algnewcommand\\Stop{\\textbf{stop}}\\begin{document}\n"
         "\\begin{algorithm}\\begin{algorithmic}[1]\\Require a number\n"
         "\\While{it is large}\\Comment{shrink}\n"
-        "\\State halve it\\label{half}\\EndWhile It is small.\n"
+        "\\State halve it\\label{half}\n\nIt gets smaller.\n"
+        "\\State look at it\\EndWhile It is small.\n"
         "\\State\\Stop\\\\ \\Call{Show}{.5}\n"
         "\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
         "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
@@ -179,9 +180,10 @@ AS_IN_THE_PDF = {
             "Algorithm 1 Halving",
             "Require: a number",
             "1: while it is large do ▷ shrink",
-            "2: halve it It is small.",
-            "3: stop",
-            "4: Show(.5)",
+            "2: halve it",
+            "3: look at it It is small.",
+            "4: stop",
+            "5: Show(.5)",
             "Line 2 of Algorithm 1.",
         ],
         [],
@@ -280,6 +282,8 @@ def test_numbers_dates_and_citations_are_those_of_the_pdf(name):
     for text in expected:
         assert any(text.replace("DATE", day) in words for day in days), (text, words)
     assert [e.equation_label for e in result.elements if e.kind is Kind.EQUATION] == equations
+    if name == "algorithm, algpseudocode":  # a step after a second paragraph stays in its block
+        assert re.search(r"It gets smaller\.</p></li><li[^>]*><span[^>]*>3:", result.html)
 
 
 def test_a_list_for_each_part_and_a_list_numbered_by_hand_keep_their_entries_and_numbers():
@@ -403,6 +407,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "tikz_counter_in_a_drawing",
         "tikz_global_in_a_drawing",
         "algorithm_list",
+        "algorithm_step_set_in_by_hand",
         "csquotes_unknown_command",
         "csquotes_words_around_a_quotation",
         "csquotes_other_language",

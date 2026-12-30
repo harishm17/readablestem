@@ -85,6 +85,49 @@ DefMacro('\rstem@break', sub {
     $gullet->readOptional;
     return $line; });
 
+# A step that the author sets in by hand (`\State \quad ..`) would stand at the level of the line
+# above with nothing said. It stops, and the space is named: also in a group, a formula or a macro of
+# the author. `$next` gives the tokens. Returns the name, 0 for words, or nothing where they end.
+our %RSTEM_SET_IN = map { ("\\$_" => 1) }
+  qw(quad qquad enspace enskip hspace hskip indent hphantom phantom);
+our %RSTEM_OPENS = map { ("\\$_" => 1) } qw{textbf textit textrm texttt textsf textnormal text emph
+  mbox bf it rm tt normalfont bfseries itshape small footnotesize displaystyle leavevmode noindent
+  relax (};
+sub rstemSetIn {
+  my ($next, $spaces, $deep) = @_;
+  while (my $token = &$next()) {
+    my ($cc, $cs) = ($token->getCatcode, $token->toString);
+    next if $cc == CC_SPACE || $cc == CC_BEGIN || $cc == CC_MATH || $RSTEM_OPENS{$cs};
+    return $cs if $RSTEM_SET_IN{$cs};
+    if ($cs eq '~' || $cs eq '\ ') {    # one is a space between words, two set in
+      return $cs if $$spaces++;
+      next; }
+    if ($cs eq '\label') {
+      my $open = 0;
+      while ($token = &$next()) {
+        $open++ if $token->getCatcode == CC_BEGIN;
+        $open-- if $token->getCatcode == CC_END;
+        last unless $open; }
+      next; }
+    my $macro = $cc == CC_CS && $deep < 20 && LookupDefinition($token);
+    my $does  = $macro && $macro->isExpandable && $macro->getExpansion;
+    return 0 unless ref $does eq 'LaTeXML::Core::Tokens';
+    my @does  = $does->unlist;
+    my $found = rstemSetIn(sub { return (@does && $does[0]->getCatcode != CC_ARG ? shift(@does) : undef); },
+      $spaces, $deep + 1);
+    return $found if defined $found; }
+  return; }
+DefMacro('\rstem@set@in', sub {
+    my ($gullet) = @_;
+    my ($spaces, @read) = (0);
+    my $found = rstemSetIn(sub {
+        my $token = $gullet->readToken;
+        push(@read, $token) if $token;
+        return $token; }, \$spaces, 0);
+    $gullet->unread(@read);
+    Error('undefined', $found, $gullet, "A step set in with $found") if $found;
+    return; });
+
 # The block around the lines: `$env` with its number from `$counter`. In it, `\caption` is the
 # algorithm's title, which stands first wherever the author wrote it, or last (`$last`) where the
 # package prints it below the lines.
