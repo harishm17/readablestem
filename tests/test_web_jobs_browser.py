@@ -205,6 +205,26 @@ def test_a_large_file_arrives_over_a_line_that_breaks(site, browser):
     context.close()
 
 
+def test_a_file_that_is_gone_while_it_is_sent_is_said_at_once(site, browser, tmp_path):
+    """The page said for ten minutes that the connection was lost, and tried again."""
+    context, page = open_page(browser, site)
+    page.goto(f"{site.base}/app")
+    chosen = tmp_path / "scan.pdf"
+    chosen.write_bytes(make_pdf(1) + os.urandom(4_100_000))
+
+    def line(route):
+        chosen.unlink(missing_ok=True)
+        route.continue_()
+
+    page.route("**/jobs/pieces/*", line)
+    page.locator("#pdf").set_input_files(chosen)
+    page.get_by_role("button", name="Upload and convert").click()
+    expect(page.locator("#upload-status")).to_contain_text("scan.pdf could not be read any more")
+    button = page.get_by_role("button", name="Upload and convert")
+    expect(button).not_to_have_attribute("aria-busy", "true")
+    context.close()
+
+
 # --------------------------------------------------------------------------- large files
 
 

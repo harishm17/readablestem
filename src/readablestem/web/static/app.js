@@ -485,7 +485,7 @@
  * it: the host ends a request that takes over five minutes, and the browser shows its own error
  * page for it. Each piece is a request of its own, sent again until it is there, two at a time so
  * the line is never idle; then the form goes as it always does, without the files. It says how
- * much has arrived at each tenth, not more often: a screen reader reads every change.
+ * much has arrived at each tenth, and not within SAY_MS: a screen reader reads every change.
  * A small upload, a server that has no room for pieces and an answer this does not expect all
  * lead to the plain form with its files. Nothing is kept in the browser.
  */
@@ -494,12 +494,16 @@
 
   var LARGE = 4e6; // at 0.4 Mbit/s, over a minute
   var AT_ONCE = 2;
-  var PIECE_WAIT_MS = 60000; // a line that is lost without a word
+  // A line that is lost without a word. Two pieces at once on the slowest line that brings LARGE
+  // in the host's five minutes need 79 s.
+  var PIECE_WAIT_MS = 120000;
+  var SAY_MS = 10000;
   var GIVE_UP_MS = 600000; // the server drops the pieces then (pieces.KEEP_S)
 
   var input = document.getElementById("pdf");
   var status = document.getElementById("upload-status");
-  if (!input || !input.form || !status || !window.fetch || !window.AbortController) return;
+  if (!input || !input.form || !status || !window.fetch || !window.AbortController ||
+      !window.Blob.prototype.arrayBuffer) return;
   var form = input.form;
 
   function post(url, body, headers) {
@@ -562,6 +566,7 @@
       var tries = 0; // failures since a piece last arrived
       var since = Date.now();
       var last = since;
+      var told = since;
 
       function end(next) {
         if (ended) return;
@@ -571,21 +576,27 @@
 
       function say() {
         // Before four pieces the time left is a guess.
-        if (!tries && (here < 4 * size || tenth === Math.floor(here / total * 10))) return;
+        if (!tries && (here < 4 * size || tenth === Math.floor(here / total * 10) ||
+            Date.now() - told < SAY_MS)) return;
         tenth = Math.floor(here / total * 10);
+        told = Date.now();
         var minutes = Math.ceil((Date.now() - since) / here * (total - here) / 60000);
         tell("Uploading " + what + ": " + mb(here) + " of " + mb(total) + " MB" +
           (minutes > 1 ? ", about " + minutes + " minutes left" : "") + ". Keep this tab open.");
       }
 
+      function stop(words) {
+        end(function () {
+          tell("The upload of " + what + " stopped because " + words);
+          form.dispatchEvent(new Event("submit-ended", { bubbles: true }));
+        });
+      }
+
       function again(piece) {
         left.unshift(piece);
         if (Date.now() - last > GIVE_UP_MS) {
-          end(function () {
-            tell("The upload of " + what + " stopped because the connection was lost. " +
-              "Your files and choices are still here. Press the button to start again.");
-            form.dispatchEvent(new Event("submit-ended", { bubbles: true }));
-          });
+          stop("the connection was lost. Your files and choices are still here. " +
+            "Press the button to start again.");
           return;
         }
         tries += 1;
@@ -601,13 +612,22 @@
           if (here >= total) end(function () { send(sent); });
           return;
         }
-        var bytes = files[piece.file].slice(piece.at, piece.at + size);
+        // Read first: a file that is gone would look like a line that is lost.
+        files[piece.file].slice(piece.at, piece.at + size).arrayBuffer().then(function (bytes) {
+          if (!ended) put(piece, bytes);
+        }, function () {
+          stop(files[piece.file].name + " could not be read any more. " +
+            "Choose your files again and press the button.");
+        });
+      }
+
+      function put(piece, bytes) {
         post("/jobs/pieces/" + sent + "?file=" + piece.file + "&at=" + piece.at, bytes, {
           "X-CSRF-Token": csrf
         }).then(function (answer) {
           if (ended) return;
           if (answer.ok) {
-            here += bytes.size;
+            here += bytes.byteLength;
             last = Date.now();
             say();
             tries = 0;
