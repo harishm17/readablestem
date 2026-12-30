@@ -132,7 +132,7 @@ def _env(extra: dict[str, str]) -> dict[str, str]:
 
 COMPAT = Path(__file__).with_name("compat.tex")
 _COMPAT_MOUNT = "/opt/compat.tex"
-# LaTeXML's own kind of definitions, for what TeX's cannot reach: `cleveref`, equation rows.
+# LaTeXML's own kind of definitions, for what TeX's cannot reach: rows of equations, REVTeX 4.2.
 BINDINGS = Path(__file__).with_name("bindings")
 _BINDINGS_MOUNT = "/opt/bindings"
 
