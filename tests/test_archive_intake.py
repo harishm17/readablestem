@@ -138,15 +138,12 @@ def test_not_a_zip_or_a_damaged_one(data, tmp_path):
     assert refused(data, tmp_path) in {"not_zip", "bad_zip"}
 
 
-@pytest.mark.parametrize(
-    ("name", "code"),
-    [
-        ("fig.eps", "eps"),
-        (".latexmkrc", "unsupported_file"),
-    ],
-)
-def test_extensions_off_the_list_are_refused(name, code, tmp_path):
-    assert refused(plain("main.tex", name), tmp_path) == code
+def test_a_kind_off_the_list_is_never_written_and_a_zip_in_the_zip_is_refused(tmp_path):
+    dest = tmp_path / "project"
+    dest.mkdir()
+    arc.extract(plain("main.tex", "LICENSE", ".latexmkrc", "code/run.sh"), dest)
+    assert [p.name for p in dest.rglob("*")] == ["main.tex"]
+    assert refused(plain("main.tex", "old.zip"), tmp_path) == "nested_zip"
 
 
 def test_ignored_files_still_count_against_the_limits(tmp_path):

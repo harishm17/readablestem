@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- A zip of a whole LaTeX project folder is taken when it also holds a license, a `.gitignore`, a Makefile or another file
+  that the document does not use. Those files are left out. One such file refused the whole project before. A project whose
+  source reads a file of a kind that cannot be read, such as an `.eps` picture, is still refused.
 - In the Word file a table's columns fit their words. All columns had one width, and LibreOffice broke words and numbers
   that were wider (“10:0” and “0”). A table with more words than the page is wide still breaks some, the longest first. A
   Word file that was already downloaded or kept stays as it is.

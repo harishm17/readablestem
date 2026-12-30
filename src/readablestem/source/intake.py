@@ -30,6 +30,7 @@ import re
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from readablestem.source import lint
 from readablestem.source.envelope import EnvelopeError, is_envelope, unwrap, wrap
@@ -50,9 +51,11 @@ _ZIP_CODES = {
     "bomb": "source_zip_limits",
     "unsafe_path": "source_unsafe_zip",
     "symlink": "source_unsafe_zip",
-    "eps": "source_unsupported_file",
-    "unsupported_file": "source_unsupported_file",
+    "nested_zip": "source_unsupported_file",
 }
+_TEX_SUFFIXES = frozenset({".tex", ".ltx", ".sty", ".cls", ".clo", ".def", ".cfg"})
+_WORD = re.compile(r'[^\s{}\[\],;=/"]+')
+_ARGUMENT = re.compile(r"[{,]([^{},]*)(?=[},])")  # each of `{a,b}`
 _DOCUMENTCLASS = re.compile(r"\\documentclass\b\s*+")
 _BEGIN_DOCUMENT = re.compile(r"\\begin\s*\{document\}")
 _INCLUDE = re.compile(r"\\(?:input|include|subfile|subimport)\b\s*+")
@@ -103,13 +106,14 @@ def _decode(raw: bytes) -> str:
 
 def read_texts(kind: str, data: bytes) -> dict[str, str]:
     """The `.tex` files of the upload by path (a single `.tex` is `main.tex`), plus the other
-    text files the lint should see (`.sty`, `.cls`, `.bib`...). Applies the zip limits."""
+    text files the lint should see (`.sty`, `.cls`, `.bib`...). Applies the zip limits, and
+    refuses a project whose source reads a file of a kind that is not unpacked (`_reads`)."""
     if kind == "tex":
         if len(data) > MAX_TEXT_FILE_BYTES:
             raise SourceRefused("source_zip_limits")
         return {"main.tex": _decode(data)}
     try:
-        archive, chosen = arc.plan(data, arc.DEFAULT_LIMITS)
+        archive, chosen, unread = arc.plan(data, arc.DEFAULT_LIMITS)
     except arc.ArchiveRefused as exc:
         raise SourceRefused(_ZIP_CODES.get(exc.code, "source_bad_zip")) from None
     texts: dict[str, str] = {}
@@ -141,7 +145,35 @@ def read_texts(kind: str, data: bytes) -> dict[str, str]:
         raise SourceRefused("source_bad_zip") from None
     finally:
         archive.close()
+    if unread and _reads(texts, unread, {_stem(entry.path) for _, entry in chosen}):
+        raise SourceRefused("source_unsupported_file")
     return texts
+
+
+def _stem(path: str) -> str:
+    return PurePosixPath(path.lower()).stem
+
+
+def _reads(texts: dict[str, str], unread: list[str], stems: set[str]) -> bool:
+    """Whether the TeX files name one of the `unread` files: by its whole name, or in braces
+    without its extension when no unpacked file has that name (`stems`). A name built by a macro
+    (`{code/#1.py}`) counts for every file of its kind. Without this a listing or a picture could
+    be missing from the page with nothing said."""
+    names = {PurePosixPath(path.lower()).name for path in unread}
+    whole = {name for name in names if arc.suffix_of(name)}  # "license" is a word as well
+    in_braces = names | ({_stem(path) for path in unread} - stems)
+    kinds = tuple({arc.suffix_of(name) for name in whole})
+    for path, text in texts.items():  # nothing is collected: the text can be long
+        if arc.suffix_of(path) not in _TEX_SUFFIXES:
+            continue
+        clean = lint.strip_comments(text).lower()
+        if any(word[0] in whole for word in _WORD.finditer(clean)):
+            return True
+        for argument in _ARGUMENT.finditer(clean):
+            name = argument[1].rsplit("/", 1)[-1].strip()
+            if name in in_braces or (("\\" in name or "#" in name) and name.endswith(kinds)):
+                return True
+    return False
 
 
 def _is_candidate(text: str) -> bool:
