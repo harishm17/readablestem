@@ -251,6 +251,16 @@ AS_IN_THE_PDF = {
         ["See Appendix A and (A.1)."],
         ["(A.1)"],
     ),
+    # the bullets of a list are drawn; a mark with a letter or number in it is text
+    "marks of lists": (
+        "\\documentclass{article}\\begin{document}\n"
+        "\\begin{itemize}\\item One\\item[Q2)] Two\\end{itemize}\n"
+        "\\fbox{\\parbox{5cm}{\\begin{enumerate}\\item[(i)] Three\\end{enumerate}}}\n"
+        "\\begin{thebibliography}{1}\\bibitem{a} Abel.\\bibitem[Bo13]{b} Bohr.\n"
+        "\\end{thebibliography} See \\cite{a} and \\cite{b}.\n\\end{document}\n",
+        ["Q2) Two", "(i) Three", "[1] Abel.", "[Bo13] Bohr.", "See [1] and [Bo13]."],
+        [],
+    ),
     # rows of an `array` in a row are not equations; a label in a row without a number is the
     # next's, but in `gather` the section's
     "rows of equations": (

@@ -42,6 +42,9 @@
 - A LaTeX project that loads `csquotes` is no longer refused at upload. Many load it and never use it. `\enquote`,
   `\MakeOuterQuote` and `displayquote` give the quotation marks of American or British English; a document in another
   language that uses them stops.
+- The reference list of a LaTeX document shows the mark of each entry (“[12]”, “[ABC12]”). The text cited “[12]”, but no
+  entry said which one it was. Other lists have their marks too: a letter or word that the author put in place of a bullet
+  (“a)”), and the numbers of a list in a `\parbox`. All exports and Listen have them. PDFs had them before.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
