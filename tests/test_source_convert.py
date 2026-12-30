@@ -251,7 +251,9 @@ AS_IN_THE_PDF = {
         "\\begin{itemize}\\item Two\n\nMore.\n\\[x=1\\]\\item Three\\end{itemize}\n"
         "\\begin{description}\\item[Four] is.\n\nMore.\\end{description}\\item Five\n"
         "\\end{enumerate}\n\\begin{enumerate}\\item Six\\end{enumerate}\\[y=2\\]\n"
-        "\\begin{enumerate}\\item Seven\\end{enumerate}\\end{document}\n",
+        "\\begin{enumerate}\\item Seven\\end{enumerate}\n"
+        "\\begin{description}\\item[Eight] is.\n\nMore.\\end{description}\n"
+        "\\begin{description}\\item[Nine] is.\\end{description}\\end{document}\n",
         ["More.Five"],
         [None, None],
     ),
@@ -289,6 +291,7 @@ NESTED = {
         r"<ol><li>One<ul><li>Two<p>More\.</p><div>.*?</div></li><li>Three</li></ul>"
         r"<dl><dt>.*?Four.*?</dt><dd>is\.<p>More\.</p></dd></dl></li><li>Five</li></ol>"
         r"\s*<ol><li>Six</li></ol>\s*<div>.*?</div>\s*<ol><li>Seven</li></ol>"
+        r"\s*<dl><dt>.*?Eight.*?<p>More\.</p></dd></dl>\s*<dl><dt>.*?Nine"
     ),
 }
 

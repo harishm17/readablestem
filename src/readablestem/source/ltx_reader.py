@@ -937,13 +937,15 @@ class _Reader:
         self._starts(first)
 
     def _starts(self, first: int) -> None:
-        """The list written from `first` on is one of its own when a list, or a list and then a
-        display, stands right before it in the same place (`Element.list_start`)."""
+        """The list (a `description` too) written from `first` on is one of its own when a list,
+        or a list and then a display, stands right before it in the same place
+        (`Element.list_start`)."""
         elements = self.out.elements
         if first == len(elements):
             return
         for before in reversed(elements[:first]):
-            if before.kind is Kind.LIST_ITEM and before.list_level == self.inside + 1:
+            entry = before.term_end is not None and (before.item_level or 0) == self.inside
+            if entry or before.list_level == self.inside + 1:
                 elements[first].list_start = True
                 return
             deeper = (before.list_level or before.item_level or 0) > self.inside
@@ -990,7 +992,7 @@ class _Reader:
     def _description(self, node: Node, depth: int) -> None:
         """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
         follow the term, then the other blocks in order, inside that entry."""
-        outside = self.inside
+        outside, first = self.inside, len(self.out.elements)
         for child in _children(node):
             if _local(child.tag) == "dt":
                 self._end_lead()
@@ -1000,6 +1002,7 @@ class _Reader:
                 self.walk(child, depth + 1)
         self._end_lead()
         self.inside = outside
+        self._starts(first)
 
     def _listing(self, node: Node) -> None:
         # A line of a `listings` listing ends in its own newline; joining them again would
@@ -1161,7 +1164,7 @@ class _Reader:
         """A table too large for a grid: one list item per row, its cells joined by " | ", each
         read as running text (a formula is an equation of the item; links and bold, italic and
         code runs are kept). It is no longer a table: a required notice (`FLATTENED_NOTICE`)."""
-        before = self.counter
+        before, first = self.counter, len(self.out.elements)
         for row in (r for r in node.iter() if _local(r.tag) == "tr"):
             pictured = {id(c) for c in _children(row) if any(_is_picture(n) for n in c.iter())}
             cells = [c for c in _children(row) if id(c) in pictured or _squash(self._plain(c))]
@@ -1189,6 +1192,7 @@ class _Reader:
                 if "ltx_ERROR" in _classes(inner):
                     self._mark(inner, item)
         self.tables_flattened += self.counter > before
+        self._starts(first)
 
     # ------------------------------------------------------------------ figures
 
