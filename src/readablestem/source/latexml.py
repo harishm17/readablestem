@@ -125,7 +125,8 @@ def _program(name: str) -> tuple[list[str], dict[str, str], tuple[tuple[Path, st
 
 
 def _env(extra: dict[str, str]) -> dict[str, str]:
-    fixed = {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "1"}
+    # No SOURCE_DATE_EPOCH: LaTeXML takes `\today` from it, and the page must not say 1970.
+    fixed = {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC"}
     return {**fixed, **_NO_KPSEWHICH, **extra}
 
 

@@ -936,6 +936,11 @@ class Element(BaseModel):
     bbox: BBox
     order: int  # reading-order position across the whole document
     text: str | None = None  # source text (untrusted input; never put in instructions)
+    # What LaTeX printed before a heading or a caption and its source does not say ("1.2 ",
+    # "Figure 3: "), with the space after it. Beside `text`, `caption` and `TableGrid.caption`, so
+    # a new section above does not make every later heading another one; the page writes it
+    # before the words (`assemble`), and a reference by number finds it (`text_pass`).
+    printed: str | None = Field(default=None, exclude_if=lambda v: v is None)
     font_size: float | None = None
     bold: bool = False
     # Equation detection evidence (cheap, explainable; see pipeline/parse.py).

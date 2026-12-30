@@ -9,6 +9,8 @@ What each part becomes:
 
 - headings (`h1`..`h6`, abstract, theorem titles), paragraphs, lists (one `list_item` per item,
   with its marker and nesting), descriptions (a glossary entry), listings (preformatted text);
+- the number LaTeX gave a heading or a caption is kept beside its words (`Element.printed`) and
+  written before them on the page;
 - an equation (`equation`, `align`, ... rows) or an inline `$...$`: an **exact** equation. Its
   LaTeX is the source's own (LaTeXML's `alttext`), its MathML is LaTeXML's, accepted through the
   existing sanitiser (`web.mathml`, ADR 0008) and spoken by the usual reading. A formula LaTeXML
@@ -54,7 +56,7 @@ Nothing here runs TeX or opens a file outside the project folder.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -126,7 +128,7 @@ SKIP: dict[str, str] = {
     "nav": "LaTeXML's navigation and contents list, made again from the headings",
     "ltx_page_footer": "LaTeXML's footer: the program's name and the time of the run",
     "ltx_tag": "a number LaTeX made: an item's marker and an equation's number are read from "
-    "it, a heading's and a caption's are left out",
+    "it, a heading's and a caption's are kept beside its words (`Element.printed`)",
     "ltx_note_mark": "a footnote's mark: the note is written where the mark is",
     "ltx_note_type": 'the word LaTeXML writes before a note\'s text ("thanks:")',
 }
@@ -414,10 +416,6 @@ class Reading:
     error_nodes: int = 0
     marks: list[SourceMark] = field(default_factory=list)
     figures: list[SourceFigure] = field(default_factory=list)
-    # Element id -> the number LaTeX printed before its heading or caption ("1.2 ", "Figure 3: "),
-    # which the element's own text leaves out: what a reference "Section 1.2" names
-    # (`text_pass.source_links`).
-    printed: dict[str, str] = field(default_factory=dict)
     # What no rule read and no entry of `SKIP` covers: words, pictures, and the first words.
     unread_words: int = 0
     unread_pictures: int = 0
@@ -681,8 +679,7 @@ class _Reader:
             self._flush_pictures()
             return
         self._add_words(element, text, spans, links_only=True)
-        if number := _printed_tag(node):
-            self.out.printed[element.id] = number
+        element.printed = _printed_tag(node)
         self._heading_fix(element, level, text)
         if titled and self.out.title is None:
             self.out.title = text
@@ -871,6 +868,8 @@ class _Reader:
                 notes.append(copy(item))
                 notes[-1].tail = None
             else:
+                if "ltx_ref" in classes:
+                    _drop_place(item)
                 start = length[0]
                 label = _picture_link_label(item) if beside_words and tag == "a" else None
                 if label is not None:
@@ -1021,7 +1020,10 @@ class _Reader:
             self.unread_formulas.add(owner.id)
         return said(fix, latex)
 
-    def _display_math(self, maths: list[Node], label: str | None) -> None:
+    def _display_math(
+        self, maths: list[Node], label: str | None, apart: Collection[int] = ()
+    ) -> None:
+        """One display equation of `maths` in order, with a space before each place in `apart`."""
         element = self._new(Kind.EQUATION, display="block", equation_label=label)
         latexes, parts, failed = [], [], False
         for math in maths:
@@ -1032,8 +1034,10 @@ class _Reader:
         if len(maths) == 1:
             latex, mathml = latexes[0], parts[0]
         else:
+            for at in apart:
+                latexes[at] = rf"\quad {latexes[at]}"
             latex = " ".join(x for x in latexes if x)
-            mathml = _join_math(maths)
+            mathml = _join_math(maths, apart)
         if not latex and not mathml:
             self._drop(element)
             return
@@ -1044,18 +1048,36 @@ class _Reader:
         rows = [r for r in node.iter() if _local(r.tag) == "tr"]
         parents = {id(child): item for item in node.iter() for child in item}
         for row in rows:
-            maths = [m for m in row.iter() if _local(m.tag) == "math"]
+            # `aligned` alone in an `equation` is a group with one number, in its first row
+            numbers = [
+                cell
+                for cell in row.iter()
+                if _classes(cell) & {"ltx_tag_equation", "ltx_tag_equationgroup"}
+            ]
+            # a formula in the number itself (`\tag{$*$}`, `\eqno(7)`) is not the equation's
+            own = {id(n) for cell in numbers for n in cell.iter()}
+            maths: list[Node] = []
+            apart: list[int] = []  # the maths that begin a second equation of the row
+            before_it: set[str] = set()  # how the last cell with a formula is set
+            for cell in _children(row):
+                found = [m for m in cell.iter() if _local(m.tag) == "math" and id(m) not in own]
+                # `x &= 1 & y &= 2`: the columns go right, left, right, left. An empty column
+                # (`&&`) is not in the file, so a left one may follow a left one.
+                here = _classes(cell) & {"ltx_align_right", "ltx_align_left"}
+                if maths and found and ("ltx_align_right" in here or here & before_it):
+                    apart.append(len(maths))
+                maths += found
+                before_it = here if found else before_it
             if not maths or _squash(_text_without_math(row)):
                 # words between the rows (\intertext, with or without a formula in them): a
                 # paragraph between the equations
                 self._paragraph(row)
                 continue
             label = ""
-            for cell in row.iter():
-                if "ltx_tag_equation" in _classes(cell):
-                    label = _squash(self._plain(cell))
+            for cell in numbers:
+                label = _squash(self._plain(cell))
             before = len(self.out.elements)
-            self._display_math(maths, label or None)
+            self._display_math(maths, label or None, apart)
             if len(self.out.elements) > before:  # the row's own number is what `\eqref` names
                 self._tie(row, self.out.elements[before])
                 if (holder := parents.get(id(row))) is not None:
@@ -1163,8 +1185,6 @@ class _Reader:
             if id(picture) not in inside:
                 holders.append(self._picture_element(picture, None if holders else caption))
         previous = self.out.elements[-1] if self.out.elements else None
-        if holders and caption is not None and (number := _printed_tag(caption)):
-            self.out.printed[holders[0].id] = number  # the caption went to the first
         if (
             not holders
             and not nested
@@ -1182,6 +1202,8 @@ class _Reader:
             # figure with no picture. One with words of its own is read as those words.
             holders.append(self._picture_element(None, caption))
         if holders:
+            if caption is not None:  # it went to the first
+                holders[0].printed = _printed_tag(caption)
             # an error in the float's text that is not a formula is the float's own (`_mark`
             # keeps the first tie)
             in_formula = {id(n) for m in node.iter() if _local(m.tag) == "math" for n in m.iter()}
@@ -1193,7 +1215,9 @@ class _Reader:
                 self.walk(child, depth + 1)
         if not holders and caption is not None:
             # subfigures, or words, with no picture of the float's own: its caption follows
-            self._paragraph(caption, skip_tags=True)
+            line = self._paragraph(caption, skip_tags=True)
+            if line is not None:
+                line.printed = _printed_tag(caption)
 
     def _figure_caption(self, element: Element, caption: Node) -> None:
         words, spans = self._inline_text(caption, element, skip_tags=True, marks=False)
@@ -1374,13 +1398,23 @@ def _coloured_passage(element: Element, start: int, end: int, extra: object) -> 
     return any(c.isalnum() for c in piece) or bool(INLINE_MARKER_RE.search(piece))
 
 
-def _printed_tag(node: Node) -> str:
+def _drop_place(ref: Node) -> None:
+    """LaTeXML writes a reference to a number without a letter or digit (`\\tag{*}`) with the place
+    it stands in, "* \u2023 1.2": the number alone is what LaTeX prints."""
+    for at, child in enumerate(ref):
+        if "\u2023" in (child.tail or ""):
+            child.tail = None
+            del ref[at + 1 :]
+            return
+
+
+def _printed_tag(node: Node) -> str | None:
     """The number LaTeX printed in front of a heading or caption ("1.2 ", "Figure 3: "), with
-    one space after it, "" when there is none."""
+    one space after it (`Element.printed`), None when there is none."""
     for child in _children(node):
-        if "ltx_tag" in _classes(child):
-            return _squash(_itertext(child)).rstrip(":.") + " "
-    return ""
+        if "ltx_tag" in _classes(child) and (number := _squash(_itertext(child))):
+            return f"{number} "
+    return None
 
 
 # ---------------------------------------------------------------------------- MathML helpers
@@ -1409,13 +1443,16 @@ def _serialise_math(math: Node) -> str:
     return "" if len(text) > MAX_MATH_CHARS else text
 
 
-def _join_math(maths: list[Node]) -> str:
-    """One `<math>` holding the children of several, in order (an aligned equation's cells)."""
+def _join_math(maths: list[Node], apart: Collection[int] = ()) -> str:
+    """One `<math>` holding the children of several, in order (an aligned equation's cells), with
+    a space before each place in `apart`."""
     from xml.etree.ElementTree import tostring
 
     inner = []
-    for math in maths:
+    for at, math in enumerate(maths):
         _drop_empty_tokens(math)
+        if at in apart:
+            inner.append('<mspace width="1em"/>')
         for child in list(math):
             tail, child.tail = child.tail, None
             inner.append(tostring(child, encoding="unicode"))

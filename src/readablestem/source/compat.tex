@@ -15,8 +15,101 @@
 % `\UseRawInputEncoding` tells LaTeX to take the bytes of the file as they are. It prints nothing.
 % LaTeXML reads every file as UTF-8 with or without it, and bytes that are not UTF-8 stop the
 % job (`source/report.py`), so leaving it out hides no letter.
+%
+% `dvipsnam.def`, at the end, is the file the `color` and `xcolor` bindings read for the names of
+% the option `dvipsnames` ("ForestGreen"). It is in the TeX tree LaTeXML does not see, and
+% every document that used one of the names stopped.
+%
+% The numbers below are those of the PDF. LaTeXML's bindings leave them as the `article` class has
+% them where the package or class does not. Those of a class are set as soon as it is read, so
+% a number or citation style that the author sets after it stays.
+% - amsmath makes `\[ \]` an `equation*`. LaTeXML does not, and a `\tag` in it was lost.
+% - caption: `\ContinuedFloat` keeps the number of the figure or table before (LaTeXML counts on).
+%   With subcaption it stays as it was: its parts would start at (a) again, under the same number.
+% - REVTeX: "II C 1" and "TABLE IV" ("II.C.1" in Reviews of Modern Physics), no section numbers in
+%   Physical Review Letters, and "A 1" and equation "(A1)" in an appendix ("(A.1)" and no star on
+%   the page after `\appendix*`). Outside Reviews of Modern Physics it cites by number, "[12]",
+%   where LaTeXML has author and year, or the key ("smith:1960") where the list names neither.
+% - elsarticle: equation "(A.1)", "Table A.1" and a reference "Appendix A" in an appendix.
+% - jheppub: equation "(2.3)" in Section 2, and citations by number.
+% - acmart: citations by number.
+% - llncs: no numbers below the subsection, and appendix "A", not "0.A".
 \makeatletter
 \providecommand{\lstlanguagefiles}{}
 \providecommand{\orcidlink}[1]{}
 \providecommand{\UseRawInputEncoding}{}
+\let\rstem@bracket\[
+\def\rstem@numbers{\bibpunct{[}{]}{,}{n}{}{,}}
+\def\bibstyle@acmauthoryear{\bibpunct{[}{]}{;}{a}{}{,}}
+\def\rstem@count{\arabic{equation}}
+\def\rstem@revtex{%
+  \def\thetable{\Roman{table}}%
+  \def\rstem@sep{\,}%
+  \@ifclasswith{\rstem@class}{rmp}{\def\rstem@sep{.}}{\rstem@numbers}%
+  \@ifclasswith{\rstem@class}{prl}{\setcounter{secnumdepth}{0}}{}%
+  \@ifclasswith{\rstem@class}{secnumarabic}{}{%
+    \def\thesubsection{\Alph{subsection}}%
+    \def\p@subsection{\thesection\rstem@sep}%
+    \def\thesubsubsection{\arabic{subsubsection}}%
+    \def\p@subsubsection{\thesection\rstem@sep\thesubsection\rstem@sep}}%
+  \g@addto@macro\appendix{%
+    \gdef\thesubsection{\arabic{subsection}}%
+    \gdef\thesubsubsection{\alph{subsubsection}}%
+    \@ifstar{\rstem@appendix{A.}}{\rstem@appendix\thesection}}}
+\def\rstem@appendix#1{%
+  \ifnum\c@secnumdepth>0
+    \setcounter{equation}{0}\@addtoreset{equation}{section}%
+    \ifx\theequation\rstem@count \gdef\theequation{#1\arabic{equation}}\fi\fi}
+\def\rstem@elsarticle{%
+  \g@addto@macro\appendix{%
+    \gdef\p@section{\appendixname~}\gdef\p@subsection{\appendixname~}%
+    \setcounter{equation}{0}\@addtoreset{equation}{section}%
+    \gdef\theequation{\Alph{section}.\arabic{equation}}%
+    \gdef\thefigure{\Alph{section}.\arabic{figure}}%
+    \gdef\thetable{\Alph{section}.\arabic{table}}}}
+\def\rstem@llncs{%
+  \setcounter{secnumdepth}{2}%
+  \g@addto@macro\appendix{\gdef\thesection{\Alph{section}}}}
+% The class is read, and the author's own settings come after it.
+\def\rstem@read{%
+  \@for\rstem@class:=revtex4,revtex4-1,revtex4-2\do{%
+    \@ifclassloaded{\rstem@class}{\rstem@revtex}{}}%
+  \@ifclassloaded{acmart}{\rstem@numbers}{}%
+  \@ifclassloaded{elsarticle}{\rstem@elsarticle}{}%
+  \@ifclassloaded{llncs}{\rstem@llncs}{}}
+\def\rstem@dated[#1]{\rstem@read}
+\let\rstem@documentclass\documentclass
+\renewcommand{\documentclass}[2][]{%
+  \rstem@documentclass[#1]{#2}\@ifnextchar[{\rstem@dated}{\rstem@read}}
+\AtBeginDocument{%
+  \@ifpackageloaded{jheppub}{\rstem@numbers \ifx\theequation\rstem@count
+    \@addtoreset{equation}{section}\def\theequation{\thesection.\arabic{equation}}\fi}{}%
+  \@ifpackageloaded{caption}{\@ifundefined{c@subfigure}{%
+    \def\ContinuedFloat{\@ifstar{}{\addtocounter{\@captype}{-1}}}}{}}{}%
+  \@ifpackageloaded{amsmath}{%
+    \ifx\[\rstem@bracket \def\[{\begin{equation*}}\def\]{\end{equation*}}\fi}{}}
 \makeatother
+\begin{filecontents*}{dvipsnam.def}
+\def\rstem@colours#1 #2 #3 #4 #5;{%
+  \DefineNamedColor{named}{#1}{cmyk}{#2,#3,#4,#5}\definecolor{#1}{cmyk}{#2,#3,#4,#5}%
+  \@ifnextchar\relax{}{\rstem@colours}}
+\rstem@colours
+Apricot 0 .32 .52 0;Aquamarine .82 0 .3 0;Bittersweet 0 .75 1 .24;Black 0 0 0 1;%
+Blue 1 1 0 0;BlueGreen .85 0 .33 0;BlueViolet .86 .91 0 .04;BrickRed 0 .89 .94 .28;%
+Brown 0 .81 1 .6;BurntOrange 0 .51 1 0;CadetBlue .62 .57 .23 0;CarnationPink 0 .63 0 0;%
+Cerulean .94 .11 0 0;CornflowerBlue .65 .13 0 0;Cyan 1 0 0 0;Dandelion 0 .29 .84 0;%
+DarkOrchid .4 .8 .2 0;Emerald 1 0 .5 0;ForestGreen .91 0 .88 .12;Fuchsia .47 .91 0 .08;%
+Goldenrod 0 .1 .84 0;Gray 0 0 0 .5;Green 1 0 1 0;GreenYellow .15 0 .69 0;%
+JungleGreen .99 0 .52 0;Lavender 0 .48 0 0;LimeGreen .5 0 1 0;Magenta 0 1 0 0;%
+Mahogany 0 .85 .87 .35;Maroon 0 .87 .68 .32;Melon 0 .46 .5 0;MidnightBlue .98 .13 0 .43;%
+Mulberry .34 .9 0 .02;NavyBlue .94 .54 0 0;OliveGreen .64 0 .95 .4;Orange 0 .61 .87 0;%
+OrangeRed 0 1 .5 0;Orchid .32 .64 0 0;Peach 0 .5 .7 0;Periwinkle .57 .55 0 0;%
+PineGreen .92 0 .59 .25;Plum .5 1 0 0;ProcessBlue .96 0 0 0;Purple .45 .86 0 0;%
+RawSienna 0 .72 1 .45;Red 0 1 1 0;RedOrange 0 .77 .87 0;RedViolet .07 .9 0 .34;%
+Rhodamine 0 .82 0 0;RoyalBlue 1 .5 0 0;RoyalPurple .75 .9 0 0;RubineRed 0 1 .13 0;%
+Salmon 0 .53 .38 0;SeaGreen .69 0 .5 0;Sepia 0 .83 1 .7;SkyBlue .62 0 .12 0;%
+SpringGreen .26 0 .76 0;Tan .14 .42 .56 0;TealBlue .86 0 .34 .02;Thistle .12 .59 0 0;%
+Turquoise .85 0 .2 0;Violet .79 .88 0 0;VioletRed 0 .81 0 0;White 0 0 0 0;%
+WildStrawberry 0 .96 .39 0;Yellow 0 0 1 0;YellowGreen .44 0 .74 0;YellowOrange 0 .42 1 0;%
+\relax
+\end{filecontents*}

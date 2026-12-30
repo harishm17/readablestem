@@ -103,7 +103,7 @@ LOSSES: dict[str, Loss] = {
         "{tikzpicture}",
     ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
-    # (`source/compat.tex`): `listings` (`\lstlanguagefiles`) and `orcidlink`.
+    # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.
     "listings_package": Loss(
         _article(
             "\\begin{lstlisting}[language=Python]\nZQlisting = 1\nprint(ZQlisting)\n"
@@ -119,6 +119,11 @@ LOSSES: dict[str, Loss] = {
         ),
         None,
         "ZQorcid",
+    ),
+    "named_colours": Loss(
+        _article("\\textcolor{ForestGreen}{ZQcolour}", "\\usepackage[dvipsnames]{xcolor}"),
+        None,
+        "ZQcolour",
     ),
     # What the reader used to leave out with nothing said (SW42.4): a picture outside a float
     # follows its block as a figure, and one in a cell makes its table a decision...

@@ -5,6 +5,8 @@ working bubblewrap is missing (docs/development.md, "LaTeX source tests")."""
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
+from html import unescape
 
 import pytest
 
@@ -106,6 +108,69 @@ def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
     unknown = zorn.replace("On chains", "\\APACtitle{On chains}")
     for entries in (zorn, unknown + abel):
         assert {words.split(" (")[0] for _, words in listed(entries)} == {"A. Abel", "Z. Zorn"}
+
+
+# What LaTeXML numbers, dates and cites otherwise than the PDF (`source/compat.tex`).
+AS_IN_THE_PDF = {
+    "amsmath": (
+        "\\documentclass{article}\\usepackage{amsmath}\\begin{document}\n"
+        "\\[ a=b \\tag{*}\\label{star} \\] By (\\ref{star}), on \\today.\n\\end{document}\n",
+        ["By (*), on DATE."],
+        ["(*)"],
+    ),
+    "caption": (
+        "\\documentclass{article}\\usepackage{caption}\\begin{document}\n"
+        "\\begin{figure}x\\caption{One}\\end{figure}\n"
+        "\\begin{figure}\\ContinuedFloat y\\caption{More of it}\\end{figure}\n"
+        "\\begin{figure}z\\caption{Two}\\label{two}\\end{figure}\n"
+        "See \\ref{two}.\n\\end{document}\n",
+        ["Figure 1: More of it", "Figure 2: Two", "See 2."],
+        [],
+    ),
+    "revtex": (
+        "\\documentclass[aps,pra]{revtex4-1}\\begin{document}\n"
+        "\\section{One}\\subsection{Two}\\label{two}\n"
+        "\\begin{table}\\caption{Data}\\label{data}\\begin{tabular}{l}x\\end{tabular}\\end{table}\n"
+        "Smith \\cite{s} in \\ref{two}, \\ref{data} and (\\ref{last}).\n"
+        "\\appendix\\section{More}\\begin{equation}a=b\\label{last}\\end{equation}\n"
+        "\\begin{thebibliography}{1}\\bibitem[Smith(1960)]{s} On time.\\end{thebibliography}\n"
+        "\\end{document}\n",
+        ["I One", "A Two", "Table I: Data", "Smith [1] in I A, I and (A1)."],
+        ["(A1)"],
+    ),
+    "revtex with the author's own styles": (
+        "\\documentclass[aps,pra]{revtex4-1}\\usepackage{amsmath}\\setcitestyle{authoryear,round}\n"
+        "\\numberwithin{equation}{section}\\renewcommand{\\thetable}{\\arabic{table}}\n"
+        "\\begin{document}\\section{One}\n"
+        "\\begin{table}\\caption{Data}\\label{data}\\begin{tabular}{l}x\\end{tabular}\\end{table}\n"
+        "\\citet{s} in \\ref{data} and (\\ref{last}).\n"
+        "\\appendix\\section{More}\\begin{equation}a=b\\label{last}\\end{equation}\n"
+        "\\begin{thebibliography}{1}\\bibitem[Smith(1960)]{s} On time.\\end{thebibliography}\n"
+        "\\end{document}\n",
+        ["Table 1: Data", "Smith (1960) in 1 and (A.1)."],
+        ["(A.1)"],
+    ),
+    "elsarticle": (
+        "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
+        "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
+        "\\end{document}\n",
+        ["See Appendix A and (A.1)."],
+        ["(A.1)"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", AS_IN_THE_PDF)
+def test_numbers_dates_and_citations_are_those_of_the_pdf(name):
+    source, expected, equations = AS_IN_THE_PDF[name]
+    blob = envelope.wrap("tex", "main.tex", None, source.encode())
+    before = datetime.now(UTC)
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    words = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", "", result.html)))
+    days = {f"{day:%B} {day.day}, {day.year}" for day in (before, datetime.now(UTC))}
+    for text in expected:
+        assert any(text.replace("DATE", day) in words for day in days), (text, words)
+    assert [e.equation_label for e in result.elements if e.kind is Kind.EQUATION] == equations
 
 
 def test_a_list_for_each_part_and_a_list_numbered_by_hand_keep_their_entries_and_numbers():
@@ -219,6 +284,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "self_calling_macro",
         "missing_package",
         "listings_package",
+        "named_colours",
         "cell_picture",
         "cell_formula",
         "class_before_syntax",
@@ -438,7 +504,8 @@ def test_addresses_typed_in_the_text_and_references_by_number_are_linked_like_a_
         ("uri", "the page", "https://example.org/h"),  # the file's own link, as it was
         ("crossref", "Section 1", heading),
         ("crossref", "Equation (1)", equation),
-        ("crossref", "Table 1", table),  # "Figure 1": no figure has that number, so no link
+        ("crossref", "Table 1", table),
+        ("crossref", "Figure 1", by_kind[Kind.FIGURE]),
         ("internal", "Table 1", table),  # the file's own \ref: exact, widened to its word
     ]
     assert links_of(result, last) == [("crossref", "Section 1", heading)]
@@ -462,6 +529,9 @@ def test_addresses_typed_in_the_text_and_references_by_number_are_linked_like_a_
     ]
     assert f'<a href="#{next_heading}">2</a></caption>' in result.html
     assert f'<a href="#{table}">1</a></figcaption>' in result.html
+    # a heading and a caption open with their number, as in the PDF: the text names them by it
+    assert ">2 Next</h" in result.html
+    assert ">Table 1: Data from <a" in result.html and ">Figure 1: Setup of Table" in result.html
     for target in (heading, equation, table):  # every link goes to a place in the file
         assert f'href="#{target}"' in result.html and f'id="{target}"' in result.html
     # the count the job page keeps ("links kept of N in the file") is the file's own: the \href

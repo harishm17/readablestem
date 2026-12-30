@@ -2,6 +2,23 @@
 
 ## After pipeline 0.5.46
 
+- In a LaTeX document the headings, figures and tables show their numbers, as in its PDF (“2 Results”, “Figure 3: …”).
+  LaTeXML had them, but the page left them out and nothing said so, while the text went on saying “see Section 2”. The
+  exports have them too, and “Figure 3” typed in the text now links to its figure. A number that a person types into a
+  heading takes the place of LaTeX's. A figure continued with `\ContinuedFloat` keeps its number.
+- An equation of several lines under one number (`aligned` inside `equation`) shows that number, and so does a `\tag` inside
+  `\[ … \]`. Both were lost, although the text refers to them. Two equations on one line of an `align` stay apart. “x = 1
+  y = 2” was run together as “x = 1y = 2”.
+- `\today` in a LaTeX document is the day it is converted. Every such page said January 1, 1970.
+- Papers that use REVTeX, `elsarticle`, `llncs` or `jheppub` number their subsections, equations, tables and appendices as
+  in their PDF (“II A”, “Table IV”, “(A1)”, “(2.3)”). They had the numbers of LaTeX's `article`, also where the text refers
+  to them.
+- Papers in REVTeX 4 and 4.1, `jheppub` and `acmart` cite by number (“[12]”), as in their PDF. They had author and year,
+  often with the name twice (“Smith Smith (1960)”), or the author's private key for the work (“smith:1960a”). A number or
+  citation style that the author sets after the class stays.
+- A LaTeX document converts when it uses a colour name of `dvipsnames` (“ForestGreen”). Each one stopped the conversion,
+  because LaTeXML was not given the file with the names.
+- LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
   looked at another page first. Only the same account sees them, which now holds for review decisions too. A title, course
