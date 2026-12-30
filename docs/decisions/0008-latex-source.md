@@ -64,8 +64,8 @@ holds the model API keys and the database address in its environment, in the sam
   the package that it does not name stops the project as before.
 - LaTeXML 0.8.8 in Debian trixie has no `mhchem` binding and, without TeX Live's pictures
   packages, no TikZ. A `tikzpicture` or `tikzcd` is a figure with no picture, which a person describes. One in a formula,
-  a `\tikz` in a line, and one that holds a label, a list or a paragraph box stop the project. Custom `.sty`
-  files are not read (`--includestyles` is off): a document that depends on one may produce
+  a `\tikz` in a line, and one that holds a label, a list or a paragraph box or changes a counter stop the
+  project. Custom `.sty` files are not read (`--includestyles` is off): a document that depends on one may produce
   unknown-macro decisions.
 - A source job has no pages to show beside its decisions, so its review was the list view
   (`/jobs/{id}/review/list`). Since 2026-12-29 the review screen shows such a job without the page beside it.

@@ -43,7 +43,6 @@ NewCounter('AlgoLine');
 DefMacro('\algorithmcfname',     'Algorithm');
 DefMacro('\algocf@capseparator', ':');
 DefMacro('\fnum@algocf',         '\algorithmcfname\ \thealgocf\algocf@capseparator');
-DefMacro('\listofalgorithms',    '');
 DefMacro('\SetAlgorithmName{}{}{}',      '\def\algorithmcfname{#1}');
 DefMacro('\SetAlgoCaptionSeparator{}',   '\def\algocf@capseparator{#1}');
 foreach my $name (rstem2e('ENV'), rstem2e('ENV') . '*') {
@@ -53,6 +52,7 @@ foreach my $name (rstem2e('ENV'), rstem2e('ENV') . '*') {
   DefMacroI("\\end$name", undef, "\\rstem\@steps\@end\\end{rstem\@$name}"); }
 DefPrimitive('\rstem@TWOe@open', sub {
     ResetCounter('AlgoLine') if rstem2e('RESET');
+    AssignValue(RSTEM_2E_TITLED => 0, 'global');
     Let('\;',   '\rstem@TWOe@semicolon');
     Let('\par', '\rstem@TWOe@next');
     Let('\rstem@algorithm@after', '\rstem@TWOe@next');
@@ -85,7 +85,8 @@ sub rstem2eNext {
     elsif ($quietwith{$cs}) {
       $gullet->ifNext(T_OTHER('*')) && $gullet->readToken;
       my @args = map { (T_BEGIN, $gullet->readArg->unlist, T_END) } 1 .. ($cs =~ /set[lc]/ ? 2 : 1);
-      push(@before, ($cs eq '\nllabel' ? T_CS('\label') : $token), @args) unless $cs =~ /^\\vs/; }
+      $token = T_CS(rstem2e('TITLED') ? '\rstem@algorithm@label' : '\label') if $cs =~ /label$/;
+      push(@before, $token, @args) unless $cs =~ /^\\vs/; }
     elsif (my $n = $defines{ $cs =~ s/^\\//r }) {
       return (@before, $token, (map { (T_BEGIN, $gullet->readArg->unlist, T_END) } 1 .. $n), T_CS('\rstem@TWOe@next')); }
     elsif ($cs =~ /^\\(?:end|rstem\@.*)$/ || LookupValue("RSTEM_2E_OWN_$cs")) {
@@ -100,7 +101,9 @@ DefMacro('\rstem@TWOe@line', sub {
     StepCounter('AlgoLine') if rstem2e('NUMBERS') || rstem2e('HIDDEN');
     StepCounter('AlgoLine') if rstem2e('SHOW');
     rstem2eSet(SHOW => 0);
-    return TokenizeInternal('\rstem@step{' . ($shown ? '\theAlgoLine' : '') . '}{\theAlgoLine}')->unlist; });
+    AssignValue(RSTEM_2E_TITLED => 0, 'global') if $shown;
+    return TokenizeInternal('\rstem@step{' . ($shown ? '\theAlgoLine' : '') . '}{'
+        . (rstem2e('TITLED') ? '\thealgocf' : '\theAlgoLine') . '}')->unlist; });
 sub rstem2eEnd { return rstem2e('NOSEMI') ? () : (T_CS('\algocf@endline')); }
 DefMacro('\algocf@endline',         ';');
 DefMacro('\SetEndCharOfAlgoLine{}', '\def\algocf@endline{#1}');
@@ -265,7 +268,10 @@ rstem2eSetting('SetInd',   '{}{}',   '');
 rstem2eSetting($_, undef, '') foreach qw(BlankLine SetSideCommentLeft SetSideCommentRight SetFillComment SetNoFillComment);
 rstem2eSetting('Indp', undef, '\rstem@steps@in');
 rstem2eSetting('Indm', undef, '\rstem@steps@out');
-rstem2eOwn('rstem@TWOe@caption', undef, '\rstem@algorithm@caption');
+# After the title a `\label` is the algorithm's until a line has a number.
+rstem2eOwn('rstem@TWOe@caption', undef, sub {
+    AssignValue(RSTEM_2E_TITLED => 1, 'global');
+    return T_CS('\rstem@algorithm@caption'); });
 AssignValue('RSTEM_2E_OWN_\caption' => 1);
 DefRegister("\\$_" => Dimension('0pt')) foreach qw(algomargin algoheightrule algotitleheightrule interspacetitleruled
   interspacealgoruled interspaceboxruled AlCapSkip AlCapHSkip);
@@ -274,7 +280,9 @@ my %switches = (SetAlgoLined => 'lined', SetAlgoVlined => 'vlined', SetAlgoNoLin
   LinesNumberedHidden => 'linesnumberedhidden', LinesNotNumbered => 'linesnumberedhidden', DontPrintSemicolon => 'nosemicolon');
 foreach my $name (keys %switches) {
   my $setup = $setups{ $switches{$name} };
-  rstem2eOwn($name, undef, sub { rstem2eSet(%$setup); return T_CS('\rstem@TWOe@next'); }); }
+  rstem2eOwn($name, undef, sub {    # which lines have a number is settled where the algorithm starts
+      rstem2eSet(%$setup) unless rstemSteps() && $name =~ /^Lines/;
+      return T_CS('\rstem@TWOe@next'); }); }
 rstem2eOwn('PrintSemicolon', undef, sub { rstem2eSet(NOSEMI => 0); return T_CS('\rstem@TWOe@next'); });
 rstem2eOwn('nl', undef, sub { rstem2eSet(SHOW => 1); return T_CS('\rstem@TWOe@next'); });
 DefMacro('\nllabel{}', '\label{#1}');

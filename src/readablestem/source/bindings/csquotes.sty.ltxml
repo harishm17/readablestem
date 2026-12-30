@@ -73,6 +73,8 @@ EoTeX
 DefMacro('\displayquote []', sub {
     my ($gullet, $source) = @_;
     Error('undefined', '{displayquote}', $gullet, 'A quotation with its source is not read') if $source;
+    foreach my $hook ('\mkbegdispquote', '\mkenddispquote') {    # the author's words around it
+      Error('undefined', $hook, $gullet, "$hook is not read") if LookupMeaning(T_CS($hook)); }
     return (T_CS('\begin'), T_BEGIN, Explode('quote'), T_END); });
 DefMacro('\enddisplayquote', '\end{quote}');
 

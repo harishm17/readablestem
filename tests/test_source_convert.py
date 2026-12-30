@@ -190,12 +190,14 @@ AS_IN_THE_PDF = {
         "\\usepackage[noend]{algorithmic}\\begin{document}\n"
         "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
         "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
-        "\\end{algorithmic}\\end{algorithm}\n\\end{document}\n",
+        "\\ENSURE it is even\\label{even}\\end{algorithmic}\\end{algorithm}\n"
+        "See \\ref{even}.\n\\end{document}\n",
         [
             "Procedure 1 Halving",
             "Require: a number",
             "1: if it is odd then {.5 too}",
             "2: add one {now even}",
+            "See 2.",
         ],
         [],
     ),
@@ -205,7 +207,11 @@ AS_IN_THE_PDF = {
         "read it\\\\ check it\\;\\Input{a number}\n"
         "\\While{it is large}{halve it\\;\\label{half}\\If{odd}{add one\\tcp*{now even}}}\n"
         "\\end{algorithm}\n"
-        "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
+        "\\begin{algorithm}\\LinesNotNumbered do it\\;\\caption{Once}\\setlength{\\parskip}{0pt}"
+        "\\label{once}\\end{algorithm}\n"
+        "\\LinesNotNumbered\\begin{algorithm}\\caption{Listed}In turn\n"
+        "\\begin{itemize}\\item[a)] rest\\label{rest}\\end{itemize}\\end{algorithm}\n"
+        "Line \\ref{half} of Algorithm \\ref{alg}; \\ref{once} and \\ref{rest}.\n\\end{document}\n",
         [
             "Algorithm 1: Halving",
             "1 read it",
@@ -215,7 +221,8 @@ AS_IN_THE_PDF = {
             "4 halve it;",
             "6 add one",
             "// now even",
-            "Line 4 of Algorithm 1.",
+            "1 do it;",
+            "Line 4 of Algorithm 1; 2 and 3.",
         ],
         [],
     ),
@@ -418,7 +425,10 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "tikz_plot",
         "tikz_diagram",
         "tikz_in_a_line",
+        "tikz_counter_in_a_drawing",
+        "algorithm_list",
         "csquotes_unknown_command",
+        "csquotes_words_around_a_quotation",
         "csquotes_other_language",
         "listings_package",
         "named_colours",

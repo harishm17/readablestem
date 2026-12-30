@@ -131,6 +131,19 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "tikz",
     ),
+    "tikz_counter_in_a_drawing": Loss(
+        _article(
+            "\\begin{tikzpicture}\\node{\\mark};\\end{tikzpicture} Then \\next.",
+            "\\usepackage{tikz}\\newcounter{q}\\def\\next{\\stepcounter{q}\\theq}\\def\\mark{(\\next)}",
+        ),
+        "source_unsupported_package",
+        "\\mark",
+    ),
+    "algorithm_list": Loss(
+        _article("\\listofalgorithms", "\\usepackage{algorithm}"),
+        "source_unsupported_package",
+        "\\listofalgorithms",
+    ),
     "algorithm_unknown_block": Loss(
         _article(
             "\\begin{algorithmic}\\State a\\algstore{x}\\end{algorithmic}",
@@ -164,6 +177,14 @@ LOSSES: dict[str, Loss] = {
         "\\begin{document}\\enquote{Eins}\\end{document}\n",
         "source_unsupported_package",
         "\\enquote",
+    ),
+    "csquotes_words_around_a_quotation": Loss(
+        _article(
+            "\\begin{displayquote}One\\end{displayquote}",
+            "\\usepackage{csquotes}\\renewcommand{\\mkbegdispquote}[2]{He said: }",
+        ),
+        "source_unsupported_package",
+        "\\mkbegdispquote",
     ),
     "csquotes_unknown_command": Loss(
         _article("\\blockquote{Long.}", "\\usepackage{csquotes}"),

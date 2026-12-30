@@ -79,8 +79,10 @@ foreach my $name (keys %commands) {
   DefMacro("\\rstem\@alc\@$name $takes", "$out$prints$in");
   DefMacro("\\rstem\@alc\@$name", '\rstem@steps@out')
     if $name =~ /^END/ && LookupValue('RSTEM_ALC_NOEND'); }
-DefMacro('\rstem@alc@REQUIRE',   '\rstem@step{\algorithmicrequire}{}');
-DefMacro('\rstem@alc@ENSURE',    '\rstem@step{\algorithmicensure}{}');
+DefMacro('\rstem@alc@REQUIRE',   '\rstem@step{\algorithmicrequire}{\rstem@alc@ref}');
+DefMacro('\rstem@alc@ENSURE',    '\rstem@step{\algorithmicensure}{\rstem@alc@ref}');
+# What a `\label` in a line with no number refers to: the line before it, or the algorithm.
+DefMacro('\rstem@alc@ref', '\ifnum\value{ALC@line}>0 \theALC@line\else\csname thealgorithm\endcsname\fi');
 DefMacro('\rstem@alc@COMMENT{}', '\algorithmiccomment{#1}');
 DefMacro('\rstem@alc@' . $_, '\algorithmic' . lc($_) . '\ ') foreach qw(TRUE FALSE AND OR XOR NOT TO);
 

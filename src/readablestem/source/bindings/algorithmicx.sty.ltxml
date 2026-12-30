@@ -32,11 +32,12 @@ DefMacro('\rstem@alg@line', sub {
     return TokenizeInternal('\rstem@step{' . ($shown ? '\alglinenumber{\arabic{ALG@line}}' : '')
         . '}{\theALG@line}')->unlist; });
 DefMacro('\State',  '\rstem@alg@line');
-DefMacro('\Statex', '\rstem@step{}{}');
+DefMacro('\Statex', '\rstem@step{}{\theALG@line}');
 DefMacro('\rstem@alg@item []', sub {
     my ($gullet, $label) = @_;
     Error('undefined', '\item', $gullet, "An item with no label in an algorithm") unless $label;
-    return (T_CS('\rstem@step'), T_BEGIN, ($label ? $label->unlist : ()), T_END, T_BEGIN, T_END); });
+    return (T_CS('\rstem@step'), T_BEGIN, ($label ? $label->unlist : ()), T_END,
+      T_BEGIN, T_CS('\theALG@line'), T_END); });
 
 DefMacro('\algorithmic []', '\rstem@alg@open[#1]\rstem@steps@begin');
 DefMacro('\endalgorithmic', '\rstem@steps@end');

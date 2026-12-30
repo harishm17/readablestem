@@ -23,6 +23,20 @@ our %RSTEM_KEPT = map { ('\\' . $_ => 1) } qw(label caption captionof footnote f
 our %RSTEM_KEPT_BLOCKS = map { ($_ => 1) } qw(minipage itemize enumerate description tabular quote
   quotation verbatim lstlisting tcolorbox mdframed algorithm algorithmic theorem proof);
 
+# The counter that an author's macro changes, or the label it sets, through the macros it uses.
+sub rstemKeptIn {
+  my ($token, $seen) = @_;
+  return if $token->getCatcode != CC_CS || $$seen{ $token->toString }++;
+  my $macro = LookupDefinition($token);
+  my $does  = $macro && $macro->isExpandable && $macro->getExpansion;
+  return unless ref $does eq 'LaTeXML::Core::Tokens';
+  foreach my $inner ($does->unlist) {
+    return $inner->toString
+      if $inner->toString =~ /^\\(?:setcounter|addtocounter|(?:ref)?stepcounter|label|footnote)$/;
+    my $found = rstemKeptIn($inner, $seen);
+    return $found if $found; }
+  return; }
+
 # Reads on to the `\end` that closes the drawing, or that of the author's environment around it.
 sub rstemSkipDrawing {
   my ($gullet, $name) = @_;
@@ -43,7 +57,9 @@ sub rstemSkipDrawing {
       $gullet->unread($token);
       return; }
     elsif ($RSTEM_KEPT{$cs}) {
-      Error('undefined', $cs, $gullet, "$cs in a drawing is not read"); } }
+      Error('undefined', $cs, $gullet, "$cs in a drawing is not read"); }
+    elsif (my $kept = rstemKeptIn($token, {})) {
+      Error('undefined', $cs, $gullet, "$cs in a drawing holds $kept"); } }
   return; }
 
 sub rstemDrawing {
