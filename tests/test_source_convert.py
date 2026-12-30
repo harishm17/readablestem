@@ -170,7 +170,8 @@ AS_IN_THE_PDF = {
         "\\documentclass{article}\\usepackage{algorithm}\\usepackage[noend]{algpseudocode}\n"
         "\\algnewcommand\\Stop{\\textbf{stop}}\\begin{document}\n"
         "\\begin{algorithm}\\begin{algorithmic}[1]\\Require a number\n"
-        "\\While{it is large}\\Comment{shrink}\n\\State halve it\\label{half}\n\\EndWhile\n"
+        "\\While{it is large}\\Comment{shrink}\n"
+        "\\State halve it\\label{half}\\EndWhile It is small.\n"
         "\\State\\Stop\\\\ \\Call{Show}{.5}\n"
         "\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
         "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
@@ -178,7 +179,7 @@ AS_IN_THE_PDF = {
             "Algorithm 1 Halving",
             "Require: a number",
             "1: while it is large do ▷ shrink",
-            "2: halve it",
+            "2: halve it It is small.",
             "3: stop",
             "4: Show(.5)",
             "Line 2 of Algorithm 1.",
@@ -189,14 +190,14 @@ AS_IN_THE_PDF = {
         "\\documentclass{article}\\usepackage[Procedure]{algorithm}\n"
         "\\usepackage[noend]{algorithmic}\\begin{document}\n"
         "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
-        "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF\n"
+        "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF It is even.\n"
         "\\ENSURE it is even\\label{even}\\STATE halve \\[x\\] once\\label{half}\n"
         "\\end{algorithmic}\\end{algorithm}\nSee \\ref{even} and \\ref{half}.\n\\end{document}\n",
         [
             "Procedure 1 Halving",
             "Require: a number",
             "1: if it is odd then {.5 too}",
-            "2: add one {now even}",
+            "2: add one {now even} It is even.",
             "See 2 and 3.",
         ],
         [None],
@@ -400,6 +401,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "tikz_diagram",
         "tikz_in_a_line",
         "tikz_counter_in_a_drawing",
+        "tikz_global_in_a_drawing",
         "algorithm_list",
         "csquotes_unknown_command",
         "csquotes_words_around_a_quotation",

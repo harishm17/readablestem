@@ -21,7 +21,8 @@ our %RSTEM_KEPT = map { ('\\' . $_ => 1) } qw(label caption captionof footnote f
   setcounter addtocounter stepcounter refstepcounter global gdef xdef parbox);
 # Nor text set as on the page: then the drawing is only the frame around it.
 our %RSTEM_KEPT_BLOCKS = map { ($_ => 1) } qw(minipage itemize enumerate description tabular quote
-  quotation verbatim lstlisting tcolorbox mdframed algorithm algorithmic theorem proof);
+  quotation verbatim lstlisting tcolorbox mdframed algorithm algorithmic theorem proof
+  equation align gather multline eqnarray);
 
 # The counter that an author's macro changes, or the label it sets, through the macros it uses.
 sub rstemKeptIn {
@@ -32,7 +33,7 @@ sub rstemKeptIn {
   return unless ref $does eq 'LaTeXML::Core::Tokens';
   foreach my $inner ($does->unlist) {
     return $inner->toString
-      if $inner->toString =~ /^\\(?:setcounter|addtocounter|(?:ref)?stepcounter|label|footnote)$/;
+      if $inner->toString =~ /^\\(?:setcounter|addtocounter|(?:ref)?stepcounter|label|footnote|global|gdef|xdef)$/;
     my $found = rstemKeptIn($inner, $seen);
     return $found if $found; }
   return; }

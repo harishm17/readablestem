@@ -69,15 +69,17 @@ my %commands = (
   ENDINPUTS  => ['', '<'],
   ENDOUTPUTS => ['', '<'],
   ENDBODY    => ['', '<']);
+# Words after an end that is not printed stand on a line of their own, outside of the block.
+my $unnumbered = '\rstem@step{}{\rstem@alc@ref}';
 foreach my $name (keys %commands) {
   my ($takes, $prints) = @{ $commands{$name} };
   my $out = ($prints =~ s/^<//) ? '\rstem@steps@out' : '';
   my $in  = ($prints =~ s/>$//) ? '\rstem@steps@in'  : '';
   $prints =~ s/#C/\\ifx\\relax#1\\relax\\else\\ \\algorithmiccomment{#1}\\fi/;
   my $silent = $out && !$prints;
-  $prints = '\rstem@alc@line ' . $prints unless $silent;
+  $prints = ($silent ? $unnumbered : '\rstem@alc@line ' . $prints);
   DefMacro("\\rstem\@alc\@$name $takes", "$out$prints$in");
-  DefMacro("\\rstem\@alc\@$name", '\rstem@steps@out')
+  DefMacro("\\rstem\@alc\@$name", '\rstem@steps@out' . $unnumbered)
     if $name =~ /^END/ && LookupValue('RSTEM_ALC_NOEND'); }
 DefMacro('\rstem@alc@REQUIRE',   '\rstem@step{\algorithmicrequire}{\rstem@alc@ref}');
 DefMacro('\rstem@alc@ENSURE',    '\rstem@step{\algorithmicensure}{\rstem@alc@ref}');

@@ -139,6 +139,14 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "\\mark",
     ),
+    "tikz_global_in_a_drawing": Loss(
+        _article(
+            "\\begin{tikzpicture}\\node{\\mark};\\end{tikzpicture} Then \\the\\q.",
+            "\\usepackage{tikz}\\newcount\\q\\def\\mark{\\global\\advance\\q by 1 \\the\\q}",
+        ),
+        "source_unsupported_package",
+        "\\mark",
+    ),
     "algorithm_list": Loss(
         _article("\\listofalgorithms", "\\usepackage{algorithm}"),
         "source_unsupported_package",

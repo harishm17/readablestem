@@ -56,8 +56,9 @@ sub rstemBlockCommand {
   $text = $text->packParameters;
   DefMacroI($cs, convertLaTeXArgs($n, $default), sub {
       my ($gullet, @args) = @_;
+      # Words after an end that is not printed stand on a line of their own, outside of the block.
       return (($before ? T_CS('\rstem@steps@out') : ()),
-        (LookupValue("RSTEM_ALG_HIDDEN_$name") ? ()
+        (LookupValue("RSTEM_ALG_HIDDEN_$name") ? ($before && !$after ? T_CS('\Statex') : ())
           : (T_CS('\rstem@alg@line'), $text->substituteParameters(@args)->unlist)),
         ($after ? T_CS('\rstem@steps@in') : ())); },
     scope => 'global');

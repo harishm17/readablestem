@@ -25,10 +25,17 @@ sub rstemStepLists {
     $document->getNode);
   return scalar(@lists); }
 
-sub rstemStepEnd {    # an empty line (`\Statex`) says nothing
+sub rstemStepEnd {    # an empty line (`\Statex`) says nothing; its `\label` is that of the line before
   my ($document) = @_;
   my $item = $document->maybeCloseElement('ltx:item');
-  $document->removeNode($item) if $item && !$item->hasChildNodes;
+  return if !$item || $document->findnodes('*[not(self::ltx:tags)] | ltx:tags/ltx:tag[not(@role)]'
+      . ' | text()[normalize-space()]', $item);
+  if (my $labels = $item->getAttribute('labels')) {
+    my $line = $document->findnode('preceding::ltx:item[parent::ltx:enumerate[@class="ltx_steps"]][1]', $item);
+    return unless $line;
+    $item->removeAttribute('labels');
+    $document->setAttribute($line, labels => join(' ', $line->getAttribute('labels') || (), $labels)); }
+  $document->removeNode($item);
   return; }
 
 sub rstemStepsTo {    # leaves the lists deeper than `$depth`
@@ -93,11 +100,12 @@ sub rstemAlgorithm {
     afterConstruct => sub {
       my ($document) = @_;
       my $block = $document->getNode->lastChild;
-      # A `\label` on what has no number (an item with a bullet, a formula) is that of the line around it.
+      # A `\label` on what has no number (an item with a bullet, a formula) is that of the line around
+      # it, or of the numbered item in that line.
       my $steps = 'ltx:enumerate[@class="ltx_steps"]';
       foreach my $node ($block ? $document->findnodes(".//$steps//*[\@labels][not(parent::$steps)]"
             . '[not(ltx:tags/ltx:tag[@role="refnum"])]', $block) : ()) {
-        my $line = $document->findnode("ancestor::ltx:item[parent::$steps][1]", $node);
+        my $line = $document->findnode("ancestor::ltx:item[parent::$steps or ltx:tags/ltx:tag[\@role='refnum']][1]", $node);
         $document->setAttribute($line, labels => join(' ', $line->getAttribute('labels') || (), $node->getAttribute('labels')));
         $node->removeAttribute('labels'); }
       my ($tags, $title) = ($block ? $block->childNodes : ());
