@@ -539,7 +539,8 @@ refused form gets a 409, shows the decision as it is now and keeps what was type
 
 ### When the session ends
 
-A decision posted while signed out is not saved, says so, and signing in returns to it. With
+A form posted while signed out is not saved, says so, and signing in returns to the question or the
+page it was on (the browser's `Referer`, of this site only, through `safe_return`). With
 JavaScript, what was typed is kept in the tab (`sessionStorage`) and put back. It never goes to the
 server before it is saved, and signing out deletes it.
 

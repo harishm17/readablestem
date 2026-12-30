@@ -46,9 +46,10 @@ NEXT_KEY = "next"  # in the session: where signing in goes
 DEFAULT = "/app"
 
 _JOB = r"[0-9a-f]{32}"
-_QUERY = re.compile(r"^[A-Za-z0-9_=&-]{0,200}$")
+_QUERY = re.compile(r"^[A-Za-z0-9_=&.-]{0,200}$")  # a dot: an edge at 10.5
 _DECISION = re.compile(rf"^/jobs/({_JOB})/review/([A-Za-z0-9_-]{{1,64}})$")
 _UNDO = re.compile(rf"^/jobs/({_JOB})/undo$")
+_EDIT = re.compile(rf"^/jobs/({_JOB})/edit/([A-Za-z0-9_-]{{1,64}})$")
 
 
 def _takes_user(dependant: Dependant) -> bool:
@@ -102,10 +103,20 @@ def return_path(request: Request) -> str | None:
         return f"/jobs/{job_id}/review?item={key}"
     if match := _UNDO.match(path):
         return f"/jobs/{match.group(1)}/review"
-    referer = urlsplit(request.headers.get("referer", ""))
-    if referer.netloc != request.url.netloc:
-        return None
-    return safe_return(request, _address(referer))
+    referer = address_in(request, "referer")
+    page = _address(referer) if referer.netloc == request.url.netloc else None
+    if (back := safe_return(request, page)) is None and page and (match := _EDIT.match(path)):
+        # The form was on the answer to a refused save, which has no address to open again.
+        return f"/jobs/{match.group(1)}/review?change={match.group(2)}"
+    return back
+
+
+def address_in(request: Request, header: str) -> SplitResult:
+    """The address a header holds, an empty one for a header that is none (`http://[x`)."""
+    try:
+        return urlsplit(request.headers.get(header, ""))
+    except ValueError:
+        return urlsplit("")
 
 
 def _address(url: SplitResult) -> str:
@@ -166,8 +177,7 @@ def signed_out_htmx(request: Request) -> Response:
     `HX-Current-URL`; only its path and query are kept, through `safe_return`) is where signing
     in comes back to, and the sign-in page says why it is shown, in the notice for the next
     page: the same words, and the same way back, as a form posted after the session ended."""
-    url = urlsplit(request.headers.get("HX-Current-URL", ""))
-    back = safe_return(request, _address(url))
+    back = safe_return(request, _address(address_in(request, "HX-Current-URL")))
     if back is not None:
         request.session[NEXT_KEY] = back
     message = ENDED_ON_PAGE + (f" {BACK_TO_PAGE}" if back else "")

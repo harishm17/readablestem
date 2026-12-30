@@ -276,6 +276,7 @@ def test_a_decision_after_the_session_ended_comes_back_after_sign_in(ux):
     [
         ("http://testserver", "?page=1&tools=1&change=p1-e4", True),
         ("https://elsewhere.example", "", False),
+        ("http://[not-an-address", "", False),
     ],
 )
 def test_another_form_after_the_session_ended_comes_back_to_its_page(ux, site, query, back):

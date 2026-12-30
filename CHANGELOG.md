@@ -19,7 +19,7 @@
 - In the Word file a degree sign in a formula is a degree sign. It was a raised ring on an empty place, which LibreOffice
   shows as an empty box and a screen reader can read as “composed with”. A Word file that was already downloaded or kept
   stays as it is.
-- Signing in again leads back to the page a form was on, for every form and not only for a review answer. If somebody is
+- Signing in again leads back to the page a form was on, not only for a review answer. If somebody is
   signed in again by then, the page about the expired form has a link back to it.
 - An update of the server in the last seconds of a new version no longer drops the answers to formulas inside a line. The
   next server does that last step again from the replies it already has, at no cost.
