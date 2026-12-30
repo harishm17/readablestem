@@ -88,9 +88,9 @@ def ran_out_of_memory(out: Path) -> bool:
     return False
 
 
-def _list_unread(out: Path) -> bool:
+def _list_unread(out: Path, project: Path) -> bool:
     """Whether LaTeXML reported an error in a compiled reference list."""
-    return any(p.file.endswith(".bbl") for p in report.parse(out).problems)
+    return any(p.file.endswith(".bbl") for p in report.parse(out, project=project).problems)
 
 
 def _dev_root() -> Path | None:
@@ -175,7 +175,7 @@ def convert(
     )  # fmt: skip
     first = first_step(limits=LIMITS)
     left = LIMITS.wall_s - int(time.monotonic() - started)
-    if databases and 2 * left >= LIMITS.wall_s and _list_unread(out):
+    if databases and 2 * left >= LIMITS.wall_s and _list_unread(out, src):
         for path, content in databases.items():
             (src / path).write_bytes(content)
         (xml_dir / XML_NAME).unlink(missing_ok=True)

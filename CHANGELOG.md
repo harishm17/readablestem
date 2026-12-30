@@ -2,6 +2,15 @@
 
 ## After pipeline 0.5.46
 
+- A LaTeX file in another encoding than UTF-8 no longer loses its letters without a word (“Café” became “Caf”). The
+  conversion stops and names the file and the line. Verbatim text, code listings and bibliography files are checked too. A
+  letter in a comment does not count.
+- A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
+  words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
+  said as memory, and a document class that cannot be read is named before the errors that follow from it.
+- Three more kinds of LaTeX project convert: one whose class options begin on their own line (REVTeX), one with
+  `\UseRawInputEncoding`, and one with a term that ends in an emphasised colon, which failed the whole document. Bold words
+  or a link that end a paragraph with a space inside keep their mark.
 - The references of a LaTeX project keep the order, numbers and wording of its PDF when the project holds the compiled
   list (the `.bbl` file) and that list has every work the text cites. LaTeXML made a list of its own from the `.bib`
   file, so “[7]” could be another work on the page than in the PDF, and nothing said so. A numbered list now also shows

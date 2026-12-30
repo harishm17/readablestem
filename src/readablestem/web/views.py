@@ -24,6 +24,7 @@ from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
 from readablestem.pipeline import page_type
 from readablestem.pipeline.checked import CheckedSummary
+from readablestem.source.report import CHARACTER
 from readablestem.web import carry as carry_rules
 from readablestem.web import combine as combine_rules
 from readablestem.web import (
@@ -136,6 +137,19 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
             "character you mean as itself with a backslash: \\&, \\#, \\_ or \\^{}. Then upload "
             "it again, or upload the PDF."
         )
+    if code == "source_timeout" and detail.get("limit") == "memory":
+        return (
+            "Reading this source took more memory than one conversion may use, so nothing was "
+            "converted. That is usually a long document with many formulas, or a macro that calls "
+            "itself. Trying again will not change that. Upload a shorter part of it, or the PDF."
+        )
+    if code == "source_syntax_error" and first.get("name") == CHARACTER:
+        return (
+            f"This source has letters that cannot be read{at}, usually because the file is not "
+            "saved as UTF-8. They would be missing from the page, so nothing was converted. Save "
+            "the file as UTF-8 in your editor, change the option of the inputenc package to utf8 "
+            "if the source uses it, and upload it again, or upload the PDF."
+        )
     if code == "source_syntax_error" and where:
         return (
             f"LaTeX cannot read this source past {where}: a brace or an environment is not "
@@ -204,7 +218,8 @@ def source_stop_names(detail: dict[str, Any] | None) -> list[tuple[str, str]]:
     if not detail:
         return []
     items = [i for i in detail.get("items") or [] if isinstance(i, dict) and i.get("name")]
-    rows = [(str(i["name"]), _where(i)) for i in items]
+    # `CHARACTER` is no word of the source, and the sentence says its place
+    rows = [(str(i["name"]), _where(i)) for i in items if i["name"] != CHARACTER]
     more = int(detail.get("more") or 0)
     if rows and more:
         rows.append(("", f"and {more} more"))

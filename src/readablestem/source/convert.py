@@ -25,6 +25,7 @@ and commands for the job page only; it is stored with the job and never logged.
 from __future__ import annotations
 
 import logging
+import re
 import tempfile
 import time
 import zipfile
@@ -65,6 +66,11 @@ log = logging.getLogger(__name__)
 # holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
 GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
+
+# `\documentclass[` with its options from the next line on. LaTeXML reads that line end into the
+# first option (`\parreprint` for `reprint`: an undefined command), where LaTeX skips it. A `%`
+# ends the line without one, and every line keeps its number.
+_OPTIONS_BELOW = re.compile(rb"(\\documentclass[ \t]*\[)(?=[ \t]*\r?\n)")
 
 
 class SourceFailed(ConversionFailed):
@@ -153,6 +159,9 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str], dict[str, byt
         raise SourceFailed("source_refused") from None
     except arc.ArchiveRefused:
         raise SourceFailed("source_refused") from None
+    path = project / main
+    preamble, *body = re.split(rb"(\\begin\s*\{document\})", path.read_bytes(), maxsplit=1)
+    path.write_bytes(b"".join([_OPTIONS_BELOW.sub(rb"\1%", preamble), *body]))
     return project, main, source_report.loaded_packages(texts), databases
 
 
@@ -173,11 +182,11 @@ def run_latexml(
         raise SourceFailed("source_unavailable") from None
     # The program hit its own limit, of time or of memory: a macro that calls itself, say.
     # The log cannot tell that from a very large source, so both end here.
-    if outcome.timed_out or outcome.over_memory:
+    if outcome.timed_out:
         raise SourceFailed("source_timeout")
-    # Perl's own stop at the memory cap.
-    if not outcome.ok and latexml.ran_out_of_memory(out):
-        raise SourceFailed("source_timeout")
+    # The second is Perl's own stop at the memory cap.
+    if outcome.over_memory or (not outcome.ok and latexml.ran_out_of_memory(out)):
+        raise SourceFailed("source_timeout", {"limit": "memory"})
     # Only when the machine had no room to start LaTeXML (`step`: the launcher's own). Once it runs
     # it starts nothing, so a full machine is never why it failed: the file is.
     if outcome.busy and outcome.step:

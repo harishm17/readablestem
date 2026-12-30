@@ -33,7 +33,7 @@ class Loss(NamedTuple):
     """A source that would lose content (SW42). It stops with `code`, and the job page names
     `shown`; or it converts (`code` None) with `shown` in the student's file, `figures` figure
     elements, and, with `decision`, a required decision whose failed check has that code.
-    `files`: pictures uploaded with it."""
+    `files`: pictures uploaded with it; `encoding`: of the `.tex` file."""
 
     text: str
     code: str | None
@@ -41,6 +41,7 @@ class Loss(NamedTuple):
     files: tuple[str, ...] = ()
     figures: int = 0
     decision: str | None = None
+    encoding: str = "utf-8"
 
 
 def _article(body: str, preamble: str = "\\usepackage{graphicx}\\usepackage{amsmath}") -> str:
@@ -227,6 +228,33 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "mhchem",
     ),
+    "class_before_syntax": Loss(
+        "\\documentclass{tufte-handout}\\begin{document}\n\\newthought{In the beginning} was "
+        "x^2.\n\\end{document}\n",
+        "source_unsupported_class",
+        "tufte-handout",
+    ),
+    # Letters LaTeXML cannot read (it writes a space for each, as an `Info` line), and options
+    # that begin on their own line, which it joined to the line end.
+    "latin_1": Loss(
+        _article("Caf\u00e9 words."),
+        "source_syntax_error",
+        "<char>",
+        encoding="latin-1",
+    ),
+    # Where LaTeXML reads whole lines it names the line before, and `%` is no comment.
+    "latin_1_verbatim": Loss(
+        _article("\\begin{verbatim}\nplain\n50 % caf\u00e9\n\\end{verbatim}"),
+        "source_syntax_error",
+        "<char>",
+        encoding="latin-1",
+    ),
+    "options_below": Loss(
+        "\\documentclass[\nreprint,\ntwocolumn\n]{revtex4-2}\\begin{document}\nZQoptions.\n"
+        "\\end{document}\n",
+        None,
+        "ZQoptions",
+    ),
     "script_in_text": Loss(
         _article("Then x^2 here."),
         "source_syntax_error",
@@ -260,6 +288,6 @@ def loss_upload(name: str) -> tuple[bytes, str]:
     bytes and the file name."""
     row = LOSSES[name]
     if not row.files:
-        return row.text.encode(), f"{name}.tex"
+        return row.text.encode(row.encoding), f"{name}.tex"
     shades = {f: png_bytes(colour=(40 + 30 * i, 30, 30)) for i, f in enumerate(row.files)}
     return make_zip({"main.tex": row.text, **shades}), f"{name}.zip"

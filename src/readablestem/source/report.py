@@ -18,6 +18,7 @@ logged (`summary` gives the counts that may be).
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -34,8 +35,14 @@ OUTSIDE = "a file outside the project"
 # The log repeats words of the source (`\typeout`, a command nobody defined), a line of any length,
 # so each part of a line is looked for once: `(?>...)` keeps the first place it is found at.
 _LINE = re.compile(
-    r"(?P<level>Error|Fatal|Warning):(?P<category>[A-Za-z_/]+):(?P<object>\S*+)\s*+(?P<said>.*)"
+    r"(?P<level>Error|Fatal|Warning|Info):(?P<category>[A-Za-z_/]+):(?P<object>\S*+)\s*+(?P<said>.*)"
 )
+# An `Info` line, yet letters are lost: LaTeXML puts a space for each byte that is not UTF-8
+# (a Latin-1 file that names no encoding). `CHARACTER` is its own word for such a letter in a
+# file that names one.
+_NOT_UTF8 = "input isn't valid under encoding"
+CHARACTER = "<char>"
+_COMMENT = re.compile(rb"(?<!\\)(?:\\\\)*%")
 # " at main.tex; line 3 col 5", which ends a message: the file, then what follows the last ";"
 _AT_FILE = re.compile(r"(?<!\s)\s+at\s+(?P<file>[^;]+)$")
 _AT_LINE = re.compile(r"\s*line\s+(?P<line>\d+)(?:\s+col\s+\d+)?")
@@ -111,6 +118,14 @@ def parse(
     report = SourceReport()
     kept: dict[str, int] = {}
     missing: set[str] = set()
+
+    @functools.cache
+    def lines_of(file: str) -> list[bytes]:
+        try:
+            return ((project or Path()) / file).read_bytes().splitlines()
+        except OSError:
+            return []
+
     for step, name in (("latexml", "latexml.out"), ("post", "post.out")):
         errors_here = 0
         stated: int | None = None
@@ -134,8 +149,15 @@ def parse(
                     missing.add(said)
                     report.missing.append(problem)
                 continue
-            errors_here += 1
             obj = match["object"]
+            if level == "Info":
+                if not message.startswith(_NOT_UTF8):
+                    continue
+                bib = file.endswith(".bib")
+                if (number := _undecoded(lines_of(file), number or 0, bib=bib)) is None:
+                    continue
+                category, obj = "unexpected", CHARACTER
+            errors_here += 1
             if category == "I/O" and (refused := _UNREADABLE.match(message)):
                 category, obj = "missing_file", refused.group(1)
             if step == "post" and category == "missing_file":
@@ -161,6 +183,28 @@ def parse(
             )
         report.log_errors += max(errors_here, stated or 0)
     return report
+
+
+def _undecoded(lines: list[bytes], line: int, *, bib: bool) -> int | None:
+    """The line of `lines` whose letters LaTeXML lost, or None when they stand in a comment. Where
+    it reads whole lines (verbatim text, a listing, a `.bib` file) it names the line before; there
+    `%` is text, but at the start of a line of a `.bib` file. A line that is not there counts."""
+    if not lines:  # a file that cannot be looked at
+        return line
+    whole = bib or not 0 < line <= len(lines) or _utf8(lines[line - 1])
+    line += whole
+    said = lines[line - 1] if line <= len(lines) else b"\xff"
+    if bib and said.lstrip().startswith(b"%"):
+        return None
+    return None if _utf8(said if whole else _COMMENT.split(said)[0]) else line
+
+
+def _utf8(said: bytes) -> bool:
+    try:
+        said.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def _missing(
@@ -271,13 +315,13 @@ def stop(report: SourceReport) -> tuple[str, dict[str, object]] | None:
     """The stop code for a report and its details (names from the source, for the job page
     only), or None when the source converts. Errors of the `latexml` step stop a job;
     `latexmlpost` checks the result's shape and its complaints follow from those errors, except
-    a file it cannot find (a bibliography).
+    a file it cannot find (a bibliography) or cannot read all letters of.
 
     A command in a formula is left to its decision only when every place the reader tied it
-    to holds one (`SourceMark.decided`). When a package with no binding is loaded and
-    LaTeXML's first error is a command it does not define, that package is the cause, even
-    when a syntax error follows (an mhchem charge in the text, `\\ce{SO4^2-}`)."""
-    errors = [p for p in report.problems if p.step == "latexml"]
+    to holds one (`SourceMark.decided`). When a class or package with no binding is loaded and
+    LaTeXML's first error is a command it does not define, that class or package is the cause,
+    even when a syntax error follows (an mhchem charge in the text, `\\ce{SO4^2-}`)."""
+    errors = [p for p in report.problems if p.step == "latexml" or p.name == CHARACTER]
     undecided = {m.name for m in report.marks if not m.decided}
     decided = {m.name for m in report.marks if m.in_formula and m.decided} - undecided
     if found := [p for p in report.problems if p.category == "missing_file"]:
@@ -298,11 +342,11 @@ def stop(report: SourceReport) -> tuple[str, dict[str, object]] | None:
     ]
     packages = [p for p in report.missing if p.what in ("package", "package_source")]
     first = next((p for p in errors if not (p.category == "undefined" and p.name in decided)), None)
-    package_first = bool(items and packages and not classes) and (
+    unread_first = bool(items and (packages or classes)) and (
         first is not None and first.category == "undefined"
     )
     syntax = [p for p in errors if p.level == "fatal" or p.category in SYNTAX or _character(p)]
-    if syntax and not package_first:
+    if syntax and not unread_first:
         if all(_character(p) for p in syntax):
             spots = [_item(p) for p in syntax]
             return "source_syntax_error", _detail(spots, character=syntax[0].name)
