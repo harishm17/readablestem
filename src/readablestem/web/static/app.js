@@ -539,6 +539,7 @@
     var what = files.length === 1 ? files[0].name : files.length + " files";
     var fields = new FormData();
     fields.append("csrf_token", csrf);
+    if (began > 1) fields.append("again", "1");
     fields.append("files", JSON.stringify(files.map(function (file) {
       return [file.name, file.size];
     })));

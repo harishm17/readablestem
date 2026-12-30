@@ -293,9 +293,10 @@ def test_a_large_upload_arrives_in_pieces_and_is_dropped_when_it_is_done(web, mo
     doc.embfile_add("noise.bin", secrets.token_bytes(520_000))
     data = doc.tobytes()
 
-    def begin(client, csrf_token, *sizes):
+    def begin(client, csrf_token, *sizes, **more):
         files = json.dumps([[f"notes{n}.pdf", size] for n, size in enumerate(sizes)])
-        return client.post("/jobs/pieces", data={"csrf_token": csrf_token, "files": files})
+        fields = {"csrf_token": csrf_token, "files": files}
+        return client.post("/jobs/pieces", data=fields | more)
 
     def put(client, csrf_token, sent, at, piece, file=0):
         where = {"file": file, "at": at}
@@ -306,10 +307,12 @@ def test_a_large_upload_arrives_in_pieces_and_is_dropped_when_it_is_done(web, mo
         fields = {"csrf_token": csrf, "sent": sent}
         return alice.post("/jobs", data=fields, files={"pdf": ("", b"")})
 
+    left = begin(alice, csrf, len(data)).json()["sent"]  # its page was reloaded
     given = begin(alice, csrf, len(data), len(data)).json()
     sent, size = given["sent"], given["piece"]
     first = data[:size]
-    assert begin(alice, csrf, 10).status_code == 409  # one of theirs still arrives
+    assert put(alice, csrf, left, 0, first).status_code == 404
+    assert begin(alice, csrf, 10, again="1").status_code == 409  # another tab's still arrives
     assert put(bob, bobs, sent, 0, first).status_code == 404  # not Bob's
     assert put(alice, "forged", sent, 0, first).status_code == 403
     for at, piece, file in ((1, first, 0), (0, first[:-1], 0), (0, first, 2), (len(data), b"", 0)):

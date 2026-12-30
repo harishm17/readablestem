@@ -387,9 +387,9 @@ async def begin_pieces(request: Request, user: UserDep) -> Response:
     """Begin an upload that arrives in pieces (`web.pieces`): `files` is a JSON list of names and
     sizes. 409 for one that has no room there or that `POST /jobs` would refuse before it reads
     the files: the page then sends the form with its files, and that answers."""
-    ctx = get_ctx(request)
+    ctx, form = get_ctx(request), await request.form()
     try:
-        listed = json.loads(str((await request.form()).get("files")))
+        listed = json.loads(str(form.get("files")))
         files = [(safe_filename(str(name)), int(size)) for name, size in listed]
     except (TypeError, ValueError, OverflowError, RecursionError):
         files = []
@@ -401,7 +401,7 @@ async def begin_pieces(request: Request, user: UserDep) -> Response:
     # An upload over the person's rule is refused now, not when all of it has come. Its form counts.
     enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
     give_back(request, "upload_user", user.id)
-    sent = ctx.pieces.begin(user.id, files)
+    sent = ctx.pieces.begin(user.id, files, again=bool(form.get("again")))
     if sent is None:
         return JSONResponse({}, status_code=409)
     return JSONResponse({"sent": sent, "piece": PIECE_BYTES})

@@ -30,8 +30,8 @@ from readablestem.web.uploads import UploadedFile
 PIECE_BYTES = 512 * 1024  # 10 s at 0.4 Mbit/s; under `security.DEFAULT_MAX_BODY_BYTES`
 KEEP_S = 10 * 60.0
 LONGEST_S = 2 * 60 * 60.0  # 100 MB at 0.12 Mbit/s
-# Another upload of the same person takes the place of one that has brought nothing for this long
-# (a page that was reloaded), not of one that still arrives in another tab.
+# A page that finds its upload gone begins again by itself, but not in the place of one that
+# brought a piece this lately: that is another tab's, and the two would take turns for ever.
 QUIET_S = 30.0
 
 
@@ -52,12 +52,15 @@ class Pieces:
         self.room = room
         self._arriving: dict[str, _Arriving] = {}  # by user id
 
-    def begin(self, user_id: str, files: list[tuple[str, int]]) -> str | None:
-        """The id of a new upload of `files` (name, size), or None when there is no room for it
-        or another one of this person still arrives."""
+    def begin(
+        self, user_id: str, files: list[tuple[str, int]], *, again: bool = False
+    ) -> str | None:
+        """The id of a new upload of `files` (name, size), or None when there is no room for it.
+        It takes the place of an earlier one of this person (a page that was reloaded), but not of
+        one whose form is being answered, nor, when a page begins `again`, of another tab's."""
         old = self._arriving.get(user_id)
         if old is not None:
-            if old.taken or time.monotonic() - old.last < QUIET_S:
+            if old.taken or (again and time.monotonic() - old.last < QUIET_S):
                 return None
             self.drop(user_id)
         held = sum(size for one in self._arriving.values() for _, size in one.sizes)
