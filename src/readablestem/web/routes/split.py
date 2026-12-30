@@ -1878,6 +1878,8 @@ def split_page(
         selected = {fix.element_id}
     else:
         selected = {f.element_id for f in decision.fixes} if decision is not None else set()
+        if change in builder.elements:  # a line to change, asked for without its page
+            number = builder.elements[change].page + 1
     if shown_fix is not None:
         panel.home_page = builder.page_of(shown_fix) or number
     if place is not None and place.notice.element_id:

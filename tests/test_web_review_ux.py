@@ -269,3 +269,36 @@ def test_a_decision_after_the_session_ended_comes_back_after_sign_in(ux):
     response = login(ux.browser, ALICE)
     assert response.headers["location"] == f"/jobs/{ux.job_id}/review?item=p1-e2"
     assert "Question 1 of 3" in screen(ux, "?item=p1-e2")
+
+
+@pytest.mark.parametrize(
+    ("site", "query", "back"),
+    [
+        ("http://testserver", "?page=1&tools=1&change=p1-e4", True),
+        ("https://elsewhere.example", "", False),
+        ("http://[not-an-address", "", False),
+    ],
+)
+def test_another_form_after_the_session_ended_comes_back_to_its_page(ux, site, query, back):
+    """Any form but a decision's (here the words of a paragraph) comes back to the page it was
+    on, when that is a page of this site; the page for a form from before the last sign-in
+    leads there too."""
+    page = f"/jobs/{ux.job_id}/review{query}"
+    csrf = token(ux.browser, page)
+    form = {"action": "text", "text": "New words", "version": "0"}
+
+    def send(csrf_token: str):
+        return ux.browser.post(
+            f"/jobs/{ux.job_id}/edit/p1-e4",
+            data={"csrf_token": csrf_token} | form,
+            headers={"referer": site + page},
+        )
+
+    expired = send("from-before-the-last-sign-in")
+    assert expired.status_code == 403 and "This form has expired" in expired.text
+    assert ("Back to the page</a>" in expired.text) is back
+    sign_out_elsewhere(ux)
+    ended = send(csrf)
+    assert ended.status_code == 401 and "New words" not in ended.text
+    assert ("Sign in again to come back to the same page." in ended.text) is back
+    assert login(ux.browser, ALICE).headers["location"] == (page if back else "/app")
