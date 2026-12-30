@@ -1,0 +1,78 @@
+# -*- mode: Perl -*-
+# `csquotes`: quotation marks as commands. LaTeXML's binding reads the package's own TeX, which it
+# does not see (`source/latexml.py`), and failed before the document started. Here are the marks of
+# English; a document that takes those of another language stops. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+my $american = qr/^(?:american|USenglish|usenglish|canadian|english)$/;
+my $british  = qr/^(?:british|UKenglish|ukenglish|australian|newzealand)$/;
+# These say nothing of an English quotation, or how strict the package is.
+my $silent = qr/^(?:strict|debug|autopunct|(?:max|min)level|(?:par)?threshold|thresholdtype
+  |french|german|italian|spanish|portuguese|norwegian|swedish)$/x;
+my $style = 'american';
+DeclareOption(undef, sub {
+    my ($key, $value) = split(/\s*=\s*/, ToString(Expand(T_CS('\CurrentOption'))), 2);
+    $key   =~ s/^\s+|\s+$//g;
+    $value = '' unless defined $value;
+    $value =~ s/\s+$//;
+    if ($key eq 'autostyle') {
+      AssignValue(RSTEM_QUOTES_AUTO => $value ne 'false', 'global'); }
+    elsif ($key =~ /^(?:style|english)$/ && ($value =~ $american || $value =~ $british)) {
+      $style = $value; }
+    elsif ($key !~ $silent) {
+      Error('undefined', '\usepackage', undef, "The option '$key' of csquotes is not known"); }
+    return; });
+ProcessOptions();
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'csquotes', undef, "Can't find package csquotes");
+
+# `autostyle` takes the marks of the language that the document is set in.
+DefPrimitive('\rstem@quote@language', sub {
+    my ($stomach) = @_;
+    return unless LookupValue('RSTEM_QUOTES_AUTO');
+    foreach my $option (map { @{ LookupValue("opt\@$_.sty") || [] } } qw(babel polyglossia)) {
+      my $language = ToString($option);
+      $language =~ s/^\s*main\s*=\s*|\s+$//g;
+      Error('undefined', '\enquote', $stomach, "The marks of '$language' are not known")
+        if $language !~ $american && $language !~ $british; }
+    return; });
+
+# How deep the quotations stand, in the group they are in: one inside another has the other marks.
+{ my @double = ('\textquotedblleft', '\textquotedblright');
+  my @single = ('\textquoteleft',    '\textquoteright');
+  my ($outer, $inner) = ($style =~ $british ? (\@single, \@double) : (\@double, \@single));
+  DefMacroI('\rstem@quote@marks', undef,
+    "\\ifodd\\rstem\@quotes$$inner[0]\\else$$outer[0]\\fi");
+  DefMacroI('\rstem@quote@marks@end', undef,
+    "\\ifodd\\rstem\@quotes$$inner[1]\\else$$outer[1]\\fi"); }
+RawTeX(<<'EoTeX');
+\newcount\rstem@quotes
+\def\rstem@quote@open{\rstem@quote@language\rstem@quote@marks\advance\rstem@quotes 1\relax}
+\def\rstem@quote@close{\advance\rstem@quotes -1\relax\rstem@quote@marks@end}
+\def\rstem@quote@next{\ifodd\rstem@quotes\rstem@quote@close\else\rstem@quote@open\fi}
+\def\enquote{\@ifstar{\rstem@enquote{\rstem@quotes 1\relax}}{\rstem@enquote{}}}
+\long\def\rstem@enquote#1#2{\begingroup#1\rstem@quote@open#2\rstem@quote@close\endgroup}
+\newenvironment{displayquote}{\begin{quote}}{\end{quote}}
+EoTeX
+
+# `\MakeOuterQuote{"}`: from the start of the document `"` opens and closes a quotation.
+DefPrimitive('\MakeOuterQuote{}', sub {
+    AssignValue(RSTEM_QUOTE_CHARACTER => ToString($_[1]), 'global'); return; });
+DefPrimitive('\EnableQuotes', sub {
+    my $character = LookupValue('RSTEM_QUOTE_CHARACTER');
+    return unless defined $character;
+    AssignCatcode($character => CC_ACTIVE);
+    AssignValue(SPECIALS => [@{ LookupValue('SPECIALS') }, $character]);    # itself in `\verb`
+    DefMacroI(T_ACTIVE($character), undef, sub {
+        return LookupValue('IN_MATH') ? T_OTHER($character) : T_CS('\rstem@quote@next'); });
+    return; });
+DefPrimitive('\DisableQuotes', sub {
+    my $character = LookupValue('RSTEM_QUOTE_CHARACTER');
+    AssignCatcode($character => CC_OTHER) if defined $character;
+    return; });
+AtBeginDocument('\EnableQuotes');
+1;

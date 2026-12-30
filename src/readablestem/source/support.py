@@ -18,7 +18,7 @@ A class or a package is on one of three lists (`SUPPORT`):
 - `refused`: refused at upload by name (`source.intake.inspect`), because its commands carry
   meaning this tool does not read yet and LaTeXML's guess at them reaches students: the
   `exam` class prints the solutions and marks the correct choice. A package is refused only
-  when loading it alone already fails here (`csquotes`: 24 errors with nothing of it used).
+  when loading it alone already fails here (none does now).
 
 A class or package on no list goes to LaTeXML as before, and the report stops the job when
 errors follow (`source.report.stop`).
@@ -141,9 +141,9 @@ _REFUSED_CLASSES = frozenset({"exam"})
 # Measured here with the repository's own LaTeX path: `babel`'s binding loads nothing, and a
 # document that loads it and uses none of its commands converts with no error; one that uses
 # `\selectlanguage` or `\foreignlanguage` shows the command as raw text, which the report
-# stops. `csquotes` alone gives 24 errors before the document starts.
+# stops.
 _PLAIN_PACKAGES = frozenset({"babel"})
-_REFUSED_PACKAGES = frozenset({"csquotes"})
+_REFUSED_PACKAGES: frozenset[str] = frozenset()
 
 SUPPORT = Support(
     classes=Lists(

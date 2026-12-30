@@ -154,6 +154,11 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "\\mdfapptodefinestyle",
     ),
+    "csquotes_unknown_command": Loss(
+        _article("\\blockquote{Long.}", "\\usepackage{csquotes}"),
+        "source_unsupported_package",
+        "\\blockquote",
+    ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.
     "listings_package": Loss(

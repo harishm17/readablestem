@@ -227,6 +227,12 @@ AS_IN_THE_PDF = {
         ["Claim 1", "It holds.", "Note", "By 1."],
         [],
     ),
+    "csquotes": (
+        '\\documentclass{article}\\usepackage[autostyle]{csquotes}\\MakeOuterQuote{"}\n'
+        '\\begin{document}\n"One \\enquote{two}", she said, \\enquote{three}.\n\\end{document}\n',
+        ["“One \u2018two\u2019”, she said, “three”."],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -383,6 +389,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "tikz_plot",
         "tikz_diagram",
         "tikz_in_a_line",
+        "csquotes_unknown_command",
         "listings_package",
         "named_colours",
         "cell_picture",
