@@ -52,7 +52,7 @@
   {# The same for this person's daily page limit (MF20): no form that can only fail. #}
   {% call notice_box("info", id="upload-closed", attrs={"tabindex": "-1"}) %}
     <p><strong>You have converted all {{ page_quota }} pages {% if new_account %}a new account can convert{% else %}you can{% endif %} today.</strong>
-      {{ allowance(page_quota, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</p>
+      {{ allowance(page_quota, page_quota, "page", next_reset) }} {{ pages_rule }}</p>
   {% endcall %}
   {% else %}
   {% set pdf_error = field_errors.get("pdf") %}
