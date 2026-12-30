@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- In the Word file a table's columns fit their words. All columns had one width, and LibreOffice broke words and numbers
+  that were wider (“10:0” and “0”). A table with more words than the page is wide still breaks some, the longest first. A
+  Word file that was already downloaded or kept stays as it is.
 - When the model service does not answer for the last check of a page or for the closer look at a figure, the document
   page, the record and its CSV say which pages and how many figures, and to compare them with the original. Before, only
   an optional note on the item said so. The document is finished as before and can be downloaded and shared.

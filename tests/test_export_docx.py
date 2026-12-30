@@ -218,6 +218,20 @@ def test_a_table_has_a_header_row_and_a_caption(page):
     assert any(p.text == "Speeds" for p in document.paragraphs)
 
 
+def test_a_tables_columns_are_as_wide_as_their_words():
+    """Equal columns broke "10:00" in two in LibreOffice, which keeps the widths of the file."""
+    row = "<tr>" + "<td>10:00</td>" * 10 + "<td>Bring the notes of the last class</td></tr>"
+    html = (
+        '<html lang="en"><head><title>T</title></head><body><main><table><tbody>'
+        f"{row}</tbody></table></main></body></html>"
+    )
+    body = open_docx(ed.export_docx(html).data).element.body
+    widths = [int(column.get(f"{W}w")) for column in body.iter(f"{W}gridCol")]
+    assert len(widths) == 11 and sum(widths) <= 9370  # the page's text width, rounded
+    # five characters of Cambria at 12 points (30 points), and the cell's margins (10.8)
+    assert min(widths) >= 20 * (30 + 10.8)
+
+
 def test_a_list_says_one_marker_per_item(page):
     """A Word list numbers its items as the browser does; a list whose items print their own
     markers ("(A)") stays a Word list but writes no number before them ("1. (A) Nucleus")."""

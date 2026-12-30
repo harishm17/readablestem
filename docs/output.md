@@ -221,6 +221,9 @@ answers 503.
   time.
 - Afterwards the equations in the Word file are counted. One Word cannot hold is written in words with a sentence that says so.
   If the count still differs there is no file (`DocxExportError`), rather than one with a missing equation.
+- A table's columns are as wide as their longest words, then as their text (`_fit_columns`). Word works the widths out itself;
+  LibreOffice keeps those of the file, and equal ones broke words and numbers in two. A table whose words are wider than the page
+  still breaks some, in its widest columns first.
 
 ### The EPUB export
 
