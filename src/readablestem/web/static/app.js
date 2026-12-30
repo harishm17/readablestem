@@ -466,6 +466,9 @@
     if (form instanceof HTMLFormElement && form.hasAttribute("data-submit-once")) ready(form);
   });
 
+  // The upload in pieces, below, gave up: its button can be pressed again.
+  document.addEventListener("submit-ended", function (event) { ready(event.target); });
+
   // A list that refreshes by itself (web/poll.py) leaves a form that is on its way alone: the
   // answer would put a fresh, unpressed button where the busy one is. Nothing is lost: the
   // list still holds the version it had, so the next poll brings the same news.
@@ -475,6 +478,182 @@
     var target = detail.target;
     if (!trigger || trigger.indexOf("every") !== 0 || !target || !target.querySelector) return;
     if (target.querySelector("form[data-submitting]")) detail.shouldSwap = false;
+  });
+})();
+
+/* A large upload is sent in pieces (web/pieces.py), so that a slow or breaking line can bring
+ * it: the host ends a request that takes over five minutes, and the browser shows its own error
+ * page for it. Each piece is a request of its own, sent again until it is there, two at a time so
+ * the line is never idle; then the form goes as it always does, without the files. It says how
+ * much has arrived at each tenth, and not within SAY_MS: a screen reader reads every change.
+ * A small upload, a server that has no room for pieces and an answer this does not expect all
+ * lead to the plain form with its files. Nothing is kept in the browser.
+ */
+(function () {
+  "use strict";
+
+  var LARGE = 4e6; // at 0.4 Mbit/s, over a minute
+  var AT_ONCE = 2;
+  // A line that is lost without a word. Two pieces at once on the slowest line that brings LARGE
+  // in the host's five minutes need 79 s.
+  var PIECE_WAIT_MS = 120000;
+  var SAY_MS = 10000;
+  var GIVE_UP_MS = 600000; // the server drops the pieces then (pieces.KEEP_S)
+
+  var input = document.getElementById("pdf");
+  var status = document.getElementById("upload-status");
+  if (!input || !input.form || !status || !window.fetch || !window.AbortController ||
+      !window.Blob.prototype.arrayBuffer) return;
+  var form = input.form;
+
+  function post(url, body, headers) {
+    var stop = new AbortController();
+    var timer = window.setTimeout(function () { stop.abort(); }, PIECE_WAIT_MS);
+    var over = function () { window.clearTimeout(timer); };
+    var answer = window.fetch(url, {
+      method: "POST", body: body, headers: headers, redirect: "manual", signal: stop.signal
+    });
+    answer.then(over, over);
+    return answer;
+  }
+
+  // The form itself, with its files or (`sent`) without them.
+  function send(sent) {
+    var field = document.createElement("input");
+    field.type = "hidden";
+    field.name = "sent";
+    field.value = sent;
+    if (sent) form.appendChild(field);
+    input.disabled = Boolean(sent);
+    form.submit(); // reads the fields now; they are put back for a return to this page
+    input.disabled = false;
+    if (sent) field.remove();
+  }
+
+  function tell(words) {
+    if (status.textContent !== words) status.textContent = words;
+  }
+
+  function mb(bytes) {
+    return Math.max(1, Math.round(bytes / 1048576));
+  }
+
+  function start(files, total, began) {
+    var csrf = form.elements.csrf_token.value;
+    var what = files.length === 1 ? files[0].name : files.length + " files";
+    var fields = new FormData();
+    fields.append("csrf_token", csrf);
+    if (began > 1) fields.append("again", "1");
+    fields.append("files", JSON.stringify(files.map(function (file) {
+      return [file.name, file.size];
+    })));
+
+    post("/jobs/pieces", fields).then(function (answer) {
+      return answer.ok ? answer.json() : null;
+    }).then(function (given) {
+      if (given) pieces(given.sent, given.piece);
+      else send("");
+    }, function () { send(""); });
+
+    function pieces(sent, size) {
+      var left = [];
+      files.forEach(function (file, number) {
+        for (var at = 0; at < file.size; at += size) left.push({ file: number, at: at });
+      });
+      var here = 0;
+      var tenth = -1;
+      var ended = false;
+      var tries = 0; // failures since a piece last arrived
+      var since = Date.now();
+      var last = since;
+      var told = since;
+
+      function end(next) {
+        if (ended) return;
+        ended = true;
+        next();
+      }
+
+      function say() {
+        // Before four pieces the time left is a guess.
+        if (!tries && (here < 4 * size || tenth === Math.floor(here / total * 10) ||
+            Date.now() - told < SAY_MS)) return;
+        tenth = Math.floor(here / total * 10);
+        told = Date.now();
+        var minutes = Math.ceil((Date.now() - since) / here * (total - here) / 60000);
+        tell("Uploading " + what + ": " + mb(here) + " of " + mb(total) + " MB" +
+          (minutes > 1 ? ", about " + minutes + " minutes left" : "") + ". Keep this tab open.");
+      }
+
+      function stop(words) {
+        end(function () {
+          tell("The upload of " + what + " stopped because " + words);
+          form.dispatchEvent(new Event("submit-ended", { bubbles: true }));
+        });
+      }
+
+      function again(piece) {
+        left.unshift(piece);
+        if (Date.now() - last > GIVE_UP_MS) {
+          stop("the connection was lost. Your files and choices are still here. " +
+            "Press the button to start again.");
+          return;
+        }
+        tries += 1;
+        tell("The connection was lost. " + mb(here) + " of " + mb(total) + " MB of " + what +
+          " have arrived. Trying again. Keep this tab open.");
+        window.setTimeout(next, Math.min(15000, 500 * Math.pow(2, tries)));
+      }
+
+      function next() {
+        if (ended) return;
+        var piece = left.shift();
+        if (!piece) {
+          if (here >= total) end(function () { send(sent); });
+          return;
+        }
+        // Read first: a file that is gone would look like a line that is lost.
+        files[piece.file].slice(piece.at, piece.at + size).arrayBuffer().then(function (bytes) {
+          if (!ended) put(piece, bytes);
+        }, function () {
+          stop(files[piece.file].name + " could not be read any more. " +
+            "Choose your files again and press the button.");
+        });
+      }
+
+      function put(piece, bytes) {
+        post("/jobs/pieces/" + sent + "?file=" + piece.file + "&at=" + piece.at, bytes, {
+          "X-CSRF-Token": csrf
+        }).then(function (answer) {
+          if (ended) return;
+          if (answer.ok) {
+            here += bytes.byteLength;
+            last = Date.now();
+            say();
+            tries = 0;
+            next();
+          } else if (answer.status >= 500) {
+            again(piece);
+          } else if (answer.status === 404 && began < 3) { // the server was started again
+            end(function () { start(files, total, began + 1); });
+          } else {
+            end(function () { send(""); });
+          }
+        }, function () { if (!ended) again(piece); });
+      }
+
+      for (var line = 0; line < AT_ONCE; line++) next();
+    }
+  }
+
+  // After the one submit rule above: the button is busy and a second press is stopped.
+  document.addEventListener("submit", function (event) {
+    if (event.target !== form || event.defaultPrevented) return;
+    var files = Array.prototype.slice.call(input.files);
+    var total = files.reduce(function (sum, file) { return sum + file.size; }, 0);
+    if (total <= LARGE) return;
+    event.preventDefault();
+    start(files, total, 1);
   });
 })();
 

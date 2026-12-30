@@ -159,6 +159,14 @@ the one before it, and nothing is counted against a person before the file is kn
 
 A single file leads to its document page and several lead to the batch page.
 
+An upload over 4 MB comes in pieces when the browser runs JavaScript (`web/pieces.py`), because the host
+ends a request that takes over five minutes and a broken request starts again. `POST /jobs/pieces` begins
+it, `POST /jobs/pieces/{sent}` takes 512 KB at a time, in any order and more than once, and then
+`POST /jobs` comes without the files and does all of the steps above with the ones that arrived. The
+pieces are held in memory only: one upload a person, two of the largest in all, until the form is answered
+or 10 minutes after the last new piece. When there is no room, or the server was started again and the
+page cannot begin again, the form is sent with its files as without JavaScript.
+
 The limits are in `Settings` and in the constants of the upload code; `/limits` shows people the
 ones that concern them. Refusals are sentences from `web/messages.py` that say what to do next.
 Several files are judged one by one: a bad file does not stop the others, and the same file twice in

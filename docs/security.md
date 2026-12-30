@@ -111,6 +111,7 @@ The values marked with a setting's name are in `config.py`, and the rate limits 
 | Body of any request but an upload | 1 MiB, cut off while it streams | `web/security.py` |
 | Upload | `MAX_UPLOAD_MB` and `MAX_PAGES_PER_JOB` to convert at once; `MAX_LARGE_UPLOAD_MB` and `MAX_SOURCE_PAGES` for a file kept while its pages are chosen, 2 a person | `web/uploads.py`, `web/pending.py` |
 | Uploads in progress | 1 a person, 3 of the largest an instance; a body that brings nothing for 30 s is ended | `UploadGate` |
+| Uploads arriving in pieces | 1 a person, 2 of the largest an instance, in memory; dropped 10 minutes after the last new piece and 2 hours after the first; when they are full, uploads go the ordinary way | `web/pieces.py` |
 | Files in one upload, and documents waiting or converting | 30, or 10 for an account made by open sign-up | `web/access.py` |
 | Kept documents | 40 a person | `web/intake.py` |
 | Stored bytes | `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | `web/storage.py` |
@@ -330,7 +331,8 @@ provider.
 - A parser child that is taken over still has the web process's user. It can read the system's folders and
   the model files, and use its own allowance of time and memory.
 - An instruction printed in a document can change that document's result without anybody being asked.
-- Rate limits and the upload gate are in memory, for each instance.
+- Rate limits, the upload gate and uploads that arrive in pieces are in memory, for each instance. With two
+  instances a piece could reach the wrong one: the page then sends the whole file.
 - `/healthz/ops` is public and has no rate limit. It answers one word; what is late is shown to admins only.
 - A scheduled GitHub job finds a scheduled task that stopped, and GitHub turns such jobs off after 60 days
   without a commit to the public repository.

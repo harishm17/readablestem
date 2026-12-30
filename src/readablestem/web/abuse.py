@@ -66,6 +66,7 @@ RULES: dict[str, Rule] = {
     # Uploads, per signed-in person: the open tier's allowance; an invited person's is larger
     # (`access.uploads_per_window`, passed to `check` as `limit`).
     "upload_user": Rule(15, 600),
+    "upload_pieces": Rule(30, 600),  # large uploads begun in pieces, per address (`web.pieces`)
     "retry": Rule(20, 600),  # "Try again" on a stopped document, per address
     "retry_user": Rule(10, 600),  # ... per signed-in person
     "sample": Rule(10, 600),  # opening the sample document, per address
