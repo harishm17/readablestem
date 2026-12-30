@@ -21,47 +21,45 @@
 % every document that used one of the names stopped.
 %
 % The numbers below are those of the PDF. LaTeXML's bindings leave them as the `article` class has
-% them where the package or class does not. Each is set when the document begins, and a number
-% style the author chose stays.
+% them where the package or class does not. Those of a class are set as soon as it is read, so
+% a number or citation style that the author sets after it stays.
 % - amsmath makes `\[ \]` an `equation*`. LaTeXML does not, and a `\tag` in it was lost.
+% - caption: `\ContinuedFloat` keeps the number of the figure or table before (LaTeXML counts on).
+%   With subcaption it stays as it was: its parts would start at (a) again, under the same number.
 % - REVTeX: "II C 1" and "TABLE IV" ("II.C.1" in Reviews of Modern Physics), no section numbers in
 %   Physical Review Letters, and "A 1" and equation "(A1)" in an appendix ("(A.1)" and no star on
 %   the page after `\appendix*`). Outside Reviews of Modern Physics it cites by number, "[12]",
 %   where LaTeXML has author and year, or the key ("smith:1960") where the list names neither.
 % - elsarticle: equation "(A.1)", "Table A.1" and a reference "Appendix A" in an appendix.
 % - jheppub: equation "(2.3)" in Section 2, and citations by number.
-% - acmart: citations by number, unless the author chose `\citestyle{acmauthoryear}`.
+% - acmart: citations by number.
 % - llncs: no numbers below the subsection, and appendix "A", not "0.A".
 \makeatletter
 \providecommand{\lstlanguagefiles}{}
 \providecommand{\orcidlink}[1]{}
 \providecommand{\UseRawInputEncoding}{}
 \let\rstem@bracket\[
-\def\rstem@sub{\thesection.\arabic{subsection}}
-\def\rstem@subsub{\thesubsection.\arabic{subsubsection}}
-\def\rstem@arabic{\arabic{table}}
 \def\rstem@numbers{\bibpunct{[}{]}{,}{n}{}{,}}
-\def\bibstyle@acmauthoryear{\bibpunct{[}{]}{;}{a}{}{,}\let\rstem@acm\relax}
-\let\rstem@acm\rstem@numbers
+\def\bibstyle@acmauthoryear{\bibpunct{[}{]}{;}{a}{}{,}}
+\def\rstem@count{\arabic{equation}}
 \def\rstem@revtex{%
-  \ifx\thetable\rstem@arabic \def\thetable{\Roman{table}}\fi
+  \def\thetable{\Roman{table}}%
   \def\rstem@sep{\,}%
   \@ifclasswith{\rstem@class}{rmp}{\def\rstem@sep{.}}{\rstem@numbers}%
-  \@ifclasswith{\rstem@class}{prl}{\ifnum\c@secnumdepth=3 \setcounter{secnumdepth}{0}\fi}{}%
+  \@ifclasswith{\rstem@class}{prl}{\setcounter{secnumdepth}{0}}{}%
   \@ifclasswith{\rstem@class}{secnumarabic}{}{%
-    \ifx\thesubsection\rstem@sub \ifx\thesubsubsection\rstem@subsub
-      \def\thesubsection{\Alph{subsection}}%
-      \def\p@subsection{\thesection\rstem@sep}%
-      \def\thesubsubsection{\arabic{subsubsection}}%
-      \def\p@subsubsection{\thesection\rstem@sep\thesubsection\rstem@sep}%
-    \fi\fi}%
+    \def\thesubsection{\Alph{subsection}}%
+    \def\p@subsection{\thesection\rstem@sep}%
+    \def\thesubsubsection{\arabic{subsubsection}}%
+    \def\p@subsubsection{\thesection\rstem@sep\thesubsection\rstem@sep}}%
   \g@addto@macro\appendix{%
     \gdef\thesubsection{\arabic{subsection}}%
     \gdef\thesubsubsection{\alph{subsubsection}}%
-    \ifnum\c@secnumdepth>0
-      \setcounter{equation}{0}\@addtoreset{equation}{section}%
-      \gdef\theequation{\thesection\arabic{equation}}\fi
-    \@ifstar{\gdef\theequation{A.\arabic{equation}}}{}}}
+    \@ifstar{\rstem@appendix{A.}}{\rstem@appendix\thesection}}}
+\def\rstem@appendix#1{%
+  \ifnum\c@secnumdepth>0
+    \setcounter{equation}{0}\@addtoreset{equation}{section}%
+    \ifx\theequation\rstem@count \gdef\theequation{#1\arabic{equation}}\fi\fi}
 \def\rstem@elsarticle{%
   \g@addto@macro\appendix{%
     \gdef\p@section{\appendixname~}\gdef\p@subsection{\appendixname~}%
@@ -70,19 +68,26 @@
     \gdef\thefigure{\Alph{section}.\arabic{figure}}%
     \gdef\thetable{\Alph{section}.\arabic{table}}}}
 \def\rstem@llncs{%
-  \ifnum\c@secnumdepth=3 \setcounter{secnumdepth}{2}\fi
+  \setcounter{secnumdepth}{2}%
   \g@addto@macro\appendix{\gdef\thesection{\Alph{section}}}}
-\def\rstem@count{\arabic{equation}}
-\AtBeginDocument{%
-  \@ifclassloaded{acmart}{\rstem@acm}{}%
-  \@ifpackageloaded{jheppub}{\rstem@numbers \ifx\theequation\rstem@count
-    \@addtoreset{equation}{section}\def\theequation{\thesection.\arabic{equation}}\fi}{}%
-  \@ifpackageloaded{amsmath}{%
-    \ifx\[\rstem@bracket \def\[{\begin{equation*}}\def\]{\end{equation*}}\fi}{}%
+% The class is read, and the author's own settings come after it.
+\def\rstem@read{%
   \@for\rstem@class:=revtex4,revtex4-1,revtex4-2\do{%
     \@ifclassloaded{\rstem@class}{\rstem@revtex}{}}%
+  \@ifclassloaded{acmart}{\rstem@numbers}{}%
   \@ifclassloaded{elsarticle}{\rstem@elsarticle}{}%
   \@ifclassloaded{llncs}{\rstem@llncs}{}}
+\def\rstem@dated[#1]{\rstem@read}
+\let\rstem@documentclass\documentclass
+\renewcommand{\documentclass}[2][]{%
+  \rstem@documentclass[#1]{#2}\@ifnextchar[{\rstem@dated}{\rstem@read}}
+\AtBeginDocument{%
+  \@ifpackageloaded{jheppub}{\rstem@numbers \ifx\theequation\rstem@count
+    \@addtoreset{equation}{section}\def\theequation{\thesection.\arabic{equation}}\fi}{}%
+  \@ifpackageloaded{caption}{\@ifundefined{c@subfigure}{%
+    \def\ContinuedFloat{\@ifstar{}{\addtocounter{\@captype}{-1}}}}{}}{}%
+  \@ifpackageloaded{amsmath}{%
+    \ifx\[\rstem@bracket \def\[{\begin{equation*}}\def\]{\end{equation*}}\fi}{}}
 \makeatother
 \begin{filecontents*}{dvipsnam.def}
 \def\rstem@colours#1 #2 #3 #4 #5;{%

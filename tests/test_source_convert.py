@@ -118,6 +118,15 @@ AS_IN_THE_PDF = {
         ["By (*), on DATE."],
         ["(*)"],
     ),
+    "caption": (
+        "\\documentclass{article}\\usepackage{caption}\\begin{document}\n"
+        "\\begin{figure}x\\caption{One}\\end{figure}\n"
+        "\\begin{figure}\\ContinuedFloat y\\caption{More of it}\\end{figure}\n"
+        "\\begin{figure}z\\caption{Two}\\label{two}\\end{figure}\n"
+        "See \\ref{two}.\n\\end{document}\n",
+        ["Figure 1: More of it", "Figure 2: Two", "See 2."],
+        [],
+    ),
     "revtex": (
         "\\documentclass[aps,pra]{revtex4-1}\\begin{document}\n"
         "\\section{One}\\subsection{Two}\\label{two}\n"
@@ -128,6 +137,18 @@ AS_IN_THE_PDF = {
         "\\end{document}\n",
         ["I One", "A Two", "Table I: Data", "Smith [1] in I A, I and (A1)."],
         ["(A1)"],
+    ),
+    "revtex with the author's own styles": (
+        "\\documentclass[aps,pra]{revtex4-1}\\usepackage{amsmath}\\setcitestyle{authoryear,round}\n"
+        "\\numberwithin{equation}{section}\\renewcommand{\\thetable}{\\arabic{table}}\n"
+        "\\begin{document}\\section{One}\n"
+        "\\begin{table}\\caption{Data}\\label{data}\\begin{tabular}{l}x\\end{tabular}\\end{table}\n"
+        "\\citet{s} in \\ref{data} and (\\ref{last}).\n"
+        "\\appendix\\section{More}\\begin{equation}a=b\\label{last}\\end{equation}\n"
+        "\\begin{thebibliography}{1}\\bibitem[Smith(1960)]{s} On time.\\end{thebibliography}\n"
+        "\\end{document}\n",
+        ["Table 1: Data", "Smith (1960) in 1 and (A.1)."],
+        ["(A.1)"],
     ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"

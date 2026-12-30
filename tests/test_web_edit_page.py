@@ -190,6 +190,20 @@ def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits
     assert answered.headers["location"].startswith(f"{review}?item={OPTIONS}")
 
 
+def test_a_number_typed_into_a_heading_stands_for_the_one_latex_printed(edits):
+    edit_post(edits, NEXT, action="heading", level="2")
+    with session_scope(edits.ctx.factory) as session:
+        job = session.get(Job, edits.job_id)
+        elements = [
+            e | {"printed": "1.1 "} if e["id"] == NEXT else e for e in job.result_json["elements"]
+        ]
+        job.result_json = {**job.result_json, "elements": elements}
+    for typed, shown in [("Bodies", "1.1 Bodies"), ("2.3 Bodies", "2.3 Bodies")]:
+        assert edit_post(edits, NEXT, action="text", text=typed).status_code == 303
+        heading = re.search(rf'<h2[^>]*id="{NEXT}".*?</h2>', with_file(edits).html or "", re.S)
+        assert heading and text_of(heading.group(0)) == shown
+
+
 def test_an_equation_may_not_be_left_out_or_repeated_or_invented(edits):
     for typed, problem in [
         (

@@ -46,6 +46,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import not_equation
 from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words, notes_words
+from readablestem.pipeline.pdf_pages.headings import heading_number
 from readablestem.pipeline.pdf_pages.lists import marker_readings
 from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
@@ -524,6 +525,8 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
     fixes = [element_id] if fix is not None else []
     before = capture(result, elements=[element_id], fixes=fixes, page=element.page)
     update, dropped = remap_spans(old, stored, element)
+    if element.printed and _numbered(stored, element.printed) and not heading_number(old):
+        update["printed"] = None  # the number the person typed stands for LaTeX's
     for index, current in enumerate(result.elements):
         if current.id == element_id:
             result.elements[index] = current.model_copy(update={"text": stored, **update})
@@ -541,6 +544,11 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
         },
         message="The text was changed." + note,
     )
+
+
+def _numbered(text: str, printed: str) -> bool:
+    """`text` opens with a number of its own, or with the label of `printed` ("Figure 2: ...")."""
+    return heading_number(text) is not None or text.split()[:1] == printed.split()[:1]
 
 
 def _answered(fix: Fix | None) -> None:
