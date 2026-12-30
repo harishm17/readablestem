@@ -2,6 +2,11 @@
 
 ## After pipeline 0.5.46
 
+- The references of a LaTeX project keep the order, numbers and wording of its PDF when the project holds the compiled
+  list (the `.bbl` file) and that list has every work the text cites. LaTeXML made a list of its own from the `.bib`
+  file, so “[7]” could be another work on the page than in the PDF, and nothing said so. A numbered list now also shows
+  the numbers the text cites. Some had the authors and the year instead. The `.bib` file is then not read, which on a
+  long paper could use up the memory. When LaTeXML cannot read the compiled list, it makes its own as before.
 - A LaTeX or Word file that cannot be converted gives its pages back the same day, so that the PDF the message asks for can
   still be uploaded. A LaTeX project of 60 pages that stopped on an unsupported package used 60 pages of the day, and its
   PDF used them again. A file that ran out of time or memory, or took over two minutes, still counts, because the daily

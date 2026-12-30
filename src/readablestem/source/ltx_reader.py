@@ -1971,6 +1971,41 @@ def link_internal(
             cell.links.append(Link(kind="internal", start=start, end=end, target_id=target))
 
 
+_OWN_LABEL = re.compile(r"\[[^\[\]]*\]|\W*\d+\w?\W*")
+
+
+def _number_references(body: Node) -> None:
+    """Give each entry of a reference list the number the text cites it by. LaTeXML 0.8.8 labels
+    the entries of a compiled list "Agrawal et al. [2023]" in natbib's numbered styles too (its
+    binding compares the style with a misspelt name) while the text cites "[27]", and nothing
+    on the page said which entry that is. A list is numbered when most of the numbers it is
+    cited by are the entry's place in it; in an author-year style they are years. A label that
+    is one bracket or one number ("[5]", "[2b]") is the author's own and stays."""
+    cited: dict[str, list[str]] = {}
+    for cite in body.iter():
+        if "ltx_cite" in _classes(cite):
+            for link in cite.iter():
+                if (words := _squash(_itertext(link))).isdigit():
+                    cited.setdefault((link.get("href") or "").removeprefix("#"), []).append(words)
+    for references in body.iter():
+        if "ltx_biblist" not in _classes(references):
+            continue
+        entries = [n for n in _children(references) if "ltx_bibitem" in _classes(n)]
+        at_place = [
+            words == str(place)
+            for place, entry in enumerate(entries, 1)
+            for words in cited.get(entry.get("id") or "", ())
+        ]
+        if 2 * sum(at_place) <= len(at_place):
+            continue
+        for place, entry in enumerate(entries, 1):
+            label = next((n for n in _children(entry) if "ltx_tag" in _classes(n)), None)
+            if label is not None and not _OWN_LABEL.fullmatch(_squash(_itertext(label))):
+                for part in list(label):
+                    label.remove(part)
+                label.text = f"[{place}]"
+
+
 def read(xhtml: bytes, project: Path, graphics: dict[str, str] | None = None) -> Reading:
     """The document in LaTeXML's `xhtml` (no DOCTYPE; `ReadError` when it is not usable).
     `graphics`: `graphics_of` the XML of the same run."""
@@ -1989,6 +2024,7 @@ def read(xhtml: bytes, project: Path, graphics: dict[str, str] | None = None) ->
         raise ReadError("no body")
     in_formula = {id(n) for m in body.iter() if _local(m.tag) == "math" for n in m.iter()}
     error_nodes = [n for n in body.iter() if "ltx_ERROR" in _classes(n)]
+    _number_references(body)
     reader.walk(body)
     link_internal(
         reader.out.elements, reader.ids, reader.refs, reader.cell_refs, reader.out.fixes,

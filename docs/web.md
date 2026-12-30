@@ -236,9 +236,10 @@ source only while the sandbox probe passes. The way through it:
 
 The conversion child checks the same bytes again and does not trust the first answer. Then LaTeXML's
 output becomes elements (`source/ltx_reader.py`): equations are exact, figures go through the
-ordinary figure step. A source that would lose content outside a formula stops the job with a
-message naming the files or commands, and nothing partial is kept. A formula LaTeXML could not read
-is a decision for the person.
+ordinary figure step. The reference list is the project's compiled `.bbl` when that holds every
+entry the text cites and LaTeXML can read it, else one LaTeXML makes from the `.bib`. A source that
+would lose content outside a formula stops the job with a message naming the files or commands, and
+nothing partial is kept. A formula LaTeXML could not read is a decision for the person.
 
 ### Several files in one upload
 
