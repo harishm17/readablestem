@@ -106,6 +106,37 @@ def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
         assert {words.split(" (")[0] for _, words in listed(entries)} == {"A. Abel", "Z. Zorn"}
 
 
+def test_a_list_for_each_part_and_a_list_numbered_by_hand_keep_their_entries_and_numbers():
+    """LaTeXML makes a part's own list only from the `.bib`; a number typed by hand is the one the
+    text cites, also where it is not the entry's place."""
+    entry = "\\bibitem{}{{{}}} {}.\n"
+    compiled = "\\begin{{thebibliography}}{{9}}\n{}\\end{{thebibliography}}\n"
+
+    def listed(files: dict[str, str]) -> list[tuple[str | None, str]]:
+        blob = envelope.wrap("zip", "p.zip", None, make_zip(files))
+        result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+        items = [e for e in result.elements if e.kind is Kind.LIST_ITEM]
+        return [(e.list_marker, (e.text or "").split(" (")[0].rstrip(".")) for e in items]
+
+    parts = (
+        "\\documentclass{article}\\usepackage{bibunits}\\begin{document}\nFirst \\cite{a}.\n"
+        "\\bibliographystyle{plain}\\bibliography{refs}\n"
+        "\\begin{bibunit}[plain]Then \\cite{a}.\n\\putbib[refs]\\end{bibunit}\n\\end{document}\n"
+    )
+    refs = "@article{a, author={Ada Abel}, title={On sets}, journal={J}, year=1990}\n"
+    files = {
+        "main.tex": parts,
+        "refs.bib": refs,
+        "main.bbl": compiled.format("\\bibitem{a} Abel.\n"),
+    }
+    assert listed(files) == [("[1]", "A. Abel"), ("[1]", "A. Abel")]
+
+    typed = [("[1]", "Abel"), ("[2]", "Bohr"), ("[2b]", "Cantor"), ("[3]", "Dirac")]
+    entries = "".join(entry.format(label, name, name) for label, name in typed)
+    text = "\\documentclass{article}\\begin{document}\n\\cite{Abel}, \\cite{Bohr}, \\cite{Dirac}.\n"
+    assert listed({"main.tex": f"{text}{compiled.format(entries)}\\end{{document}}\n"}) == typed
+
+
 def test_a_quote_or_quotation_environment_is_a_block_quotation_and_verse_is_not():
     result = convert("quotes")
     roles = {e.text.split(",")[0].split(".")[0]: e.role for e in result.elements if e.text}

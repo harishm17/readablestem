@@ -1971,12 +1971,16 @@ def link_internal(
             cell.links.append(Link(kind="internal", start=start, end=end, target_id=target))
 
 
+_OWN_LABEL = re.compile(r"\[[^\[\]]*\]|\W*\d+\w?\W*")
+
+
 def _number_references(body: Node) -> None:
     """Give each entry of a reference list the number the text cites it by. LaTeXML 0.8.8 labels
     the entries of a compiled list "Agrawal et al. [2023]" in natbib's numbered styles too (its
     binding compares the style with a misspelt name) while the text cites "[27]", and nothing
     on the page said which entry that is. A list is numbered when most of the numbers it is
-    cited by are the entry's place in it; in an author-year style they are years."""
+    cited by are the entry's place in it; in an author-year style they are years. A label that
+    is one bracket or one number ("[5]", "[2b]") is the author's own and stays."""
     cited: dict[str, list[str]] = {}
     for cite in body.iter():
         if "ltx_cite" in _classes(cite):
@@ -1996,7 +2000,7 @@ def _number_references(body: Node) -> None:
             continue
         for place, entry in enumerate(entries, 1):
             label = next((n for n in _children(entry) if "ltx_tag" in _classes(n)), None)
-            if label is not None and str(place) not in re.findall(r"\d+", _itertext(label)):
+            if label is not None and not _OWN_LABEL.fullmatch(_squash(_itertext(label))):
                 for part in list(label):
                     label.remove(part)
                 label.text = f"[{place}]"

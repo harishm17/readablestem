@@ -310,17 +310,20 @@ def replaced_databases(texts: dict[str, str], main: str) -> list[str]:
     entry of the databases that a `.tex` file cites. LaTeXML 0.8.8 reads a `.bbl` only when a
     `.bib` is missing; else it makes a list of its own, in an order and with labels that are
     not the ones the PDF prints, so "[7]" named another work on the page than in class. When
-    the `.bbl` is older than the text (a cited entry is not in it), nothing is replaced."""
+    the `.bbl` is older than the text (a cited entry is not in it), nothing is replaced; nor
+    when each part has its own list (chapterbib, bibunits' `\\putbib`), which LaTeXML makes only
+    from the `.bib`. Keys are compared in lower case, as BibTeX and LaTeXML do."""
     compiled = lint.strip_comments(texts.get(str(PurePosixPath(main).with_suffix(".bbl")), ""))
-    if "\\bibitem" not in compiled:
+    if "\\bibitem" not in compiled or "chapterbib" in loaded_packages(texts):
         return []
     databases = [path for path in texts if path.lower().endswith(".bib")]
-    entries = {key for path in databases for key in _BIB_KEY.findall(texts[path])}
-    unlisted = entries - {key.strip() for key in _BRACED.findall(compiled)}
+    entries = {key.lower() for path in databases for key in _BIB_KEY.findall(texts[path])}
+    unlisted = entries - {key.strip().lower() for key in _BRACED.findall(compiled)}
     for path, text in texts.items():
         if path.lower().endswith((".tex", ".ltx")):
-            words = _ARGUMENT.finditer(lint.strip_comments(text))
-            if any(word[1].strip() in unlisted for word in words):
+            clean = lint.strip_comments(text)
+            words = _ARGUMENT.finditer(clean)
+            if "\\putbib" in clean or any(w[1].strip().lower() in unlisted for w in words):
                 return []
     return databases
 
