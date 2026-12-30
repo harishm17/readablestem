@@ -2042,6 +2042,7 @@ class Worker:
                 for known, page in zip(looks, pair, strict=True):
                     known.update([page] if page else [])
                 if time.monotonic() > until or attempt.cancelled.is_set():
+                    log_event(logger, "carry_pages_stopped", job_id=attempt.claim.job_id)
                     return {}
                 if time.monotonic() - beaten >= self.lease_s / 12:  # a Cancel is seen soon
                     self._beat(attempt)
@@ -2053,7 +2054,7 @@ class Worker:
             logger,
             "carry_pages_drawn",
             job_id=attempt.claim.job_id,
-            pages=sum(map(len, pages)),
+            pictures=sum(map(len, pages)),
             ms=round((time.monotonic() - began) * 1000),
         )
         return carry_places.same_pages(*looks)

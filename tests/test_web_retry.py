@@ -539,6 +539,11 @@ def test_checks_the_service_did_not_answer_are_said_and_the_file_is_whole(site):
     assert done.status_code == 303
     shown = text_of(site.browser.get(page).text)
     assert "the last check of page 1 did not run. Compare this page with the original" in shown
+    # What it links to has the converted page beside the PDF, with nothing left to answer too.
+    link = re.search(r'<a href="([^"]+)">Compare this page', site.browser.get(page).text)
+    assert link is not None
+    opened = text_of(site.browser.get(unescape(link[1])).text)
+    assert "The block slides down the slope" in opened and "Your PDF, page 1" in opened
 
 
 @pytest.mark.parametrize(

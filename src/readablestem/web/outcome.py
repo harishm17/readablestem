@@ -544,7 +544,7 @@ def missed_checks(result_json: Mapping[str, Any] | None) -> tuple[str, str, str]
     said = f"Because of a temporary service problem, {' and '.join(parts)} did not run."
     one, many = ("this page", "these pages") if pages else ("this figure", "these figures")
     them = "these" if pages and figures else _plural(len(pages or figures), one, many)
-    place = f"page={pages[0] + 1}#page-view" if pages else f"item={figures[0]}"
+    place = f"mode=page&page={pages[0] + 1}#decision-title" if pages else f"item={figures[0]}"
     return said, f"Compare {them} with the original", place
 
 
