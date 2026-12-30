@@ -217,6 +217,8 @@ answers 503.
 
 - **Pandoc runs as a separate program and is never linked**, because it is under the GPL
   ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+- Words in another language than the document's say so on themselves (`_mark_languages`), since pandoc drops the language of a
+  paragraph, an item or a cell. Program code does not.
 - It runs without the app's keys in its environment, in a private folder, with limits on time, memory and output, and two at a
   time.
 - Afterwards the equations in the Word file are counted. One Word cannot hold is written in words with a sentence that says so.
