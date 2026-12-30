@@ -212,9 +212,10 @@ def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
     assert still_hang and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
 
 
-def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
+@pytest.mark.parametrize("sent", [3, 5])  # (the parser itself stops at the fourth)
+def test_more_files_than_allowed_is_refused_whole(web, monkeypatch, sent):
     monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
-    files = [(f"f{n}.pdf", make_pdf(1)) for n in range(3)]
+    files = [(f"f{n}.pdf", make_pdf(1)) for n in range(sent)]
     response = send(web.alice, files)
     assert response.status_code == 400
     assert "more than 2 files" in text_of(response.text)

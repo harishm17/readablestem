@@ -309,9 +309,13 @@ process dies the lease ends and another worker takes the job. After three such e
 because a file that kills its worker would do it for ever.
 
 `web/fair_queue.py` decides which job is next: people take turns, so a person with twenty files does
-not hold up a person with one. Two long documents never run together, a LaTeX or Word source runs
-alone, and a second job starts beside another only while there is memory and money for both
-(`web/free_memory.py`).
+not hold up a person with one. Two long documents never run together, and a second job
+starts beside another only while there is memory and money for both (`web/free_memory.py`).
+
+A Word source runs alone, because pandoc needs its threads. A LaTeX source of at most 5 pages
+(`LATEX_BESIDE_PAGES`) may run beside a PDF. A longer one runs alone: LaTeXML has two minutes by the
+clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX sources never run
+together, because LaTeXML runs once at a time on the machine.
 
 A job has a time limit that grows with its pages and with the calls it may make
 (`job_time_limit_s`). The workers also run the hourly purge and, when idle, make files of older
