@@ -138,6 +138,7 @@ from readablestem.web.reading_chips import (
     other_reading_for,
     slip_notes,
 )
+from readablestem.web.retention import keep_offer, keep_words, review_line
 from readablestem.web.review import (
     GROUP_KINDS,
     MAX_LATEX_CHARS,
@@ -1997,6 +1998,13 @@ def split_page(
     shown = panel.item.element_id if panel.item is not None else None
     context |= review_context(request, builder.job_id, user, builder.result, shown, flashes)
     context["remember_item"] = panel.decision_key or shown
+    # When the answers are deleted, under a question while some are open, for the owner. Not
+    # after a refused save: the button would leave the page and what was typed on it.
+    if at and open_count and builder.view.is_owner and invalid is None:
+        mode, until = builder.view.retention_mode, builder.view.retain_until
+        context["retention_line"] = review_line(get_ctx(request).settings, mode, until)
+        context |= keep_words(keep_offer(mode, until))
+        context["keep_item"] = at
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
     return response

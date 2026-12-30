@@ -802,6 +802,7 @@
     {% else %}{{ heading_body(panel) }}{% endif %}
     {{ details_fold(panel) }}
     {{ last_line(panel) }}
+    {% if job.is_owner %}{% include "_job_retention.html" %}{% endif %}
     {# T3-5, T3-16: the page's tools, when a link asked for them or a form of theirs was refused. #}
     {% if tools and tools.opens %}{% include "_page_tools.html" %}{% endif %}
     {% endif %}

@@ -2,6 +2,8 @@
 
 ## After pipeline 0.5.46
 
+- The review says when the document and its answers will be deleted, under the question while some are open, with “Keep for
+  7 days” beside it. Only the owner sees it. The time itself has not changed.
 - “Next document that needs you” at the end of a review also leads to documents shared with the person to review, after
   their own. A colleague who reviews a whole course goes from one document to the next without going back to the list.
 - Back to My documents from a document names the chosen file again, not an upload that is over.

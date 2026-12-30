@@ -7,12 +7,15 @@
    when the button would change nothing. The time slides: it runs from the owner's last work
    on the document, not from the upload, and what people the document is shared with do never
    moves it (routes/job_access.py `restart_owner_clock`). The opt-in 30 days run from upload and do
-   not move at all. #}
+   not move at all.
+   Under a question of the review too (review_split.html), with `review_line` as the sentence;
+   `keep_item` is then the question to come back to. #}
 {% if job.is_owner and not job.is_sample and retention_line|default("") %}
 <div class="retention-line" id="retention-line">
   <p>{{ retention_line }}</p>
   {% if keep_until|default(none) %}
   {% call form("job.keep", "/jobs/" ~ job.id ~ "/keep", {"class": "inline-form"}) %}
+    {% if keep_item|default("") %}<input type="hidden" name="item" value="{{ keep_item }}">{% endif %}
     <button type="submit" class="button-secondary button-small" aria-describedby="keep-result">{{ keep_label }}</button>
     <span class="hint" id="keep-result">{{ keep_hint }}</span>
   {% endcall %}
