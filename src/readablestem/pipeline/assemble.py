@@ -1632,10 +1632,12 @@ class _Renderer:
         return run, i
 
     def list_goes_on(self, ordered: list[Element], start: int) -> bool:
-        """Is the next element after the equations from `start` on a list item?"""
+        """Is the next element after the equations from `start` on an item of the same list?"""
         for element in ordered[start:]:
             if element.kind is not Kind.EQUATION:
-                return element.kind is Kind.LIST_ITEM
+                # (a list after the equations; an inner one stays in its item, as in `run_of`)
+                own = element.list_start and not _depth(element)
+                return element.kind is Kind.LIST_ITEM and not own
         return False
 
     def medium_note(self, element: Element) -> list[str]:

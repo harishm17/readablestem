@@ -246,6 +246,25 @@ AS_IN_THE_PDF = {
         ["Q2) Two", "(i) Three", "[1] Abel.", "[Bo13] Bohr.", "See [1] and [Bo13]."],
         [],
     ),
+    "blocks in items": (
+        "\\documentclass{article}\\begin{document}\\begin{enumerate}\\item One\n"
+        "\\begin{itemize}\\item Two\n\nMore.\n\\[x=1\\]\\item Three\\end{itemize}\n"
+        "\\begin{description}\\item[Four] is.\n\nMore.\\end{description}\\item Five\n"
+        "\\end{enumerate}\n\\begin{enumerate}\\item Six\\end{enumerate}\\[y=2\\]\n"
+        "\\begin{enumerate}\\item Seven\\end{enumerate}\n"
+        "\\begin{description}\\item[Eight] is.\n\nMore.\\end{description}\n"
+        "\\begin{description}\\item[Nine] is.\\end{description}\\end{document}\n",
+        ["More.Five"],
+        [None, None],
+    ),
+    # words that wait for the block they open: a term, then a theorem's title, then a proof's
+    "terms and titles in a row": (
+        "\\documentclass{article}\\usepackage{amsthm}\\newtheorem{theorem}{Theorem}\n"
+        "\\begin{document}\\begin{description}\\item[Compactness] \\begin{theorem}[Tychonoff]\n"
+        "\\begin{proof}By nets.\\end{proof}\\end{theorem}\\end{description}\\end{document}\n",
+        ["Compactness Theorem 1 (Tychonoff). Proof. By nets."],
+        [],
+    ),
     # LaTeXML ends the lines of a long formula with `%`; what `\phantom` holds is not printed
     "long formula in a cell, phantoms": (
         "\\documentclass{article}\\begin{document}\\begin{tabular}{ll}a & b\\\\ it is "
@@ -272,6 +291,19 @@ AS_IN_THE_PDF = {
 }
 
 
+# What stands inside what on the page, the tags without their attributes: a block of an item stays
+# in it, and the list goes on after it; a list after a list, or after a display, is one of its own
+NESTED = {
+    "algorithm, algpseudocode": r"It gets smaller\.</p></li><li><span>3:",
+    "blocks in items": (
+        r"<ol><li>One<ul><li>Two<p>More\.</p><div>.*?</div></li><li>Three</li></ul>"
+        r"<dl><dt>.*?Four.*?</dt><dd>is\.<p>More\.</p></dd></dl></li><li>Five</li></ol>"
+        r"\s*<ol><li>Six</li></ol>\s*<div>.*?</div>\s*<ol><li>Seven</li></ol>"
+        r"\s*<dl><dt>.*?Eight.*?<p>More\.</p></dd></dl>\s*<dl><dt>.*?Nine"
+    ),
+}
+
+
 @pytest.mark.parametrize("name", AS_IN_THE_PDF)
 def test_numbers_dates_and_citations_are_those_of_the_pdf(name):
     source, expected, equations = AS_IN_THE_PDF[name]
@@ -283,8 +315,7 @@ def test_numbers_dates_and_citations_are_those_of_the_pdf(name):
     for text in expected:
         assert any(text.replace("DATE", day) in words for day in days), (text, words)
     assert [e.equation_label for e in result.elements if e.kind is Kind.EQUATION] == equations
-    if name == "algorithm, algpseudocode":  # a step after a second paragraph stays in its block
-        assert re.search(r"It gets smaller\.</p></li><li[^>]*><span[^>]*>3:", result.html)
+    assert re.search(NESTED.get(name, ""), re.sub(r"<(\w+)[^>]*>", r"<\1>", result.html))
 
 
 def test_a_list_for_each_part_and_a_list_numbered_by_hand_keep_their_entries_and_numbers():

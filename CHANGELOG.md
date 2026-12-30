@@ -48,6 +48,11 @@
 - The reference list of a LaTeX document shows the mark of each entry (“[12]”, “[ABC12]”). The text cited “[12]”, but no
   entry said which one it was. Other lists have their marks too: a letter or word that the author put in place of a bullet
   (“a)”), and the numbers of a list in a `\parbox`. All exports and Listen have them. PDFs had them before.
+- In a LaTeX document everything an item of a list holds stays in it: its second paragraph, displayed formulas, tables,
+  code, pictures and lists, also under a term of a `description`. The list ended at such a block, and the items after it
+  were another list, sometimes at another depth. Two lists in a row are two lists, also with a formula between them.
+- In a LaTeX document a term of a `description` that is followed at once by a theorem or a proof is on the page. It was
+  lost, and nothing said so. The title of a theorem that opens with another theorem or a proof was lost too.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person

@@ -443,7 +443,8 @@ class _Reader:
         self.loose: list[Node] = []
         # inside `\\begin{verse}` or an author block: line ends are kept (a "break" run)
         self.keep_lines = False
-        self.in_steps = False  # inside the lines of an algorithm (`bindings/rstem-algorithms`)
+        # how many list items and definitions the next element stands in (`Element.item_level`)
+        self.inside = 0
         self.lead: _Lead | None = None  # the next element is it, or opens with it (`_paragraph`)
         self.pictured: set[str] = set()  # figure elements made from a picture
         self.coloured = 0  # passages printed in a colour of their own (counted, not kept)
@@ -483,6 +484,10 @@ class _Reader:
             raise ReadError("too many elements")
         self._end_lead()  # no paragraph took it: it stands before what comes next
         self.counter += 1
+        if kind is Kind.LIST_ITEM:
+            fields["list_level"] = self.inside + 1
+        elif self.inside and fields.get("display") != "inline":
+            fields["item_level"] = self.inside
         page = self.chars // CHARS_PER_PAGE
         element = Element(
             id=f"p{page + 1}-e{self.counter}",
@@ -534,7 +539,7 @@ class _Reader:
         # a picture in it that no rule made a figure of follows it as a figure of its own
         self.loose.extend(self._pictures_in(node))
         self._flush_pictures()
-        self._deferred_items(False, 1)
+        self._deferred_items(False)
 
     def _pictures_in(self, node: Node) -> list[Node]:
         """The pictures under `node` (outermost ones: an `svg` inside an `ltx_picture` is one
@@ -593,7 +598,7 @@ class _Reader:
             self._paragraph(node)
             return True
         if tag in ("ul", "ol") or classes & {"ltx_itemize", "ltx_enumerate", "ltx_biblist"}:
-            self._list(node, 1)
+            self._list(node)
             return True
         if tag == "dl" or "ltx_description" in classes:
             self._description(node, depth)
@@ -693,10 +698,16 @@ class _Reader:
     def _theorem(self, node: Node, depth: int) -> None:
         for child in _children(node):
             if _local(child.tag).startswith("h") and "ltx_runin" in _classes(child):
-                self.lead = _Lead(child)
+                self._wait(child)
             else:
                 self.walk(child, depth + 1)
         self._end_lead()
+
+    def _wait(self, words: Node, *, term: bool = False) -> None:
+        """`words` open the next block. A title or a term that waits already is written first (a
+        term and then a theorem's title): this is the only place that sets `self.lead`."""
+        self._end_lead()
+        self.lead = _Lead(words, term)
 
     def _end_lead(self) -> None:
         """A title or a term that no paragraph took is a paragraph of its own."""
@@ -722,6 +733,7 @@ class _Reader:
             self._add_words(element, *self._inline_text(node, element, skip_tags=skip_tags))
             if lead is not None and lead.term and 0 < opened < len(element.text or ""):
                 element.term_end = opened
+                self.inside += 1  # until the next term (`_description`)
         if not element.text:  # nothing to write (only a picture, or what this step hides)
             self._drop(element)
         self._flush_pictures()
@@ -921,16 +933,32 @@ class _Reader:
 
     # ------------------------------------------------------------------ lists
 
-    def _list(self, node: Node, level: int) -> None:
+    def _list(self, node: Node) -> None:
         items = [c for c in _children(node) if _local(c.tag) == "li"]
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
         ordered = ordered or _loses_marks(items)
-        kept, self.in_steps = self.in_steps, self.in_steps or "ltx_steps" in _classes(node)
+        first = len(self.out.elements)
         for item in items:
-            self._item(item, ordered, level)
-        self.in_steps = kept
+            self._item(item, ordered)
+        self._starts(first)
 
-    def _item(self, node: Node, ordered: bool, level: int) -> None:
+    def _starts(self, first: int) -> None:
+        """The list (a `description` too) written from `first` on is one of its own when a list,
+        or a list and then a display, stands right before it in the same place
+        (`Element.list_start`)."""
+        elements = self.out.elements
+        if first == len(elements):
+            return
+        for before in reversed(elements[:first]):
+            entry = before.term_end is not None and (before.item_level or 0) == self.inside
+            if entry or before.list_level == self.inside + 1:
+                elements[first].list_start = True
+                return
+            deeper = (before.list_level or before.item_level or 0) > self.inside
+            if not deeper and before.kind is not Kind.EQUATION:
+                return
+
+    def _item(self, node: Node, ordered: bool) -> None:
         """A list item: its marker, the words that open it, then its other blocks in order."""
         self.read.add(id(node))
         tag: Node | None = None
@@ -940,8 +968,8 @@ class _Reader:
                 tag = child
             else:
                 body.append(child)
-        element = self._new(Kind.LIST_ITEM, text="", list_ordered=ordered, list_level=level)
-        first = len(self.out.elements)
+        element = self._new(Kind.LIST_ITEM, text="", list_ordered=ordered)
+        self.inside += 1
         if tag is not None:
             element.list_marker = self._inline_text(tag, element, spoken=True)[0] or None
         blocks = _item_blocks(body)
@@ -951,36 +979,35 @@ class _Reader:
             self._add_words(element, *self._inline_text(opening, element, skip_tags=tags))
         self._tie(node, element, below=False)
         self._flush_pictures()  # a picture in the item follows it
-        self._deferred_items(ordered, level)
+        self._deferred_items(ordered)
         for block in blocks:
             if _is_list(block):
-                self._list(block, level + 1)
+                self._list(block)
             else:
                 self.walk(block, 1)
+        self.inside -= 1
         self._tie(node, element)  # what no element made in the item holds
-        if self.in_steps:
-            # a formula or a second paragraph stands inside its step: later lines keep their depth
-            for made in self.out.elements[first:]:
-                if made.kind is not Kind.LIST_ITEM and made.display != "inline":
-                    made.item_level = made.item_level or level
 
-    def _deferred_items(self, ordered: bool, level: int) -> None:
+    def _deferred_items(self, ordered: bool) -> None:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`
         items inside the paragraph: each is an item of its own, in order."""
         while self.deferred:
             item = self.deferred.pop(0)
-            self._item(item, ordered or _loses_marks([item]), level)
+            self._item(item, ordered or _loses_marks([item]))
 
     def _description(self, node: Node, depth: int) -> None:
         """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
-        follow the term, then the other blocks in order."""
+        follow the term, then the other blocks in order, inside that entry."""
+        outside, first = self.inside, len(self.out.elements)
         for child in _children(node):
             if _local(child.tag) == "dt":
-                self._end_lead()
-                self.lead = _Lead(child, term=True)
+                self.inside = outside
+                self._wait(child, term=True)
             else:
                 self.walk(child, depth + 1)
         self._end_lead()
+        self.inside = outside
+        self._starts(first)
 
     def _listing(self, node: Node) -> None:
         # A line of a `listings` listing ends in its own newline; joining them again would
@@ -1142,13 +1169,13 @@ class _Reader:
         """A table too large for a grid: one list item per row, its cells joined by " | ", each
         read as running text (a formula is an equation of the item; links and bold, italic and
         code runs are kept). It is no longer a table: a required notice (`FLATTENED_NOTICE`)."""
-        before = self.counter
+        before, first = self.counter, len(self.out.elements)
         for row in (r for r in node.iter() if _local(r.tag) == "tr"):
             pictured = {id(c) for c in _children(row) if any(_is_picture(n) for n in c.iter())}
             cells = [c for c in _children(row) if id(c) in pictured or _squash(self._plain(c))]
             if not cells:
                 continue
-            item = self._new(Kind.LIST_ITEM, text="", list_ordered=False, list_level=1)
+            item = self._new(Kind.LIST_ITEM, text="", list_ordered=False)
             pieces: list[str] = []
             spans: list[Span] = []
             shown = 0
@@ -1170,6 +1197,7 @@ class _Reader:
                 if "ltx_ERROR" in _classes(inner):
                     self._mark(inner, item)
         self.tables_flattened += self.counter > before
+        self._starts(first)
 
     # ------------------------------------------------------------------ figures
 
