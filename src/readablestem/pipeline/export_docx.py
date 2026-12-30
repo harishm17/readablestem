@@ -448,7 +448,8 @@ def _mark_shapes(math: _Node, token: str) -> None:
     Word file. The version the image has writes scripts before a symbol (a nuclide's numbers) and
     the symbol as nothing: they are scripts on an empty base and on the symbol. Word's matrices
     have no lines, so a line between two columns or rows (an augmented
-    matrix, a sum over its total) is a column or a row of line characters."""
+    matrix, a sum over its total) is a column or a row of line characters. A degree sign would be
+    a raised ring on an empty base ("30 raised to the composed with power"): as text it stays."""
 
     def row(tag: str, children: list[_Node | str]) -> _Node:
         made = _Node(tag, {}, children)
@@ -459,7 +460,9 @@ def _mark_shapes(math: _Node, token: str) -> None:
 
     for node in list(math.walk()):
         kids = [n for n in node.children if isinstance(n, _Node)]
-        if node.tag == "menclose":
+        if node.tag in ("mi", "mo") and "\u00b0" in _text(node):
+            node.tag = "mtext"
+        elif node.tag == "menclose":
             notation = node.attrs.get("notation", "").split()
             lines = "".join(str(i) for i, name in enumerate(_STRIKES) if name in notation)
             if not lines:

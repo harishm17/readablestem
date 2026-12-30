@@ -414,22 +414,25 @@ def test_kept_line_ends_and_an_algorithm_with_maths_are_written_as_lines():
 
 def test_a_formula_means_in_word_what_it_means_on_the_page():
     r"""What pandoc loses of a formula: "5 choose 2" was 5 divided by 2, the line of an augmented
-    matrix was gone, and a nuclide was empty (with the version the image has)."""
+    matrix was gone, a nuclide was empty (with the version the image has), and a degree sign was a
+    raised ring on nothing."""
     formulas = [
         r"\frac{\binom{5}{2}}{\binom{\frac{1}{2}}{k}}",
         r"\left[\begin{array}{c|c}1&2\\ \hline 3&4\end{array}\right]",
         r"{}^{14}_{6}\mathrm{C}",
     ]
-    body = "".join(f"<p>{safe_latex_to_mathml(f)}</p>" for f in formulas)
+    degrees = "<math><mrow><mn>30</mn><mi>\u00b0</mi></mrow></math>"
+    body = "".join(f"<p>{m}</p>" for m in [*map(safe_latex_to_mathml, formulas), degrees])
     html = f'<html lang="en"><head><title>T</title></head><body><main>{body}</main></body></html>'
     word = open_docx(ed.export_docx(html).data)
-    choose, matrix, nuclide = word.element.body.iter(f"{M}oMath")
+    choose, matrix, nuclide, angle = word.element.body.iter(f"{M}oMath")
     kinds = [f.find(f"{M}fPr/{M}type").get(f"{M}val") for f in choose.iter(f"{M}f")]
     assert kinds == ["bar", "noBar", "noBar", "bar"]
     assert "".join(choose.itertext()) == "5212k"
     rows = [["".join(e.itertext()) for e in r] for r in matrix.iter(f"{M}mr")]
     assert rows == [["1", "|", "2"], ["\u2015"] * 3, ["3", "|", "4"]]
     assert "".join(nuclide.itertext()).replace("\u200b", "") == "614C"
+    assert "".join(angle.itertext()) == "30\u00b0"
 
 
 def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():

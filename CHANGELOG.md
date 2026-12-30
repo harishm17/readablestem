@@ -13,6 +13,9 @@
 - In a new version whose pages moved, a corrected paragraph and an answered heading or paragraph stay on the right page
   where several pages say the same words (“Answer”, “Exercises”). The words around them decide first, and then the page
   number. Numbered labels (“Problem 2”) that change with the pages can still mislead it, as before.
+- In the Word file a degree sign in a formula is a degree sign. It was a raised ring on an empty place, which LibreOffice
+  shows as an empty box and a screen reader can read as “composed with”. A Word file that was already downloaded or kept
+  stays as it is.
 - An update of the server in the last seconds of a new version no longer drops the answers to formulas inside a line. The
   next server does that last step again from the replies it already has, at no cost.
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a
