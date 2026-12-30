@@ -11,8 +11,8 @@ the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega r
 - the keyboard flow (BW11): the decision in five Tab stops or fewer from the top, focus on
   the next decision after one, Undo one Shift+Tab away and focus back after it;
 - the edit checked while typing: debounced, said in the field's live region;
-- what was typed survives the session ending, sign-in comes back to the decision, and the
-  draft is forgotten once saved or on Sign out.
+- what was typed survives the session ending and a save that was refused, sign-in comes back
+  to the decision, and the draft is forgotten once saved or on Sign out.
 
 Run with: uv run pytest -m browser tests/test_web_review_ux_browser.py
 """
@@ -253,6 +253,37 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
     assert alt_field(page).input_value() == ALT
+    context.close()
+
+
+def test_typed_text_of_a_refused_save_stays_until_it_is_saved(site, browser, job):
+    """Refused for a mistake, or because the item was answered in another tab: the text is on
+    the page that says so, and still there after another page and after "Reload this page"."""
+    context, page = open_page(browser, site)
+    url = f"{site.base}/jobs/{job}/review?item=p1-e6"
+    save = page.get_by_role("button", name="Save changes (figure 1)")
+    page.goto(url)
+    alt_field(page).fill("graph-final.png")
+    save.click()
+    page.get_by_role("heading", name="There is a problem").wait_for()
+    page.goto(f"{site.base}/help/review")
+    page.goto(url)
+    assert alt_field(page).input_value() == "graph-final.png"
+
+    alt_field(page).fill(ALT)
+    other = context.new_page()
+    other.goto(url)
+    alt_field(other).fill("A road from a house to a school.")
+    other.get_by_role("button", name="Save changes (figure 1)").click()
+    other.wait_for_url(re.compile(r"item=p1-e3"))
+    save.click()
+    page.get_by_role("link", name="Reload this page").click()
+    page.wait_for_url(re.compile(r"item=p1-e6"))
+    assert alt_field(page).input_value() == ALT
+    save.click()
+    page.wait_for_url(re.compile(r"item=p1-e3"))
+    page.goto(url)
+    assert page.locator(".kept-draft").count() == 0
     context.close()
 
 

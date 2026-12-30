@@ -1878,6 +1878,8 @@ def split_page(
         selected = {fix.element_id}
     else:
         selected = {f.element_id for f in decision.fixes} if decision is not None else set()
+        if change in builder.elements:  # a line to change, asked for without its page
+            number = builder.elements[change].page + 1
     if shown_fix is not None:
         panel.home_page = builder.page_of(shown_fix) or number
     if place is not None and place.notice.element_id:
@@ -1986,6 +1988,12 @@ def split_page(
         and flashes[-1].get("undo", True) is not False
         and undo_offer(request, builder.job_id, user, builder.version),
         "undo_of_edit": bool(notice) and flashes[-1].get("edit") is True,
+        # The write added a picture or an equation: only then are the edges and the alt text typed
+        # for one on this page saved (an answer can lead to a page where they still wait).
+        "added": bool(notice)
+        and flashes[-1].get("edit") is True
+        and target in builder.elements
+        and builder.elements[target].kind in {Kind.FIGURE, Kind.EQUATION},
         # The item the last decision saved (app.js forgets a kept draft of it).
         "saved_target": target if ELEMENT_ID.match(target) else "",
         # ... unless it was an Undo: then what was typed for it comes back as a draft.
