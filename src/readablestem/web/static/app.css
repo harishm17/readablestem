@@ -433,6 +433,8 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 /* minmax(0, ...), not 1fr: a 1fr column never shrinks below its content's min-content
    width, so a wide equation would widen the page instead of scrolling in its own box. */
 @media (max-width: 48rem) { .fix-body { grid-template-columns: minmax(0, 1fr); } }
+/* A long formula in a figure's description, as in the student file (pipeline/student_sheet.py). */
+.equation-scroll { display: inline-block; max-width: 100%; vertical-align: middle; overflow: auto hidden; }
 .crop { margin: var(--space-2) 0; }
 .crop img { max-width: 100%; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
 .crop figcaption { color: var(--ink-muted); font-size: var(--step--1); }

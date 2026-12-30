@@ -207,10 +207,10 @@ CORE = "".join(CORE_PARTS)
 # ---------------------------------------------------------------------------------------
 # Screen: the parts a document gets only when it uses them.
 
-# A code block (`pre`) and a definition list.
+# A code block (`pre`: `relative` as `TABLE`'s box) and a definition list.
 CODE = """\
 pre { margin: 0 0 1em; padding: 0.75em 1em; background: #f3f3f3; border: 1px solid #c8c8c8;
-  border-radius: 4px; overflow-x: auto; }
+  border-radius: 4px; overflow-x: auto; position: relative; }
 pre code { font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: pre; }
 @media screen and (prefers-color-scheme: dark) {
@@ -225,8 +225,8 @@ pre code { font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 # the page printed one, is in its words).
 ALGORITHM = """\
 .algorithm { margin: 0 0 1em; padding: 0.75em 1em; background: #f3f3f3; border: 1px solid #c8c8c8;
-  border-radius: 4px; overflow-x: auto; font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo,
-  Consolas, monospace; }
+  border-radius: 4px; overflow-x: auto; position: relative;
+  font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .algorithm ol { list-style: none; margin: 0; padding: 0 0 0 1.5em; }
 .algorithm > ol { padding-left: 0; }
 .algorithm li { white-space: pre-wrap; }
@@ -273,8 +273,10 @@ IMAGE_PAGE = """\
 }
 """
 # A rebuilt table (and only a document that has one).
+# `relative`: a word written for a screen reader only (`.visually-hidden`) scrolls with the table;
+# without it, it stays where the cell would be and makes the page as wide as the table.
 TABLE = """\
-.table-scroll { margin: 1.5em 0; overflow-x: auto; }
+.table-scroll { margin: 1.5em 0; overflow-x: auto; position: relative; }
 table { border-collapse: collapse; }
 caption { caption-side: top; text-align: left; font-weight: 700; padding: 0 0 0.4em; }
 th, td { border: 1px solid #5c5c5c; padding: 0.3em 0.6em; text-align: left;
