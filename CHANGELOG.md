@@ -3,8 +3,8 @@
 ## After pipeline 0.5.46
 
 - In a new version whose pages moved, a corrected paragraph and an answered heading or paragraph stay on the right page
-  where several pages say the same words (“Answer”, “Exercises”). The words around them decide, no longer the page number.
-  Where nothing tells two of them apart, the question is asked again.
+  where several pages say the same words (“Answer”, “Exercises”). The words around them decide first, and then the page
+  number. Numbered labels (“Problem 2”) that change with the pages can still mislead it, as before.
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a
   definition or a figure's description, or where a wide table holds handwriting. The formula or the table slides in its
   own box, as others did. Files already made are made again; nothing is converted again. Render 23.

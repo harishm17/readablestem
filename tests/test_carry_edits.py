@@ -209,7 +209,7 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
-def test_work_on_words_said_on_several_pages_stays_on_its_page_when_a_page_is_put_in_front():
+def test_work_on_words_said_several_times_stays_on_the_line_it_was_done_on():
     def said(*pages: str) -> tuple[DocumentResult, dict[str, bytes]]:
         result, _ = fresh()
         plain = element(result, PLAIN)
@@ -234,6 +234,14 @@ def test_work_on_words_said_on_several_pages_stays_on_its_page_when_a_page_is_pu
     done, report, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
     assert done.items == [(carry_edits.TEXT, "p3-e1")]
     assert report.carried == ["p3-e2"]
+    # Nothing moved, but the earlier file has one more item: a paragraph a person split.
+    lines = ("What is a set?", "Read the text.\nThen answer.", "Answer")
+    old, old_crops = said(*lines)
+    split = page_edits.split_block(old, "p2-e0", "Read the text.\n\nThen answer.")
+    change = page_edits.edit_text(old, "p3-e0", "Answer: a function")
+    new, new_crops = said(*lines)
+    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(split, change))
+    assert sorted(done.items) == [(carry_edits.BLOCK_SPLIT, "p2-e0"), (carry_edits.TEXT, "p3-e0")]
 
 
 # --------------------------------------------------------------------------- pages left out

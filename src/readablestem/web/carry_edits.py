@@ -317,7 +317,8 @@ def _pair(
     for element in new.elements:
         if element.kind in page_edits.TEXT_KINDS:
             said_new[_said(element)].append(element)
-    apart = carry.order_apart(old, new)
+    said = {i: origin.text for i, (_, origin) in was.items() if origin is not None}
+    apart = carry.order_apart(old, new, said)
     pairs = [
         (
             apart(old_id, candidate.id),

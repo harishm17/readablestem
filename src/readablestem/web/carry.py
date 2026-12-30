@@ -278,7 +278,9 @@ def _distance(old: DocumentResult, a: Element, new: DocumentResult, b: Element) 
     return abs(a.page - b.page) * PAGE_WEIGHT + abs(ax - bx) + abs(ay - by)
 
 
-def order_apart(old: DocumentResult, new: DocumentResult) -> Callable[[str, str], float]:
+def order_apart(
+    old: DocumentResult, new: DocumentResult, was: Mapping[str, str] | None = None
+) -> Callable[[str, str], float]:
     """How far an item of the new file stands from the place of an earlier one, by their ids: in
     items, counted from the nearest words before or after both that each file has once (failing
     those, from an end of the file, which says less). Infinite when neither is the same. A page
@@ -286,19 +288,21 @@ def order_apart(old: DocumentResult, new: DocumentResult) -> Callable[[str, str]
 
     def read(result: DocumentResult) -> tuple[list[str], list[str]]:
         items = sorted(result.elements, key=lambda e: e.order)
-        words = (INLINE_MARKER_RE.sub(" ", e.text or "") for e in items)
+        texts = ((was or {}).get(e.id, e.text) if result is old else e.text for e in items)
+        words = (INLINE_MARKER_RE.sub(" ", text or "") for text in texts)
         return [e.id for e in items], [" ".join(w.split()) for w in words]
 
     (old_ids, old_words), (new_ids, new_words) = read(old), read(new)
     counts = Counter(old_words), Counter(new_words)
-    once = {w for w in old_words if w and all(count[w] == 1 for count in counts)}
+    both = {w for w in old_words if w and w in counts[1]}  # not a picture added, a part, a new line
+    once = {w for w in both if all(count[w] == 1 for count in counts)}
 
     def around(ids: list[str], words: list[str]) -> dict[str, list[tuple[str, int]]]:
         found: dict[str, list[tuple[str, int]]] = {i: [] for i in ids}
         for step in (1, -1):
             last, since = "", 0  # an end of the file
             for element_id, said in list(zip(ids, words, strict=True))[::step]:
-                since += 1
+                since += said in both
                 found[element_id].append((last, since))
                 if said in once:
                     last, since = said, 0
