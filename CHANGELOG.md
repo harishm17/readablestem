@@ -2,6 +2,8 @@
 
 ## After pipeline 0.5.46
 
+- In Firefox's dark mode the bars for answered questions and for a conversion show how far they are. The empty part was
+  as pale as the filled part, so a review with nothing answered looked finished.
 - When the model service does not answer for the last check of a page or for the closer look at a figure, the document
   page, the record and its CSV say which pages and how many figures, and to compare them with the original. Before, only
   an optional note on the item said so. The document is finished as before and can be downloaded and shared.
