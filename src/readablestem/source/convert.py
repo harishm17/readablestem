@@ -142,7 +142,8 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str]]:
             (project / "main.tex").write_bytes(data)
         else:
             arc.extract(data, project)
-            for path in lint.left_out(texts):  # a class or package file that fails the lint
+            # class and package files that fail the lint, and databases the author's list replaces
+            for path in (*lint.left_out(texts), *intake.replaced_databases(texts, main)):
                 (project / path).unlink(missing_ok=True)
     except intake.SourceRefused:
         raise SourceFailed("source_refused") from None

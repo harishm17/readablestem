@@ -74,6 +74,36 @@ def test_a_bibliography_becomes_a_list_with_no_repeats():
     assert result.html.count("Newton") == 1
 
 
+def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
+    """The PDF's order and numbers, not those LaTeXML would make from the `.bib`; the `.bib` when
+    the compiled list is older than the text."""
+    main = (
+        "\\documentclass{article}\\usepackage[numbers]{natbib}\\begin{document}\n"
+        "First \\citep{z}, then \\citep[see][p. 3]{a}.\n"
+        "\\bibliographystyle{unsrtnat}\\bibliography{refs}\n\\end{document}\n"
+    )
+    refs = (
+        "@article{a, author={Ada Abel}, title={On sets}, journal={J}, year=1990}\n"
+        "@article{z, author={Zoe Zorn}, title={On chains}, journal={J}, year=1935}\n"
+    )
+    zorn = "\\bibitem[Zorn(1935)]{z}\nZoe Zorn.\n\\newblock On chains, 1935.\n"
+    abel = "\\bibitem[Abel(1990)]{a}\nAda Abel.\n\\newblock On sets, 1990.\n"
+
+    def listed(entries: str) -> list[tuple[str | None, str]]:
+        compiled = f"\\begin{{thebibliography}}{{2}}\n{entries}\\end{{thebibliography}}\n"
+        files = {"main.tex": main, "refs.bib": refs, "main.bbl": compiled}
+        blob = envelope.wrap("zip", "p.zip", None, make_zip(files))
+        result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+        items = [e for e in result.elements if e.kind is Kind.LIST_ITEM]
+        return [(e.list_marker, e.text or "") for e in items]
+
+    assert listed(zorn + abel) == [
+        ("[1]", "Zoe Zorn. On chains, 1935."),
+        ("[2]", "Ada Abel. On sets, 1990."),
+    ]
+    assert {words.split(" (")[0] for _, words in listed(zorn)} == {"A. Abel", "Z. Zorn"}
+
+
 def test_a_quote_or_quotation_environment_is_a_block_quotation_and_verse_is_not():
     result = convert("quotes")
     roles = {e.text.split(",")[0].split(".")[0]: e.role for e in result.elements if e.text}

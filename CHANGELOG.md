@@ -2,6 +2,10 @@
 
 ## After pipeline 0.5.46
 
+- The references of a LaTeX project keep the order, numbers and wording of its PDF when the project holds the compiled
+  list (the `.bbl` file). LaTeXML made a list of its own from the `.bib` file, so “[7]” could be another work on the page
+  than in the PDF, and nothing said so. A numbered list now also shows the numbers the text cites. Some had the authors and
+  the year instead. The `.bib` file of such a project is not read, which on some long papers used up the memory.
 - A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
   file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
   nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.

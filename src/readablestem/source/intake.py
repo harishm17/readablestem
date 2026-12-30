@@ -66,6 +66,8 @@ _INCLUDE = re.compile(r"\\(?:input|include|subfile|subimport)\b\s*+")
 _NAME = re.compile(r"\{?+([^\s{}]+)\}?")
 _PACKAGES = re.compile(r"\\(?:usepackage|RequirePackage)\s*+")
 _FIGURES = re.compile(r"\\includegraphics\b|\\begin\s*\{tikzpicture\}")
+_BIB_KEY = re.compile(r"@\w+\s*+[{(]\s*+([^,\s{}()]++)")
+_BRACED = re.compile(r"\{([^{}]*)\}")
 PREFERRED_MAINS = ("main", "ms", "paper", "article", "document", "slides", "thesis", "report")
 
 
@@ -302,6 +304,27 @@ def loaded_packages(texts: dict[str, str]) -> list[str]:
     return list(found)
 
 
+def replaced_databases(texts: dict[str, str], main: str) -> list[str]:
+    """The `.bib` files LaTeXML must not read, because the author's own BibTeX has made the
+    reference list from them: `main`'s compiled `.bbl` came with the project and holds every
+    entry of the databases that a `.tex` file cites. LaTeXML 0.8.8 reads a `.bbl` only when a
+    `.bib` is missing; else it makes a list of its own, in an order and with labels that are
+    not the ones the PDF prints, so "[7]" named another work on the page than in class. When
+    the `.bbl` is older than the text (a cited entry is not in it), nothing is replaced."""
+    compiled = lint.strip_comments(texts.get(str(PurePosixPath(main).with_suffix(".bbl")), ""))
+    if "\\bibitem" not in compiled:
+        return []
+    databases = [path for path in texts if path.lower().endswith(".bib")]
+    entries = {key for path in databases for key in _BIB_KEY.findall(texts[path])}
+    unlisted = entries - {key.strip() for key in _BRACED.findall(compiled)}
+    for path, text in texts.items():
+        if path.lower().endswith((".tex", ".ltx")):
+            words = _ARGUMENT.finditer(lint.strip_comments(text))
+            if any(word[1].strip() in unlisted for word in words):
+                return []
+    return databases
+
+
 def check_support(texts: dict[str, str], main: str) -> None:
     """Refuse a source whose class, or a package it loads, is on `SUPPORT`'s `refused` list
     (`source_unsupported_class`, `source_unsupported_package`). Names are compared in lower
@@ -329,6 +352,7 @@ __all__ = [
     "is_envelope",
     "kind_of",
     "loaded_packages",
+    "replaced_databases",
     "unwrap",
     "wrap",
 ]
