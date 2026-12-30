@@ -76,7 +76,7 @@ def test_a_bibliography_becomes_a_list_with_no_repeats():
 
 def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
     """The PDF's order and numbers, not those LaTeXML would make from the `.bib`; the `.bib` when
-    the compiled list is older than the text."""
+    the compiled list is older than the text, or LaTeXML cannot read it."""
     main = (
         "\\documentclass{article}\\usepackage[numbers]{natbib}\\begin{document}\n"
         "First \\citep{z}, then \\citep[see][p. 3]{a}.\n"
@@ -101,7 +101,9 @@ def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
         ("[1]", "Zoe Zorn. On chains, 1935."),
         ("[2]", "Ada Abel. On sets, 1990."),
     ]
-    assert {words.split(" (")[0] for _, words in listed(zorn)} == {"A. Abel", "Z. Zorn"}
+    unknown = zorn.replace("On chains", "\\APACtitle{On chains}")
+    for entries in (zorn, unknown + abel):
+        assert {words.split(" (")[0] for _, words in listed(entries)} == {"A. Abel", "Z. Zorn"}
 
 
 def test_a_quote_or_quotation_environment_is_a_block_quotation_and_verse_is_not():
@@ -482,7 +484,7 @@ def test_a_full_machine_is_the_cause_only_if_latexml_did_not_start(monkeypatch, 
     from readablestem.core import sandbox
     from readablestem.source import latexml
 
-    def failed(project, main, out):
+    def failed(project, main, out, databases):
         out.mkdir(exist_ok=True)
         (out / "latexml.out").write_text(said, encoding="utf-8")
         return sandbox.Outcome(1, busy=True, step=step)

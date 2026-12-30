@@ -29,7 +29,7 @@ import tempfile
 import time
 import zipfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
@@ -112,17 +112,19 @@ class _SourceRun(pipeline._Run):
         self.pages.submitted(page)
 
 
-def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str]]:
-    """Unpack the upload under `tmp/project` and return it, the main file's path and the
-    packages its files load. The same checks as the web process made: the zip limits, the
-    lint, the main file, and a class or package refused by name (`intake.check_support`),
-    which fails with the code and the name the upload page gives."""
+def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str], dict[str, bytes]]:
+    """Unpack the upload under `tmp/project` and return it, the main file's path, the packages
+    its files load, and the databases taken out of it because the author's own reference list
+    replaces them (`intake.replaced_databases`). The same checks as the web process made: the
+    zip limits, the lint, the main file, and a class or package refused by name
+    (`intake.check_support`), which fails with the code and the name the upload page gives."""
     try:
         kind, hint, data = intake.unwrap(blob)
     except intake.EnvelopeError:
         raise SourceFailed("source_refused") from None
     project = tmp / "project"
     project.mkdir()
+    databases: dict[str, bytes] = {}
     try:
         texts = intake.read_texts(kind, data)
         from readablestem.source import lint
@@ -142,17 +144,21 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str]]:
             (project / "main.tex").write_bytes(data)
         else:
             arc.extract(data, project)
-            # class and package files that fail the lint, and databases the author's list replaces
-            for path in (*lint.left_out(texts), *intake.replaced_databases(texts, main)):
+            for path in lint.left_out(texts):  # a class or package file that fails the lint
                 (project / path).unlink(missing_ok=True)
+            for path in intake.replaced_databases(texts, main):
+                databases[path] = (project / path).read_bytes()
+                (project / path).unlink()
     except intake.SourceRefused:
         raise SourceFailed("source_refused") from None
     except arc.ArchiveRefused:
         raise SourceFailed("source_refused") from None
-    return project, main, source_report.loaded_packages(texts)
+    return project, main, source_report.loaded_packages(texts), databases
 
 
-def run_latexml(project: Path, main: str, out: Path) -> bytes:
+def run_latexml(
+    project: Path, main: str, out: Path, databases: Mapping[str, bytes] | None = None
+) -> bytes:
     """LaTeXML on the project in the sandbox; the XHTML it wrote. `SourceFailed` otherwise."""
     if not latexml.installed():
         raise SourceFailed("source_unavailable")
@@ -160,7 +166,7 @@ def run_latexml(project: Path, main: str, out: Path) -> bytes:
         # One conversion at a time on this machine, so that the sandbox's tasks x address
         # space is the bound for the whole server (docs/security.md); others wait their turn.
         with sandbox.exclusive(GATE_NAME, GATE_WAIT_S):
-            outcome = latexml.convert(project, main, out)
+            outcome = latexml.convert(project, main, out, databases)
     except TimeoutError:
         raise SourceFailed("timeout") from None
     except (sandbox.SandboxUnavailable, OSError):
@@ -322,10 +328,10 @@ def _convert(
         return finish(reading, origin="docx", report=unread if left else None)
     with tempfile.TemporaryDirectory(prefix="rs-source-") as scratch:
         tmp = Path(scratch)
-        project, main, loaded = _project(blob, tmp)
+        project, main, loaded, databases = _project(blob, tmp)
         out = tmp / "out"
         try:
-            xhtml = run_latexml(project, main, out)
+            xhtml = run_latexml(project, main, out, databases)
         except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
             if failed.code == "source_failed":
                 _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
