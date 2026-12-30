@@ -412,6 +412,14 @@ tbody th { font-weight: 700; }
 .gap-note { border-left: 3px solid var(--accent); padding-left: var(--space-4); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
+/* Firefox keeps the empty part of a bar pale in dark mode too. Beside the dark accent, which is pale
+   as well, a bar with nothing done looked full (1.2:1), so there the bar has our own colors. */
+@supports selector(::-moz-progress-bar) {
+  @media (prefers-color-scheme: dark) and (forced-colors: none) {
+    progress { appearance: none; box-sizing: border-box; overflow: hidden; border: 1px solid var(--border-control); border-radius: 0.5rem; background: var(--surface-2); }
+    progress::-moz-progress-bar { background: var(--accent); }
+  }
+}
 
 .summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-4); }
 /* Plain: a rule over each pair, the label muted, the value in normal weight (no tinted tiles). */
