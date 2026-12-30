@@ -273,9 +273,9 @@ IMAGE_PAGE = """\
 }
 """
 # A rebuilt table (and only a document that has one).
+# `relative`: a word written for a screen reader only (`.visually-hidden`) scrolls with the table;
+# without it, it stays where the cell would be and makes the page as wide as the table.
 TABLE = """\
-/* `relative`: a word written for a screen reader only (`.visually-hidden`) scrolls with the
-   table; without it, it stays where the cell would be and makes the page as wide as the table. */
 .table-scroll { margin: 1.5em 0; overflow-x: auto; position: relative; }
 table { border-collapse: collapse; }
 caption { caption-side: top; text-align: left; font-weight: 700; padding: 0 0 0.4em; }
