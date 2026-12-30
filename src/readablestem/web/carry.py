@@ -51,8 +51,9 @@ changes are returned as `web.review.ReviewChange`-like records so the caller can
 from __future__ import annotations
 
 import hashlib
+import math
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -275,6 +276,46 @@ def _distance(old: DocumentResult, a: Element, new: DocumentResult, b: Element) 
     ax, ay = _centre(old, a)
     bx, by = _centre(new, b)
     return abs(a.page - b.page) * PAGE_WEIGHT + abs(ax - bx) + abs(ay - by)
+
+
+def order_apart(
+    old: DocumentResult, new: DocumentResult, was: Mapping[str, str] | None = None
+) -> Callable[[str, str], float]:
+    """How far an item of the new file stands from the place of an earlier one, by their ids: in
+    items, counted from the nearest words before or after both that each file has once (failing
+    those, from an end of the file, which says less). Infinite when neither is the same. A page
+    number says nothing where a page was put in or taken out."""
+
+    def read(result: DocumentResult) -> tuple[list[str], list[str]]:
+        items = sorted(result.elements, key=lambda e: e.order)
+        texts = ((was or {}).get(e.id, e.text) if result is old else e.text for e in items)
+        words = (INLINE_MARKER_RE.sub(" ", text or "") for text in texts)
+        return [e.id for e in items], [" ".join(w.split()) for w in words]
+
+    (old_ids, old_words), (new_ids, new_words) = read(old), read(new)
+    counts = Counter(old_words), Counter(new_words)
+    both = {w for w in old_words if w and w in counts[1]}  # not a picture added, a part, a new line
+    once = {w for w in both if all(count[w] == 1 for count in counts)}
+
+    def around(ids: list[str], words: list[str]) -> dict[str, list[tuple[str, int]]]:
+        found: dict[str, list[tuple[str, int]]] = {i: [] for i in ids}
+        for step in (1, -1):
+            last, since = "", 0  # an end of the file
+            for element_id, said in list(zip(ids, words, strict=True))[::step]:
+                since += said in both
+                found[element_id].append((last, since))
+                if said in once:
+                    last, since = said, 0
+        return found
+
+    before, after = around(old_ids, old_words), around(new_ids, new_words)
+
+    def apart(old_id: str, new_id: str) -> float:
+        sides = zip(before[old_id], after[new_id], strict=True)
+        far = (abs(n - m) + (0 if a else len(old_ids)) for (a, n), (b, m) in sides if a == b)
+        return min(far, default=math.inf)
+
+    return apart
 
 
 def _share(a: Element, b: Element) -> float:
@@ -531,14 +572,18 @@ def carry_decisions(
             new_by_print[print_].append(element_id)
 
     # One earlier item to one new item with the same fingerprint, the nearest pairs first (of
-    # paragraphs with the same words, those with the same picture before them). Words kept as a
+    # paragraphs with the same words, those with the same picture before them; of several, only
+    # one with the same words before or after it). Words kept as a
     # picture have none to keep where nothing is asked: that decision is listed as not used.
+    apart = order_apart(old, new)
     matched: dict[str, str] = {}  # new id -> old id
     for print_, new_ids in new_by_print.items():
         old_ids = old_by_print.get(print_, [])
+        one = len(old_ids) == len(new_ids) == 1
         pairs = sorted(
             (
                 _look(o, old_crops) != _look(n, new_crops),
+                apart(o, n),
                 _distance(old, old_elements[o], new, new_elements[n]),
                 n,
                 o,
@@ -546,6 +591,7 @@ def carry_decisions(
             for n in new_ids
             for o in old_ids
             if not (old_fixes[o].status is Status.REJECTED and _silent(new_fixes[n]))
+            and (one or old_fixes[o].kind not in TEXT_DECISION_KINDS or apart(o, n) < math.inf)
         )
         used_old: set[str] = set()
         for *_, n, o in pairs:

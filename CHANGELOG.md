@@ -5,6 +5,11 @@
 - When the model service does not answer for the last check of a page or for the closer look at a figure, the document
   page, the record and its CSV say which pages and how many figures, and to compare them with the original. Before, only
   an optional note on the item said so. The document is finished as before and can be downloaded and shared.
+- In a new version whose pages moved, a corrected paragraph and an answered heading or paragraph stay on the right page
+  where several pages say the same words (“Answer”, “Exercises”). The words around them decide first, and then the page
+  number. Numbered labels (“Problem 2”) that change with the pages can still mislead it, as before.
+- An update of the server in the last seconds of a new version no longer drops the answers to formulas inside a line. The
+  next server does that last step again from the replies it already has, at no cost.
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a
   definition or a figure's description, or where a wide table holds handwriting. The formula or the table slides in its
   own box, as others did. Files already made are made again; nothing is converted again. Render 23.
