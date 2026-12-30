@@ -52,7 +52,7 @@
   {{ json_ld(request.url.path, self.title() ~ " | ReadableSTEM", self.description()) }}
   {% endif %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"{% if user %} data-account="{{ user.id }}"{% endif %}>
   <a class="skip-link" href="#main">Skip to main content</a>
   {# A page can add its own skip links here (the review screen: "Skip to the question"). #}
   {% block skip_links %}{% endblock %}
@@ -105,7 +105,7 @@
     {# A live region present at page load is not announced, so the first one-time notice
        (after a POST-redirect, e.g. "deleted") takes focus instead. #}
     {% for item in flash if not item.element_id %}
-    {{ notice_box(item.kind|default("info"), body=item.message, role="status", attrs={"tabindex": "-1", "autofocus": true if loop.first else none}) }}
+    {{ notice_box(item.kind|default("info"), body=item.message, role="status", attrs={"tabindex": "-1", "autofocus": true if loop.first else none, "data-saved-also": item.saved|default(none)}) }}
     {% endfor %}
     {% block content %}{% endblock %}
   </main>

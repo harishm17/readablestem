@@ -750,6 +750,7 @@ code.latex { overflow-wrap: anywhere; }
 .live-check .cmp-label { margin-top: 0; }
 .live-results { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .kept-draft { margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--accent-tint); }
+:not(.field-row) > .kept-draft + button { margin-top: var(--space-3); }
 p.draft-failed { border-color: var(--warn); background: var(--warn-tint); }
 @media (forced-colors: active) { .kept-draft { border: 1px solid CanvasText; } }
 
@@ -1693,6 +1694,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin: var(--space-3) 0; }
 .field-row .field { margin: 0; flex: 1 1 12rem; max-width: 22rem; }
 .field-row .field > :is(input, select) { width: 100%; }
+.field-row > .kept-draft { flex: 1 0 100%; margin: 0; }
 @media (forced-colors: active) { .rows, .rows > section { border-color: CanvasText; } }
 
 /* Courses: documents and symbols per course, a jump list on a course page, the starter set

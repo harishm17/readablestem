@@ -10,10 +10,11 @@
   <h{{ hl|default(2) }} id="student-file-heading">{{ "Title and contact line" if hl|default(2) > 2 else "For students" }}</h{{ hl|default(2) }}>
   <div class="student-fields">
   {% call form("job.title", "/jobs/" ~ job.id ~ "/title", {"class": "student-setting"}) %}
+    <input type="hidden" name="was" value="{{ was|default("") or mark_of(job.title_override) }}" data-draft-was>
     {% set title_hint %}Read out when the file opens. {{ pg.title_source }}
         {% if job.title_override %}Clear the box to go back to “{{ pg.title_suggested }}”.{% endif %}{% endset %}
     {% call(aria) field("title", "Title students hear", error=title_error, hint=title_hint) %}
-      <input type="text" id="title" name="title" maxlength="200" autocomplete="off"
+      <input type="text" id="title" name="title" maxlength="200" autocomplete="off" data-edit-field
              value="{{ typed.get('title') if 'title' in typed else (job.title_override or pg.title_suggested) }}"{{ aria }}>
     {% endcall %}
     <button type="submit" class="button-secondary">Save the title</button>

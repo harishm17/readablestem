@@ -1994,6 +1994,8 @@ def split_page(
         and flashes[-1].get("edit") is True
         and target in builder.elements
         and builder.elements[target].kind in {Kind.FIGURE, Kind.EQUATION},
+        # The form of another page that led here once saved (a problem report about an item).
+        "saved_form": str(flashes[-1].get("saved", "")) if notice else "",
         # The item the last decision saved (app.js forgets a kept draft of it).
         "saved_target": target if ELEMENT_ID.match(target) else "",
         # ... unless it was an Undo: then what was typed for it comes back as a draft.

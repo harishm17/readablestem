@@ -11,8 +11,9 @@ the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega r
 - the keyboard flow (BW11): the decision in five Tab stops or fewer from the top, focus on
   the next decision after one, Undo one Shift+Tab away and focus back after it;
 - the edit checked while typing: debounced, said in the field's live region;
-- what was typed survives the session ending and a save that was refused, sign-in comes back
-  to the decision, and the draft is forgotten once saved or on Sign out.
+- what was typed, here and in the title, report and course forms, survives the session ending
+  and a save that was refused, sign-in comes back to the decision, and the draft is forgotten
+  once saved or on Sign out.
 
 Run with: uv run pytest -m browser tests/test_web_review_ux_browser.py
 """
@@ -23,7 +24,7 @@ import re
 
 import pytest
 
-from fixtures.web.support import ALICE
+from fixtures.web.support import ALICE, BOB
 from readablestem.web.db import Job, session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -284,6 +285,78 @@ def test_typed_text_of_a_refused_save_stays_until_it_is_saved(site, browser, job
     page.wait_for_url(re.compile(r"item=p1-e3"))
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
+    context.close()
+
+
+def test_typed_text_of_the_other_forms_stays_until_it_is_saved(site, browser, job):
+    """Title, report, new course, course name and symbol: the text outlives a save refused because
+    the session ended and another account in the tab, and goes once it is saved."""
+    site.allow(BOB)
+    context, page = open_page(browser, site)
+
+    def sign_in_again(who: str) -> None:
+        page.goto(f"{site.base}/dev-login")
+        page.get_by_label("Email address").fill(who)
+        page.get_by_role("button", name="Sign in").last.click()
+        page.wait_for_load_state()
+
+    def survives(path: str, field: str, text: str) -> None:
+        page.goto(site.base + path)
+        unfold_everything(page)
+        page.locator(field).fill(text)
+        sign_out_elsewhere(browser, site)
+        send = page.locator(f"form:has({field}) button[type=submit]")
+        send.click()
+        page.get_by_role("heading", name="Please sign in again").wait_for()
+        expect(page.get_by_text("What you typed is kept in this browser tab")).to_be_visible()
+        sign_in_again(BOB)
+        page.goto(f"{site.base}/courses")
+        assert page.locator("#name").input_value() == ""
+        sign_in_again(ALICE)
+        page.goto(site.base + path)
+        assert page.locator(field).input_value() == text
+        send.click()
+        page.locator(".notice-success, .decision-notice").first.wait_for()
+        page.goto(site.base + path)
+        assert page.locator(".kept-draft").count() == 0
+
+    survives("/courses", "#name", "Physics 1")
+    page.get_by_role("link", name="Physics 1", exact=True).click()
+    course = page.url.removeprefix(site.base)
+    survives(course, "#rename", "Physics 1, spring")
+    page.goto(site.base + course)
+    page.get_by_label("Symbol", exact=True).fill("bold d")
+    survives(course, "#note", "displacement")
+    survives(f"/jobs/{job}/report?item=p1-e6", "#report-text", "The figure is cut off.")
+    survives(f"/jobs/{job}", "#title", "Vectors, week 1")
+    context.close()
+
+
+def test_typed_title_does_not_replace_a_newer_one_unsaid(site, browser, job):
+    """Typed over one title, put back over another one saved meanwhile in a second tab: the newer
+    one is shown first, and only a second save replaces it."""
+    context, page = open_page(browser, site)
+    url = f"{site.base}/jobs/{job}"
+    title, save = page.locator("#title"), page.get_by_role("button", name="Save the title")
+    page.goto(url)
+    unfold_everything(page)
+    title.fill("Typed first")
+    other = context.new_page()
+    other.goto(url)
+    unfold_everything(other)
+    other.locator("#title").fill("Saved meanwhile")
+    other.get_by_role("button", name="Save the title").click()
+    other.locator(".notice-success").wait_for()
+    page.goto(url)
+    assert title.input_value() == "Typed first"
+    save.click()
+    expect(page.locator(".error-summary")).to_contain_text("Saved meanwhile")
+    assert title.input_value() == "Typed first"
+    other.goto(url)
+    assert other.locator("#title").input_value() == "Saved meanwhile"
+    save.click()
+    page.locator(".notice-success").wait_for()
+    assert title.input_value() == "Typed first"
     context.close()
 
 
