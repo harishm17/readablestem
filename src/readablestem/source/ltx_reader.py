@@ -940,7 +940,7 @@ class _Reader:
             opening = blocks.pop(0)
             tags = _local(opening.tag) != "p"  # an entry of a contents list: not its number
             self._add_words(element, *self._inline_text(opening, element, skip_tags=tags))
-        self._tie(node, element)
+        self._tie(node, element, below=False)
         self._flush_pictures()  # a picture in the item follows it
         self._deferred_items(ordered, level)
         for block in blocks:
@@ -948,6 +948,7 @@ class _Reader:
                 self._list(block, level + 1)
             else:
                 self.walk(block, 1)
+        self._tie(node, element)  # what no element made in the item holds
 
     def _deferred_items(self, ordered: bool, level: int) -> None:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`

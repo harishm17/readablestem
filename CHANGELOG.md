@@ -26,6 +26,7 @@
   `gather` or `eqnarray` were counted as equations, so every later number was too high. In `align` and `eqnarray` a label
   in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
   or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
+- In a LaTeX document a reference to an item of a list inside a list goes to that item. It went to the item around it.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
