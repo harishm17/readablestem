@@ -9,8 +9,8 @@
    an office comes first, then the evidence, the data and the pilot.
    No sentence here may say that the tool or a document meets a standard or a law. #}
 <h1>For accessibility offices</h1>
-<p class="lede">ReadableSTEM helps instructors turn STEM course PDFs into web pages with real equations,
-  headings, tables and figure descriptions. It is free and open source, and the instructor reviews
+<p class="lede">Instructors use ReadableSTEM to turn STEM course PDFs into web pages with real equations,
+  headings, tables and figure descriptions. It’s free and open source, and the instructor reviews
   every document before posting it.</p>
 <ul class="actions">
   <li><a class="button" href="{{ summary_path }}" download="{{ summary_filename }}">Download the one-page
@@ -30,22 +30,22 @@
 
 <h2 id="rule-out">Requirements to check first</h2>
 <dl class="limits-list">
-  <div id="ferpa"><dt>Data agreement</dt><dd><strong>The hosted beta does not include one</strong>, neither a school-official nor
-    a data processing agreement. An institution that needs one can
+  <div id="ferpa"><dt>Data agreement</dt><dd><strong>The hosted beta does not include one</strong>. There is no school-official
+    or data processing agreement for it, so an institution that needs one can
     <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">run its own copy</a>.</dd></div>
   <div><dt>Student records (FERPA)</dt><dd>The <a href="/terms">terms</a> forbid uploading student records, graded
-    work or students' personal information. Students never sign in. Your privacy or legal office decides
-    what applies.</dd></div>
+    work or students' personal information, and students never sign in. Your privacy or legal office decides
+    which rules apply on your campus.</dd></div>
   <div><dt>Standards and law</dt><dd>ReadableSTEM does not certify that a document meets WCAG, the ADA, Section 508 or any other
-    standard or law. The instructor or your office checks each one.</dd></div>
-  <div><dt>Conformance report</dt><dd>An accessibility conformance report (VPAT) for the application is in preparation; none is published
-    yet.</dd></div>
-  <div><dt>Not tested yet</dt><dd>Listening with NVDA, JAWS or VoiceOver, use in a live course site, and an
-    independent security test.</dd></div>
+    standard or law. The instructor or your office has to check each one.</dd></div>
+  <div><dt>Conformance report</dt><dd>We’re preparing an accessibility conformance report (VPAT) for the application, but none is
+    published yet.</dd></div>
+  <div><dt>Not tested yet</dt><dd>We haven’t yet listened to the pages with NVDA, JAWS or VoiceOver, used them in a live
+    course site, or had an independent security test.</dd></div>
   {% if signup_open %}<div><dt>Daily limit</dt><dd>A new account can convert {% include "_new_account_pages.html" %}.{% if contact_email %}
     To ask for more, write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</dd></div>{% endif %}
-  <div><dt>Support</dt><dd>ReadableSTEM is an independent open-source project in beta, without a contract or service-level
-    agreement.</dd></div>
+  <div><dt>Support</dt><dd>ReadableSTEM is an independent open-source project in beta. It doesn’t come with a contract
+    or a service-level agreement.</dd></div>
 </dl>
 
 <h2 id="evidence">Accuracy</h2>
@@ -85,11 +85,11 @@
    is docs/deploy-railway.md; the license wording stays on /terms. #}
 <h2 id="continuity">Support and continuity</h2>
 <dl class="limits-list">
-  <div><dt>No lock-in</dt><dd>Every result downloads as a web page, {% if word_export %}Word, {% endif %}EPUB
-    and a Canvas package, with its review record.</dd></div>
-  <div><dt>Run your own copy</dt><dd>The code is <a href="/terms#open-source">open source</a>, with a
+  <div><dt>No lock-in</dt><dd>You can download every result as a web page, {% if word_export %}Word, {% endif %}EPUB
+    or a Canvas package, along with its review record.</dd></div>
+  <div><dt>Run your own copy</dt><dd>The code is <a href="/terms#open-source">open source</a> and comes with a
     <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">deployment guide</a>.</dd></div>
-  <div><dt>If the service closes</dt><dd>A notice is posted here first, and stored documents are deleted on their usual
+  <div><dt>If the service closes</dt><dd>We’ll post a notice here first, and stored documents will be deleted on their usual
     schedule.</dd></div>
 </dl>
 

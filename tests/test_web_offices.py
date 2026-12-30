@@ -70,7 +70,7 @@ def test_the_page_makes_no_conformance_claim_and_says_what_it_does_not_do(page):
         assert claim not in text
     assert "does not certify that a document meets wcag" in text
     assert "accessibility conformance report (vpat)" in text
-    assert "neither a school-official nor a data processing agreement" in text
+    assert "no school-official or data processing agreement" in text
     assert "student records" in text and "never sign in" in text
 
 

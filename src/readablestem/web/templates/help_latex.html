@@ -12,7 +12,7 @@
    the same settings the upload checks use (`project_zip`, `chars_per_page`, `refused_classes`,
    `refused_packages`). #}
 <h1>Uploading LaTeX</h1>
-<p class="lede">{% if latex_source %}You can upload a LaTeX file or a zip of the project. If it does not
+<p class="lede">{% if latex_source %}You can upload a LaTeX file or a zip of the project. If that doesn’t
   work, upload the PDF you compile from it.{% else %}This server does not
   take LaTeX files or zips right now. Compile your source to a PDF and upload that. The rest of this
   page is for when it does.{% endif %}</p>
@@ -37,12 +37,12 @@
     <dd>PNG, JPEG, GIF or PDF. Convert EPS and SVG first. Files of other kinds, such as a
       license or a Makefile, are left out, and a zip whose source reads one is refused.</dd></div>
   <div><dt>Pages</dt>
-    <dd>Counted at upload: one for every {{ chars_per_page }} characters of text, or one for each
-      picture, whichever is more.</dd></div>
+    <dd>They’re counted when you upload: one for every {{ chars_per_page }} characters of text, or one for
+      each picture, whichever comes to more.</dd></div>
 </dl>
 
 <h2 id="refused">When the upload is refused</h2>
-<p>Nothing was converted or counted.</p>
+<p>When an upload is refused, nothing is converted and no pages are counted.</p>
 <dl class="limits-list message-list">
   <div><dt>“could not be opened as a zip file”</dt>
     <dd>The zip is damaged or has a password. Zip the project again.</dd></div>
@@ -69,7 +69,7 @@
 </dl>
 
 <h2 id="stopped">When the conversion stops</h2>
-<p>ReadableSTEM stops rather than give students raw code or a page with text missing. The message names the
+<p>ReadableSTEM would rather stop than give students raw code or a page with text missing. The message names the
   file and line when LaTeX gives them. The pages are returned the same day, unless the file took too much time or
   memory.</p>
 <dl class="limits-list message-list">
@@ -114,7 +114,7 @@
     <dd>Correct the LaTeX, or choose <strong>Leave as written</strong>: students see the code, marked
       “Not converted”.</dd></div>
   <div><dt>A figure with no picture</dt>
-    <dd>A drawing made in LaTeX, or a missing file. You describe it.</dd></div>
+    <dd>This is a drawing made in LaTeX, or a file that was missing. You’re asked to describe it.</dd></div>
   <div><dt>A picture in a table cell</dt>
     <dd>It follows the table as a figure. Say in the cell what it is.</dd></div>
   <div><dt>Parts it could not read</dt>

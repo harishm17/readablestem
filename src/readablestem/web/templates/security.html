@@ -8,8 +8,8 @@
    term) is not here. Who receives what is read from the settings (`_who_holds.html`), as on
    /privacy. No sentence here may say that the tool or a document meets a standard or a law. #}
 <h1>Security</h1>
-<p class="lede">How ReadableSTEM stores, protects and deletes course documents. The code is
-  <a href="{{ source_url }}">open source</a>, so you can check each point.</p>
+<p class="lede">This page explains how ReadableSTEM stores, protects and deletes course documents. The code is
+  <a href="{{ source_url }}">open source</a>, so you can check each point yourself.</p>
 
 {% from "_contents.html" import contents %}
 {{ contents([
@@ -47,18 +47,19 @@
     in a sandbox with no network access.{% endif %}</li>
   <li><strong>No scripts.</strong> Content from a file is escaped or checked against an allowed list, and the converted
     page is served under a policy that blocks scripts.</li>
-  <li><strong>Temporary copies are removed.</strong> Documents are stored in the database. A step that needs a working
-    copy uses a private folder that is removed when the step ends.</li>
-  <li><strong>Contained.</strong> Hidden instructions in a PDF can change the result of that document, sometimes
-    without a question about it, but never reach another document or account. Compare each result with its original.</li>
+  <li><strong>Temporary copies are removed.</strong> Documents are stored in the database. When a step needs a
+    working copy, it uses a private folder that’s removed when the step ends.</li>
+  <li><strong>Contained.</strong> Hidden instructions in a PDF can change the result for that document, sometimes
+    without a question about it, but they never reach another document or account. Compare each result with its
+    original.</li>
 </ul>
 
 <h2 id="tested">Testing</h2>
 <dl class="limits-list">
-  <div><dt>Automated tests</dt><dd>Access to documents, deletion, malicious files, the escaping of page content, and
-    that no document content reaches a log.</dd></div>
-  <div><dt>Not done yet</dt><dd>An independent security test, an accessibility conformance report (VPAT), and
-    listening tests with NVDA, JAWS and VoiceOver.</dd></div>
+  <div><dt>Automated tests</dt><dd>They cover access to documents, deletion, malicious files and the escaping of page content,
+    and they check that no document content reaches a log.</dd></div>
+  <div><dt>Not done yet</dt><dd>We haven’t had an independent security test, published an accessibility conformance report
+    (VPAT), or run listening tests with NVDA, JAWS and VoiceOver.</dd></div>
   <div><dt>Documentation</dt><dd>The <a href="{{ source_url }}/blob/main/docs/security.md">security notes</a> describe the
     design and list the <a href="{{ source_url }}/blob/main/docs/security.md#residual-risks-accepted-for-the-beta">known
     risks</a>.</dd></div>
