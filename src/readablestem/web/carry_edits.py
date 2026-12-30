@@ -29,6 +29,7 @@ A try-again compares a file with itself, so the page looks the same by definitio
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
@@ -306,8 +307,9 @@ def _pair(
 ) -> dict[str, str]:
     """The block of the new file each edited block of the earlier one is, by id: the one that says
     what it said before the edits, at the same size and weight. `was` has each edited block as
-    it was. Two that said the same are told apart by place, and only when the new file has as
-    many of them: one more or fewer, and which one is which is a guess."""
+    it was. Two that said the same are told apart by the words around them (`carry.order_apart`),
+    and only when the new file has as many of them: one more or fewer, and which one is which is
+    a guess."""
     said_old = Counter(
         _said(*was.get(e.id, (e, None))) for e in old.elements if e.kind in page_edits.TEXT_KINDS
     )
@@ -315,15 +317,23 @@ def _pair(
     for element in new.elements:
         if element.kind in page_edits.TEXT_KINDS:
             said_new[_said(element)].append(element)
+    said = {i: origin.text for i, (_, origin) in was.items() if origin is not None}
+    apart = carry.order_apart(old, new, said)
     pairs = [
-        (carry._distance(old, block, new, candidate), old_id, candidate.id)
+        (
+            apart(old_id, candidate.id),
+            carry._distance(old, block, new, candidate),
+            old_id,
+            candidate.id,
+        )
         for old_id, (block, origin) in was.items()
         if len(said_new[key := _said(block, origin)]) == said_old[key]
         for candidate in said_new[key]
         if _same_look(block, candidate)
+        and (said_old[key] == 1 or apart(old_id, candidate.id) < math.inf)
     ]
     matched: dict[str, str] = {}
-    for _, old_id, new_id in sorted(pairs):
+    for *_, old_id, new_id in sorted(pairs):
         if old_id not in matched and new_id not in matched.values():
             matched[old_id] = new_id
     return matched

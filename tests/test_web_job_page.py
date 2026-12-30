@@ -94,7 +94,7 @@ def test_a_finished_file_is_ready_to_post_once_opened_and_the_reader_notes_are_l
     assert title(html).startswith(states.TABLE["not_checked"].label)
     assert "flagged nothing" not in page_text(html)
     notes = section(html, "worth-checking-heading")
-    assert "&lt;b&gt;heights" in notes and "page=2#page-view" in notes
+    assert "&lt;b&gt;heights" in notes and "mode=page&amp;page=2#decision-title" in notes
     assert "exam option is off" not in html and "Problem 14" not in notes
     assert web.browser.get(f"/jobs/{job_id}/view").status_code == 200
     html = web.browser.get(f"/jobs/{job_id}").text

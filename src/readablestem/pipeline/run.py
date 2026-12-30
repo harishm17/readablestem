@@ -107,6 +107,7 @@ from readablestem.core.types import (
     Fix,
     ImagePagesSummary,
     Kind,
+    MissedLooks,
     ModelCall,
     NotFinished,
     Notice,
@@ -137,6 +138,7 @@ from readablestem.pipeline import (
     page_listing,
     page_reader,
     page_reader_build,
+    page_reader_figures,
     page_reader_layer_check,
     page_reader_pass,
     page_turn,
@@ -998,6 +1000,21 @@ def _ordered_fixes(elements: list[Element], fixes: dict[str, Fix]) -> list[Fix]:
     return [fixes[i] for i in ids if i in fixes] + [f for i, f in fixes.items() if i not in known]
 
 
+def _missed_looks(looks: Sequence[second_look.Look], fixes: Sequence[Fix]) -> MissedLooks | None:
+    """A closer look's calls are on the fix it was for (`page_reader_build`)."""
+
+    def lost(calls: Sequence[ModelCall]) -> bool:
+        return bool(calls) and calls[-1].outcome in ("api_error", "timeout")
+
+    pages = [look.page for look in looks if look.stopped is None and lost(look.calls)]
+    figures = [
+        fix.element_id
+        for fix in fixes
+        if lost([call for call in fix.calls if call.step == page_reader_figures.STEP])
+    ]
+    return MissedLooks(pages=pages, figures=figures) if pages or figures else None
+
+
 def _stats(
     pages: list[int],
     elements: list[Element],
@@ -1826,6 +1843,7 @@ def _convert(
         page_routes=doc.routes,
         image_pages=image_summary,
         second_look=look_summary,
+        missed_looks=_missed_looks(looks, ordered),
     )
     if turn_calls:
         result.prompt_versions[page_turn.STEP] = page_turn.PROMPT_VERSION
