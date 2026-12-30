@@ -247,7 +247,8 @@ files share one time budget for the checks; the ones not reached are named and c
 
 `/app/batch/{id}` shows one row for each file of an upload, in the order sent, with its state as it
 is now. It polls while anything is unfinished, says the counts in a live region when they change,
-and offers "Download all" when nothing is waiting. The file names are document text, so the row
+and offers "Download all" when nothing is waiting. Above the rows it names the first document that
+stopped, says how many did, and links to its page. The file names are document text, so the row
 behind the page goes after an hour; the documents stay in My documents.
 
 ### Large files in parts

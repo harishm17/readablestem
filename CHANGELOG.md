@@ -9,6 +9,8 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- The page of several uploaded files names the first one that stopped and links to it, also while others still convert or
+  need review. With the keyboard it is 8 Tab presses away; the last of 30 files took 67.
 - On a phone, and with the page made larger, the line that says what was changed or undone is in view again after an edit in
   the review. It was above the window.
 - “Change the words” on a question about a paragraph opens the field of its words, and saving them leads back to the
