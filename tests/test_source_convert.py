@@ -261,6 +261,13 @@ AS_IN_THE_PDF = {
         ["Q2) Two", "(i) Three", "[1] Abel.", "[Bo13] Bohr.", "See [1] and [Bo13]."],
         [],
     ),
+    # LaTeXML ends the lines of a long formula with `%`
+    "long formula in a cell": (
+        "\\documentclass{article}\\begin{document}\\begin{tabular}{ll}a & b\\\\ it is "
+        "$" + "\\beta+\\pi+" * 9 + "z$ here & c\\end{tabular}\\end{document}\n",
+        ["it is " + "β+π+" * 9 + "z here"],
+        [],
+    ),
     # rows of an `array` in a row are not equations; a label in a row without a number is the
     # next's, but in `gather` the section's
     "rows of equations": (

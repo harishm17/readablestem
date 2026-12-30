@@ -26,6 +26,7 @@
   `gather` or `eqnarray` were counted as equations, so every later number was too high. In `align` and `eqnarray` a label
   in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
   or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
+- A long formula in a table cell of a LaTeX document no longer shows a `%` in the middle.
 - In a LaTeX document a reference to an item of a list inside a list goes to that item. It went to the item around it.
 - LaTeX documents with algorithms convert (`algorithm` with `algorithmic` or `algpseudocode`). Each one stopped the
   conversion. The title and its number, the line numbers and the depth of each line are those of the PDF, and a

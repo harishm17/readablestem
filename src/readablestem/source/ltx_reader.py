@@ -1784,6 +1784,11 @@ def _lenient(grid: TableGrid) -> TableGrid | None:
     return plain if not grid_problems(plain) else None
 
 
+def _one_line(latex: str | None) -> str:
+    """LaTeXML ends the lines of a long formula with `%`, which shows where they are joined."""
+    return (latex or "").replace("%\n", "")
+
+
 def _cell_text(cell: Node) -> tuple[str, list[Span]]:
     """The text of a cell as written and the spans of its styled words and links (offsets into
     it). A picture leaves `PICTURE_MARK`, also in a cell that holds nothing else."""
@@ -1804,7 +1809,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
                     parts.append(PICTURE_MARK)
                     length += len(PICTURE_MARK)
             elif _local(child.tag) == "math":
-                shown = child.get("alttext") or "".join(child.itertext())
+                shown = _one_line(child.get("alttext")) or "".join(child.itertext())
                 parts.append(shown)
                 length += len(shown)
             else:
@@ -1884,7 +1889,7 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
                 inner.append(f"<mtext>{escape(words.replace(' ', chr(160)), quote=False)}</mtext>")
             continue
         _drop_empty_tokens(part)
-        latex.append(author_factorials((part.get("alttext") or "").strip()))
+        latex.append(author_factorials(_one_line(part.get("alttext")).strip()))
         tail, part.tail = part.tail, None
         try:
             inner.extend(tostring(child, encoding="unicode") for child in part)
