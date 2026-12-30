@@ -2057,7 +2057,7 @@ class Worker:
                     beaten = time.monotonic()
         except Exception as exc:
             log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
-            return {}
+            return None if attempt.cancelled.is_set() else {}
         return carry_places.same_pages(*looks)
 
     def _unchanged(
