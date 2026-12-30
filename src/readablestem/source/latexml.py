@@ -132,6 +132,9 @@ def _env(extra: dict[str, str]) -> dict[str, str]:
 
 COMPAT = Path(__file__).with_name("compat.tex")
 _COMPAT_MOUNT = "/opt/compat.tex"
+# LaTeXML's own kind of definitions, for what TeX's cannot reach: rows of equations, REVTeX 4.2.
+BINDINGS = Path(__file__).with_name("bindings")
+_BINDINGS_MOUNT = "/opt/bindings"
 
 
 def convert(
@@ -162,12 +165,14 @@ def convert(
 
     prefix, extra, tools = _program("latexml")
     compat_file = sandbox.where(COMPAT, _COMPAT_MOUNT)
-    ro += ((COMPAT, _COMPAT_MOUNT),)
+    bindings = sandbox.where(BINDINGS, _BINDINGS_MOUNT)
+    ro += ((COMPAT, _COMPAT_MOUNT), (BINDINGS, _BINDINGS_MOUNT))
     first_step = partial(
         sandbox.run,
         [
-            *prefix, "--nocomments", f"--path={work}",
+            *prefix, "--nocomments", f"--path={work}", f"--path={bindings}",
             f"--preload={compat_file}",  # what every source lacks (the file's header)
+            f"--preload={bindings}/rstem-equations.sty",
             f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
             f"{work}/{main}",
         ],
