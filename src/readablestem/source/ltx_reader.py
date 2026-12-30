@@ -698,10 +698,16 @@ class _Reader:
     def _theorem(self, node: Node, depth: int) -> None:
         for child in _children(node):
             if _local(child.tag).startswith("h") and "ltx_runin" in _classes(child):
-                self.lead = _Lead(child)
+                self._wait(child)
             else:
                 self.walk(child, depth + 1)
         self._end_lead()
+
+    def _wait(self, words: Node, *, term: bool = False) -> None:
+        """`words` open the next block. A title or a term that waits already is written first (a
+        term and then a theorem's title): this is the only place that sets `self.lead`."""
+        self._end_lead()
+        self.lead = _Lead(words, term)
 
     def _end_lead(self) -> None:
         """A title or a term that no paragraph took is a paragraph of its own."""
@@ -995,9 +1001,8 @@ class _Reader:
         outside, first = self.inside, len(self.out.elements)
         for child in _children(node):
             if _local(child.tag) == "dt":
-                self._end_lead()
                 self.inside = outside
-                self.lead = _Lead(child, term=True)
+                self._wait(child, term=True)
             else:
                 self.walk(child, depth + 1)
         self._end_lead()

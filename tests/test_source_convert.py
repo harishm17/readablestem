@@ -257,6 +257,14 @@ AS_IN_THE_PDF = {
         ["More.Five"],
         [None, None],
     ),
+    # words that wait for the block they open: a term, then a theorem's title, then a proof's
+    "terms and titles in a row": (
+        "\\documentclass{article}\\usepackage{amsthm}\\newtheorem{theorem}{Theorem}\n"
+        "\\begin{document}\\begin{description}\\item[Compactness] \\begin{theorem}[Tychonoff]\n"
+        "\\begin{proof}By nets.\\end{proof}\\end{theorem}\\end{description}\\end{document}\n",
+        ["Compactness Theorem 1 (Tychonoff). Proof. By nets."],
+        [],
+    ),
     # LaTeXML ends the lines of a long formula with `%`; what `\phantom` holds is not printed
     "long formula in a cell, phantoms": (
         "\\documentclass{article}\\begin{document}\\begin{tabular}{ll}a & b\\\\ it is "
