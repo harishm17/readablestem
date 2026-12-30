@@ -145,6 +145,7 @@ from readablestem.pipeline.assemble import RENDER_VERSION
 from readablestem.web import (
     access,
     carry_edits,
+    carry_places,
     carry_snapshot,
     events,
     finished_page,
@@ -543,6 +544,9 @@ class _Attempt:
     # Whether each region carry-over asks about looks the same in the earlier file and the new
     # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
+    # The pages of a revised file that are the same as in the earlier one, drawn then too: the new
+    # page by the earlier one (`Worker._same_pages`).
+    same_pages: dict[int, int] = field(default_factory=dict)
     # The student file, made before the result is stored (`Worker._page_ahead`), or None.
     page: finished_page.FinishedPage | None = None
     # Where the job page's progress goes, the conversion's and the worker's (`_stage_progress`).
@@ -1470,6 +1474,7 @@ class Worker:
         job_id = attempt.claim.job_id
         attempt.turned_pdf = output.turned_pdf
         attempt.compared = self._compare_ahead(attempt)
+        attempt.same_pages = self._same_pages(attempt, output)
         attempt.page = self._page_ahead(attempt, output)
         self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
         try:
@@ -2003,6 +2008,49 @@ class Worker:
             log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
         return answers
 
+    def _same_pages(self, attempt: _Attempt, output: ConversionOutput) -> dict[int, int]:
+        """The pages of a revised file that are the same as in the earlier one, for the equations
+        known only by their place (`carry_places`). Those that may be are drawn from both files,
+        before the store's transaction and never in it. None is the same where a drawing fails,
+        all of it takes half the lease or the earlier file is gone: then what was decided on such
+        an equation is asked again. Never fails the conversion."""
+        looks: tuple[dict[int, str | None], dict[int, str | None]] = ({}, {})
+        try:
+            with session_scope(self.factory) as session:
+                job = session.get(Job, attempt.claim.job_id)
+                if job is None or job.result_json or not job.revises_job_id:
+                    return {}
+                earlier = self._earlier_version(session, job, keep_snapshot=True)
+                if earlier is None or earlier.same_file:
+                    return {}
+                old_pdf = self._upload_of(session, earlier.source_id)
+                new_pdf = attempt.turned_pdf or self._upload_of(session, job.id)
+            old = carry_edits.with_omitted_back(earlier.result)
+            pages = carry_places.pages_to_draw(
+                old, earlier.crops, earlier.edits, output.result, output.crops
+            )
+            if old_pdf is None or new_pdf is None or not all(pages):
+                return {}
+            self._beat(attempt)
+            beaten = time.monotonic()
+            until = beaten + self.lease_s / 2
+            drawn = (
+                zip(asked, carry_snapshot.looks_of(pdf, [(p, None) for p in asked]), strict=True)
+                for pdf, asked in zip((old_pdf, new_pdf), pages, strict=True)
+            )
+            for pair in itertools.zip_longest(*drawn):  # two at once, as in `_drawn_alike`
+                for known, page in zip(looks, pair, strict=True):
+                    known.update([page] if page else [])
+                if time.monotonic() > until or attempt.cancelled.is_set():
+                    return {}
+                if time.monotonic() - beaten >= self.lease_s / 12:  # a Cancel is seen soon
+                    self._beat(attempt)
+                    beaten = time.monotonic()
+        except Exception as exc:
+            log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
+            return {}
+        return carry_places.same_pages(*looks)
+
     def _unchanged(
         self,
         session: Session,
@@ -2062,7 +2110,7 @@ class Worker:
 
         A result that cannot be made into a file is such a problem. The file made ahead of the
         store proves that it can (`_page_ahead`); without one it is made here, to see."""
-        from readablestem.web import carry, carry_places, carry_rows
+        from readablestem.web import carry, carry_rows
         from readablestem.web.review import rerender_job_html
 
         backup = result.model_copy(deep=True)
@@ -2083,9 +2131,11 @@ class Worker:
                 )
 
             seen = carry_places.Matched(earlier.crops, dict(crops))
-            if earlier.own or earlier.same_file:
+            whole = earlier.own or earlier.same_file  # the same file: every page is the same
+            if whole or attempt.same_pages:
+                pages = None if whole else attempt.same_pages
                 seen = carry_places.match(
-                    old, earlier.crops, earlier.edits, earlier.readings, result, crops
+                    old, earlier.crops, earlier.edits, earlier.readings, result, crops, pages
                 )
             edits = carry_edits.carry_structure(
                 old,

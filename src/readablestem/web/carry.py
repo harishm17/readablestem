@@ -12,7 +12,8 @@ when, and only when, the item is the same item:
   with a decision it is its words. A crop that differs by a
   single pixel is a different fingerprint: a changed item never inherits a decision. An equation
   with no crop (one inside a line of a page that is read whole) is the same only in the same
-  file, converted again, by its place and by what was read there (`web.carry_places`).
+  file, or on a page that looks the same in both, by its place and by what was read there
+  (`web.carry_places`).
 - **The same item is not the same words.** The fingerprint is the one stable ids are made from:
   it folds case ("Dose in mg", "Dose in Mg") and counts an inline equation without saying which
   one. That finds the item. A decision that copies or affirms words is carried only when the
