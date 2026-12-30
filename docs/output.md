@@ -62,7 +62,7 @@ Wide equations, tables and code scroll in a box of their own, so the page never 
 content is estimated to be too wide; otherwise every equation would be one. On paper there is no scrolling: equations are made
 smaller, down to 70%, and a note is printed when one is still cut off. The size comes from an estimate of the equation's width, which
 is within about 20% for most and depends on the maths font of the reader's device. The note does not: the browser's own layout shows it when the
-equation is wider than its column. Long code lines wrap on paper. A table too wide for the sheet makes Chrome print the whole
+equation is wider than its column. (Firefox makes the box of some equations with stretched arrows or bars too narrow; their note is missing.) Long code lines wrap on paper. A table too wide for the sheet makes Chrome print the whole
 document smaller.
 
 A figure's picture fits the column first. The `<figure>` is a tab stop named by its caption, and while it has focus the picture is at its
