@@ -98,11 +98,11 @@ LOSSES: dict[str, Loss] = {
     # packages that has no rule (`source/bindings/`), or a drawing inside a line, still stops.
     "tikz_figure": Loss(
         "\\documentclass{article}\\usepackage{tikz}\\usetikzlibrary{arrows.meta}\n"
-        "\\begin{document}\\section{Drawn}\n\\begin{figure}\\begin{tikzpicture}"
-        "\\draw (0,0) -- (1,1);\\end{tikzpicture}\\caption{A line}\\end{figure}\n"
-        "\\end{document}\n",
+        "\\begin{document}\\section{Drawn}\\begin{itemize}\\item One.\n"
+        "\\begin{figure}\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"
+        "\\caption{A line}\\end{figure}\\end{itemize}\n\\end{document}\n",
         None,
-        "A line",
+        "Figure 1: A line",
         figures=1,
         decision="source_figure_missing",
     ),

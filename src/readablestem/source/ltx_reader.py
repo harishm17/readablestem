@@ -1343,6 +1343,8 @@ def _item_blocks(body: list[Node]) -> list[Node]:
             continue
         line = None
         inside = "ltx_para" in _classes(node) or _local(node.tag) == "div"
+        if _is_figure(node) and any("ltx_drawing" in _classes(n) for n in node.iter()):
+            inside = False  # the float of a drawing (`bindings/tikz`) keeps its caption and number
         blocks += _children(node) if inside else [node]
     return blocks
 
