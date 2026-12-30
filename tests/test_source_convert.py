@@ -208,6 +208,17 @@ AS_IN_THE_PDF = {
         ],
         [],
     ),
+    "tcolorbox": (
+        "\\documentclass{article}\\usepackage[most]{tcolorbox}\n"
+        "\\newtcbtheorem[number within=section]{rule}{Rule}{colback=red!5}{ru}\n"
+        "\\lstset{frame=none}\\newtcolorbox{hint}[1]{title=Hint: #1}\n"
+        "\\begin{document}\\section{One}\n"
+        "\\begin{rule}{Signs}{sign}Mind them.\\end{rule}\n"
+        "\\begin{hint}{units}Write them. \\tcblower Always.\\end{hint}\n"
+        "See \\ref{ru:sign}.\n\\end{document}\n",
+        ["Rule 1.1: Signs", "Mind them.", "Hint: units", "Write them.", "Always.", "See 1.1."],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -358,6 +369,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "missing_package",
         "algorithm_unknown_block",
         "algorithm2e_unknown_command",
+        "tcolorbox_unknown_command",
         "listings_package",
         "named_colours",
         "cell_picture",

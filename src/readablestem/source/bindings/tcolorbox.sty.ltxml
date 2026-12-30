@@ -1,0 +1,200 @@
+# -*- mode: Perl -*-
+# `tcolorbox`: coloured boxes, and an author's own kinds of them. LaTeXML's binding reads the
+# package's own TeX, which it does not see (`source/latexml.py`). A box is its title, its number and
+# its words (`rstem-boxes`). An option of its look is passed over by name; any other stops the
+# project, as it may print or hide words. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+DeclareOption(undef, sub { AssignValue(RSTEM_TCB_LIBRARIES =>
+        (LookupValue('RSTEM_TCB_LIBRARIES') || '') . ',' . ToString(Expand(T_CS('\CurrentOption')))); });
+ProcessOptions();
+RequirePackage('xcolor');
+RequirePackage('rstem-boxes');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'tcolorbox', undef, "Can't find package tcolorbox");
+
+sub rstemTcbLibraries {
+  my ($names) = @_;
+  RequirePackage('tikz')     if $names =~ /skins|most|many|all/;
+  RequirePackage('amsmath')  if $names =~ /theorems|most|many|all/;
+  RequirePackage('listings') if $names =~ /listings|most|all/;
+  return; }
+rstemTcbLibraries(LookupValue('RSTEM_TCB_LIBRARIES') || '');
+DefPrimitive('\tcbuselibrary{}', sub { rstemTcbLibraries(ToString($_[1])); });
+
+# Options that only say how a box looks or where a page may break it.
+my $side = qr/(?:left|right|top|bottom|north|south|east|west|northwest|northeast|southwest|southeast|uphill|downhill|horizontal|vertical)/;
+my $look = qr/^(?:
+  col(?:back|frame|text|title|backtitle|upper|lower|backupper|backlower) | color\ \w+
+  | (?:back|frame|title|text|upper|lower)?\ ?opacity\w* | opacity\w+
+  | font(?:upper|lower|title) | size | boxrule | (?:top|bottom|left|right|title)rule
+  | (?:outer\ |auto\ outer\ |circular\ |title\ )?arc(?:\ is\ .*)?
+  | (?:sharp|sharpish|rounded)\ corners | boxsep
+  | (?:left|right|top|bottom)(?:upper|lower|title|\ skip|hand\ (?:width|ratio))?
+  | middle | width | height | add\ to\ (?:width|height|natural\ height) | text\ (?:width|height)
+  | (?:equal|natural|square|minimum)\ height.* | height\ (?:from|plus|fill|fixed).* | space.*
+  | (?:halign|valign)(?:\ \w+)? | flush(?:left|right)(?:\ \w+)? | center(?:\ (?:upper|lower|title))?
+  | enhanced(?:\ (?:jigsaw|standard))? | blanker | blank | empty | bicolor | beamer | standard(?:\ jigsaw)?
+  | spartan | widget | freelance | tile | jigsaw | skin.* | (?:frame|interior|title|segmentation)\ (?:style|hidden|empty|engine)(?:\ .*)?
+  | (?:no\ )?borderline(?:\ $side)?(?:\ .*)? | (?:no|drop|fuzzy|smart|tikz|show)?\ ?(?:\w+\ )*(?:shadow|halo)(?:\ \w+)*
+  | (?:before|after|beforeafter)\ skip(?:\ balanced)? | nobeforeafter | parskip | noparskip | parbox | autoparskip
+  | (?:un)?breakable | enforce\ breakable | break\ at.* | (?:pad|toprule|bottomrule|top|bottom|title)\ (?:at|before|after)\ break.*
+  | lines\ before\ break | use\ color\ stack | vfill\ before\ first
+  | grow\ .* | spread.* | enlarge.* | oversize | shrink\ .* | tight | extrude.*
+  | on\ line | baseline | box\ align | tcbox\ .* | hbox | minipage | varwidth.* | capture
+  | (?:minipage|hbox|varwidth)\ boxed\ title.* | boxed\ title\ (?:style|size) | attach\ boxed\ title\ to\ .*
+  | float\*? | floatplacement | nofloat | every\ float | sidebyside(?:\ .*)? | lower\ separated | bean\ arc
+  | description\ font | label\ type | (?:c|C)refname | subtitle\ style | highlight\ math\ style | math(?:\ upper|\ lower)?
+  )$/x;
+# Code that draws on the frame: passed over when it has no words of its own.
+my $draws = qr/^(?:(?:under|over)lay|(?:frame|interior|title|segmentation|finish)\ code|finish)(?:\ .*)?$/x;
+my $places = qr/^(?:before|after)$/;    # what stands around the box: space, as a rule
+
+# \tcbset: options for every box from here on, and styles, which are options with a name.
+sub rstemTcbSet {
+  my ($gullet, $tokens) = @_;
+  my @kept;
+  foreach my $option (rstemOptions($tokens)) {
+    my ($key, $value) = @$option;
+    if ($key =~ s{/\.(append )?style$}{}) {
+      my $was = $1 && LookupValue("RSTEM_TCB_STYLE_$key");
+      AssignValue("RSTEM_TCB_STYLE_$key" => Tokens(($was ? ($was->unlist, T_OTHER(',')) : ()),
+          $value->unlist)->packParameters); }
+    else { push(@kept, $option); } }
+  AssignValue(RSTEM_TCB_ALL => [@{ LookupValue('RSTEM_TCB_ALL') || [] }, @kept]) if @kept;
+  return; }
+DefPrimitive('\tcbset{}', sub { rstemTcbSet($_[0]->getGullet, $_[1]); });
+
+# The options of one box, put into `%$box`.
+sub rstemTcbRead {
+  my ($gullet, $box, @options) = @_;
+  foreach my $option (@options) {
+    my ($key, $value) = @$option;
+    my $style = LookupValue("RSTEM_TCB_STYLE_$key");
+    my $text  = $value ? $value->toString : '';
+    if ($style && !$$box{inside}{$key}) {
+      local $$box{inside}{$key} = 1;
+      rstemTcbRead($gullet, $box, rstemOptions($style->substituteParameters($value || Tokens()))); }
+    elsif ($key =~ /^(?:adjusted )?title$/) { $$box{title} = $value; }
+    elsif ($key eq 'notitle')      { delete $$box{title}; }
+    elsif ($key eq 'detach title') { $$box{detached} = 1; }
+    elsif ($key eq 'attach title') { delete $$box{detached}; }
+    elsif ($key eq 'attach title to upper') { $$box{beside} = $value || Tokens(T_SPACE); }
+    elsif ($key eq 'before upper' || $key eq 'before upper*') { $$box{before} = $value; }
+    elsif ($key eq 'after upper'  || $key eq 'after upper*')  { $$box{after}  = $value; }
+    elsif ($key eq 'label')           { $$box{label} = $value; }
+    elsif ($key eq 'label separator') { $$box{joins} = $text; }
+    elsif ($key eq 'auto counter' || $key eq 'number within' || $key =~ /^use counter/ || $key eq 'no counter') {
+      $$box{$key} = $text; }
+    elsif ($key =~ /^(separator|terminator) sign(?: (none|colon|dash))?$/) {
+      $$box{$1} = $2 ? { none => '', colon => ':', dash => "\\ \x{2013}" }->{$2} : $value; }
+    elsif ($key eq 'description delimiters parenthesis') { $$box{around} = [T_OTHER('('), T_OTHER(')')]; }
+    elsif ($key eq 'description delimiters none')        { delete $$box{around}; }
+    elsif ($key =~ $look || $key eq 'theorem style' && $text eq 'standard') { }
+    elsif ($key =~ $draws && $text !~ /node|includegraphics|\\pic\b/) { }
+    elsif ($key =~ $places && ($text =~ s/\\[A-Za-z@]+//gr) !~ /[A-Za-z]{3}/) { }
+    else { Error('undefined', '\tcolorbox', $gullet, "The option '$key' is not known"); } }
+  return $box; }
+
+# Opens a box; `$kind` holds what an author's own kind of box adds.
+sub rstemTcbBegin {
+  my ($gullet, $kind, @options) = @_;
+  my $box = rstemTcbRead($gullet, {%$kind}, @{ LookupValue('RSTEM_TCB_ALL') || [] }, @options);
+  if (my $named = $$box{named}) { $$box{title} = &$named($box); }
+  my $title = $$box{title} || Tokens();
+  DefMacroI('\tcbtitle',     undef, $title);
+  DefMacroI('\tcbtitletext', undef, $title);
+  delete $$box{title} if $$box{detached} || IsEmpty($title);
+  return rstemBoxBegin(%$box); }
+DefMacro('\tcolorbox []', sub { rstemTcbBegin($_[0], {}, rstemOptions($_[1])); });
+DefMacro('\endtcolorbox', '\rstem@box@end');
+DefMacro('\tcblower',     '\par');
+DefMacro('\tcbline',      '\par');
+DefMacro('\tcbsubtitle []{}', '\par #2\par');
+# In a line: only its words.
+DefMacro('\tcbox OptionalMatch:* []{}', sub {
+    my ($gullet, $star, $options, $words) = @_;
+    my $box = rstemTcbRead($gullet, {}, rstemOptions($options));
+    Error('undefined', '\tcbox', $gullet, 'A title of a box in a line') if $$box{title};
+    return $words->unlist; });
+
+# The number of an author's kind of box. Returns the name of its counter, or nothing.
+sub rstemTcbCounter {
+  my ($gullet, $name, $counted, $options) = @_;
+  my $box = rstemTcbRead($gullet, {}, rstemOptions($options));
+  my $own = "tcb\@cnt\@$name";
+  my $counter =
+      $$box{'use counter from'} ? "tcb\@cnt\@$$box{'use counter from'}"
+    : ($$box{'use counter'} || $$box{'use counter*'});
+  if (!$counter && !defined $$box{'no counter'}
+    && ($counted || defined $$box{'auto counter'} || $$box{'number within'})) {
+    $counter = $own;
+    my $within = $$box{'number within'};
+    NewCounter($own, $within, idprefix => 'box');
+    DefMacroI("\\the$own", undef, "\\the$within.\\arabic{$own}", scope => 'global') if $within; }
+  if ($counter && $counter ne $own) {    # `use counter from` this kind of box is that counter
+    DefMacroI("\\the$own", undef, T_CS("\\the$counter"), scope => 'global');
+    AssignValue("RSTEM_TCB_COUNTER_$own" => $counter, 'global'); }
+  $counter = LookupValue("RSTEM_TCB_COUNTER_$counter") || $counter if $counter;
+  return ($counter, $box); }
+
+# \newtcolorbox[number]{name}[count][default]{options}
+sub rstemNewTcb {
+  my ($stomach, $init, $name, $n, $default, $options) = @_;
+  my $gullet = $stomach->getGullet;
+  $name = ToString($name);
+  my ($counter) = rstemTcbCounter($gullet, $name, 0, $init);
+  $options = $options->packParameters;
+  DefMacroI("\\$name", convertLaTeXArgs($n ? int(ToString($n)) : 0, $default), sub {
+      my ($inner, @args) = @_;
+      DefMacroI('\thetcbcounter', undef, T_CS("\\the$counter")) if $counter;
+      return rstemTcbBegin($inner, { counter => $counter },
+        rstemOptions($options->substituteParameters(@args))); },
+    scope => 'global');
+  DefMacroI("\\end$name", undef, T_CS('\rstem@box@end'), scope => 'global');
+  return; }
+DefPrimitive('\newtcolorbox []{}[][]{}',   \&rstemNewTcb);
+DefPrimitive('\renewtcolorbox []{}[][]{}', \&rstemNewTcb);
+
+# \newtcbtheorem[number]{name}{word}{options}{prefix}: `\begin{name}[options]{title}{label}`, and
+# `name*` with no number and no label. Its title is `word number: title`.
+DefPrimitive('\newtcbtheorem []{}{}{}{}', sub {
+    my ($stomach, $init, $name, $word, $options, $prefix) = @_;
+    $name = ToString($name);
+    my ($counter) = rstemTcbCounter($stomach->getGullet, $name, 1, $init);
+    foreach my $star ('', '*') {
+      my $number = $star ? undef : $counter;
+      DefMacroI("\\$name$star", ($star ? '[]{}' : '[]{}{}'), sub {
+          my ($gullet, $more, $title, $label) = @_;
+          my $named = sub {
+            my ($box)  = @_;
+            my $sign   = $$box{separator};
+            my @around = @{ $$box{around} || [] };
+            my @sign = !defined $sign ? (T_OTHER(':')) : ref $sign ? $sign->unlist : TokenizeInternal($sign)->unlist;
+            my $end  = $$box{terminator};
+            my @end  = !defined $end ? () : ref $end ? $end->unlist : TokenizeInternal($end)->unlist;
+            $$box{label} = undef if $star || IsEmpty($label);
+            $$box{label} = Tokens($prefix->unlist, T_OTHER(defined $$box{joins} ? $$box{joins} : ':'),
+              $label->unlist) if !$star && !IsEmpty($label);
+            return Tokens($word->unlist, ($number ? (T_SPACE, T_CS("\\the$number")) : ()),
+              (IsEmpty($title) ? () : (@sign, T_SPACE, ($around[0] || ()), $title->unlist, ($around[1] || ()))),
+              @end); };
+          DefMacroI('\thetcbcounter', undef, T_CS("\\the$number")) if $number;
+          return rstemTcbBegin($gullet, { counter => $number, named => $named },
+            rstemOptions($options), rstemOptions($more)); },
+        scope => 'global');
+      DefMacroI("\\end$name$star", undef, T_CS('\rstem@box@end'), scope => 'global'); }
+    return; });
+
+# A box around another environment: that environment, when the box adds only its look.
+DefPrimitive('\tcolorboxenvironment{}{}', sub {
+    my ($stomach, $name, $options) = @_;
+    my $box = rstemTcbRead($stomach->getGullet, {}, rstemOptions($options));
+    Error('undefined', '\tcolorboxenvironment', $stomach, 'A box around it with words of its own')
+      if grep { $$box{$_} } qw(title before after label);
+    return; });
+1;

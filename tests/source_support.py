@@ -115,6 +115,11 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "\\lnl",
     ),
+    "tcolorbox_unknown_command": Loss(
+        _article("\\begin{tcbraster}x\\end{tcbraster}", "\\usepackage{tcolorbox}"),
+        "source_unsupported_package",
+        "{tcbraster}",
+    ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.
     "listings_package": Loss(
