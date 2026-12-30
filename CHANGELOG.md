@@ -3,7 +3,8 @@
 ## After pipeline 0.5.46
 
 - A LaTeX file in another encoding than UTF-8 no longer loses its letters without a word (“Café” became “Caf”). The
-  conversion stops and names the file and the line. A bibliography file is checked too. A letter in a comment does not count.
+  conversion stops and names the file and the line. Verbatim text, code listings and bibliography files are checked too. A
+  letter in a comment does not count.
 - A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
   words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
   said as memory, and a document class that cannot be read is named before the errors that follow from it.

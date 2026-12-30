@@ -91,7 +91,9 @@ def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
 
     def listed(entries: str) -> list[tuple[str | None, str]]:
         compiled = f"\\begin{{thebibliography}}{{2}}\n{entries}\\end{{thebibliography}}\n"
-        files = {"main.tex": main, "refs.bib": refs, "main.bbl": compiled}
+        # a letter that is not UTF-8 in a comment is no reason to leave the list
+        listing = "% Andr\u00e9\n".encode("latin-1") + compiled.encode()
+        files = {"main.tex": main, "refs.bib": refs, "main.bbl": listing}
         blob = envelope.wrap("zip", "p.zip", None, make_zip(files))
         result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
         items = [e for e in result.elements if e.kind is Kind.LIST_ITEM]
@@ -221,6 +223,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "cell_formula",
         "class_before_syntax",
         "latin_1",
+        "latin_1_verbatim",
         "options_below",
     ],
 )

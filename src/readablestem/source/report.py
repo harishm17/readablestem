@@ -18,6 +18,7 @@ logged (`summary` gives the counts that may be).
 
 from __future__ import annotations
 
+import functools
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -41,6 +42,7 @@ _LINE = re.compile(
 # file that names one.
 _NOT_UTF8 = "input isn't valid under encoding"
 CHARACTER = "<char>"
+_COMMENT = re.compile(rb"(?<!\\)(?:\\\\)*%")
 # " at main.tex; line 3 col 5", which ends a message: the file, then what follows the last ";"
 _AT_FILE = re.compile(r"(?<!\s)\s+at\s+(?P<file>[^;]+)$")
 _AT_LINE = re.compile(r"\s*line\s+(?P<line>\d+)(?:\s+col\s+\d+)?")
@@ -116,6 +118,14 @@ def parse(
     report = SourceReport()
     kept: dict[str, int] = {}
     missing: set[str] = set()
+
+    @functools.cache
+    def lines_of(file: str) -> list[bytes]:
+        try:
+            return ((project or Path()) / file).read_bytes().splitlines()
+        except OSError:
+            return []
+
     for step, name in (("latexml", "latexml.out"), ("post", "post.out")):
         errors_here = 0
         stated: int | None = None
@@ -141,7 +151,10 @@ def parse(
                 continue
             obj = match["object"]
             if level == "Info":
-                if not message.startswith(_NOT_UTF8) or not _undecoded(project, file, number):
+                if not message.startswith(_NOT_UTF8):
+                    continue
+                bib = file.endswith(".bib")
+                if (number := _undecoded(lines_of(file), number or 0, bib=bib)) is None:
                     continue
                 category, obj = "unexpected", CHARACTER
             errors_here += 1
@@ -172,17 +185,26 @@ def parse(
     return report
 
 
-def _undecoded(project: Path | None, file: str, line: int | None) -> bool:
-    """Whether the line LaTeXML named (any line of a `.bib` file, for which it names none) has
-    bytes that are not UTF-8 outside a comment. What cannot be looked at counts: its letters may
-    be missing."""
+def _undecoded(lines: list[bytes], line: int, *, bib: bool) -> int | None:
+    """The line of `lines` whose letters LaTeXML lost, or None when they stand in a comment. Where
+    it reads whole lines (verbatim text, a listing, a `.bib` file) it names the line before; there
+    `%` is text, but at the start of a line of a `.bib` file. A line that is not there counts."""
+    if not lines:  # a file that cannot be looked at
+        return line
+    whole = bib or not 0 < line <= len(lines) or _utf8(lines[line - 1])
+    line += whole
+    said = lines[line - 1] if line <= len(lines) else b"\xff"
+    if bib and said.lstrip().startswith(b"%"):
+        return None
+    return None if _utf8(said if whole else _COMMENT.split(said)[0]) else line
+
+
+def _utf8(said: bytes) -> bool:
     try:
-        lines = ((project or Path()) / file).read_bytes().splitlines()
-        lines = lines[line - 1 : line] if line else lines
-        b"".join(re.split(rb"(?<!\\)%", said)[0] for said in lines).decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        return True
-    return not lines
+        said.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def _missing(

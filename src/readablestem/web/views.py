@@ -218,7 +218,8 @@ def source_stop_names(detail: dict[str, Any] | None) -> list[tuple[str, str]]:
     if not detail:
         return []
     items = [i for i in detail.get("items") or [] if isinstance(i, dict) and i.get("name")]
-    rows = [(str(i["name"]), _where(i)) for i in items]
+    # `CHARACTER` is no word of the source, and the sentence says its place
+    rows = [(str(i["name"]), _where(i)) for i in items if i["name"] != CHARACTER]
     more = int(detail.get("more") or 0)
     if rows and more:
         rows.append(("", f"and {more} more"))

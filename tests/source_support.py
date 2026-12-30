@@ -242,6 +242,13 @@ LOSSES: dict[str, Loss] = {
         "<char>",
         encoding="latin-1",
     ),
+    # Where LaTeXML reads whole lines it names the line before, and `%` is no comment.
+    "latin_1_verbatim": Loss(
+        _article("\\begin{verbatim}\nplain\n50 % caf\u00e9\n\\end{verbatim}"),
+        "source_syntax_error",
+        "<char>",
+        encoding="latin-1",
+    ),
     "options_below": Loss(
         "\\documentclass[\nreprint,\ntwocolumn\n]{revtex4-2}\\begin{document}\nZQoptions.\n"
         "\\end{document}\n",

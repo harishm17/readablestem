@@ -160,8 +160,8 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str], dict[str, byt
     except arc.ArchiveRefused:
         raise SourceFailed("source_refused") from None
     path = project / main
-    preamble, begins, body = path.read_bytes().partition(b"\\begin{document}")
-    path.write_bytes(_OPTIONS_BELOW.sub(rb"\1%", preamble) + begins + body)
+    preamble, *body = re.split(rb"(\\begin\s*\{document\})", path.read_bytes(), maxsplit=1)
+    path.write_bytes(b"".join([_OPTIONS_BELOW.sub(rb"\1%", preamble), *body]))
     return project, main, source_report.loaded_packages(texts), databases
 
 
