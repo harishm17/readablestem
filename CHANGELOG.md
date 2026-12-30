@@ -23,9 +23,9 @@
 - A LaTeX document converts when it uses a colour name of `dvipsnames` (“ForestGreen”). Each one stopped the conversion,
   because LaTeXML was not given the file with the names.
 - Equation numbers in LaTeX documents are those of the PDF in three more cases. The rows of an `array` inside `align`,
-  `gather` or `eqnarray` were counted as equations, so every later number was too high. A label in a row without a number
-  belongs to the next numbered row; a reference to it showed the number of the section. A `\tag` or `\nonumber` was lost in
-  a `multline`, and in an `equation` of a REVTeX 4.2 document.
+  `gather` or `eqnarray` were counted as equations, so every later number was too high. In `align` and `eqnarray` a label
+  in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
+  or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person

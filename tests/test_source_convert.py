@@ -166,16 +166,20 @@ AS_IN_THE_PDF = {
         ["See Appendix A and (A.1)."],
         ["(A.1)"],
     ),
-    # rows of an `array` in a row are not equations; a label in a row without a number is the next's
+    # rows of an `array` in a row are not equations; a label in a row without a number is the
+    # next's, but in `gather` the section's
     "rows of equations": (
         "\\documentclass{article}\\usepackage{amsmath}\\begin{document}\\section{One}\n"
         "\\begin{align} a&=\\left(\\begin{array}{c}b\\\\c\\end{array}\\right)\\label{one}\\\\\n"
         "d&=e\\notag\\label{two}\\\\ &=f \\end{align}\n"
         "\\begin{multline}g\\\\=h\\tag{H}\\label{tag}\\end{multline}\n"
         "\\begin{equation}i=j\\label{three}\\end{equation}\n"
-        "See \\ref{one}, \\ref{two}, \\ref{tag} and \\ref{three}.\n\\end{document}\n",
-        ["See 1, 2, H and 3."],
-        ["(1)", None, "(2)", "(H)", "(3)"],
+        "\\begin{multline*}k\\\\=l\\tag{S}\\end{multline*}\n"
+        "\\begin{gather}m\\notag\\label{section}\\\\ n\\label{four}\\end{gather}\n"
+        "See \\ref{one}, \\ref{two}, \\ref{tag}, \\ref{three}, "
+        "\\ref{section} and \\ref{four}.\n\\end{document}\n",
+        ["See 1, 2, H, 3, 1 and 4."],
+        ["(1)", None, "(2)", "(H)", "(3)", None, None, "(4)"],
     ),
 }
 

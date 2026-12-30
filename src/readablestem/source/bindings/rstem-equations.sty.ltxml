@@ -16,11 +16,13 @@ use LaTeXML::Package;
     Let('\@row@after',  '\@empty');
     return &$bindings(@_); }; }
 
-# A `\label` in a row without a number (`\notag`) belongs to the next row that has one. LaTeXML left
-# it on its own row, and a reference to it printed the number of the section.
+# In `align` and `eqnarray` a `\label` in a row without a number (`\notag`) belongs to the next row
+# that has one. LaTeXML left it on its own row, and a reference to it printed the number of the
+# section. In `gather` that is what LaTeX prints.
 Tag('ltx:equation', afterClose => sub {
     my ($document, $row) = @_;
     return unless $document->findnodes('ltx:_Capture_', $row) && $document->findnodes('ltx:tags', $row);
+    return if ($row->parentNode->getAttribute('class') || '') =~ /\bltx_eqn_gather\b/;
     my $labels = $row->getAttribute('labels');
     foreach my $before (reverse $document->findnodes('preceding-sibling::ltx:equation', $row)) {
       last if $document->findnodes('ltx:tags', $before);
@@ -31,11 +33,14 @@ Tag('ltx:equation', afterClose => sub {
     return; });
 
 # `multline` counted by itself: a `\tag` or `\nonumber` in it was lost, and the count went on.
+# `multline*` counts nothing: a `\tag` in it took back the number of the display before it.
 AtBeginDocument(sub {
     my $multline = LookupDefinition(T_CS('\@@multline')) or return;
     unshift(@{ $$multline{beforeDigest} }, sub {
         prepareEquationCounter(numbered => 1, preset => 1);
         beforeEquation(); });
     $$multline{properties} = sub { afterEquation(); return %{ LookupValue('EQUATIONROW_TAGS') }; };
+    unshift(@{ LookupDefinition(T_CS('\@@multlinestar'))->{beforeDigest} }, sub {
+        AssignValue(EQUATIONROW_TAGS => {}, 'global'); });
     return; });
 1;
