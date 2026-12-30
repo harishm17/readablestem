@@ -1355,8 +1355,8 @@ def _loses_marks(items: list[Node]) -> bool:
     """Whether the items of a list without order have marks that are text ("[12]", "a)") and that
     the page would leave out. It draws the bullets of such a list, and writes its marks only when
     one has two words ("Step 1", "Smith (1960)": `assemble._list_style`). The marks of an ordered
-    list are always there, so these items count as ordered, as they do in a PDF
-    (`page_reader_build.list_item`)."""
+    list are always there, so these items count as ordered. A plain bullet between such marks is
+    then written as text too, in a list of its own."""
     tags = [c for item in items for c in _children(item) if "ltx_tag" in _classes(c)]
     marks = [_squash(_itertext(tag)) for tag in tags]
     return any(c.isalnum() for mark in marks for c in mark) and not any(" " in m for m in marks)
