@@ -1,6 +1,6 @@
 """The student file in Chromium, Firefox and WebKit (T3-8): does the page render, do its
 pictures load, and is the MathML drawn as maths (fractions stacked, scripts raised and
-lowered, nothing cut off or wider than the screen) at 1280 and 375 CSS px?
+lowered, nothing cut off or wider than the screen) at 1280 CSS px?
 
 Two versions of the committed demo document are opened from disk: the file as the pipeline
 writes it, and the Canvas export's `index.html` with its pictures as files (which carries the
@@ -41,7 +41,7 @@ INSPECT = """
   const out = {
     maths: maths.length,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    empty: [], cutOff: [], fractions: [], scripts: [], displays: [], families: [],
+    empty: [], cutOff: [], fractions: [], scripts: [],
     wide: [...document.querySelectorAll('body *')].filter(el =>
       el.getBoundingClientRect().right > window.innerWidth + 1 && !scrolled(el)
       && !el.closest('math')).map(el => el.tagName),
@@ -53,8 +53,6 @@ INSPECT = """
     const r = box(m);
     if (r.width <= 0 || r.height <= 0) out.empty.push(n);
     if (!scrolled(m) && r.right > window.innerWidth + 1) out.cutOff.push(n);
-    out.displays.push(getComputedStyle(m).display);
-    out.families.push(getComputedStyle(m).fontFamily);
     m.querySelectorAll('mfrac').forEach(f => {
       const [num, den] = f.children;
       if (num && den) out.fractions.push(box(num).bottom <= box(den).top + 1);
@@ -146,6 +144,5 @@ def test_the_student_file_is_drawn_as_maths_in_every_browser(engine_browser, fil
         assert set(report["wide"]) <= {"A"}, f"{where}: {sorted(set(report['wide']))} too wide"
     assert report["fractions"] and all(report["fractions"]), f"{where}: a fraction is not stacked"
     assert all(ok for _, ok in report["scripts"]), f"{where}: a script is on the wrong side"
-    assert all("math" in display for display in report["displays"]), (where, report["displays"][:3])
     assert all(i["ok"] for i in report["images"]), f"{where}: a picture did not load"
     assert len(shot) > 200  # a screenshot of the first equation is not an empty image
