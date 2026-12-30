@@ -30,6 +30,6 @@ Warn('missing_file', 'algorithm', undef, "Can't find package algorithm");
   DefMacroI('\thealgorithm', undef, "\\the$within.\\arabic{algorithm}") if $within; }
 DefMacro('\lx@name@algorithm', '\ALG@name');    # what `\floatname` changes
 
-rstemAlgorithm($_, 'algorithm', undef, sub { LookupValue('RSTEM_ALGORITHM_BELOW') })
+rstemAlgorithm($_, 'algorithm', sub { LookupValue('RSTEM_ALGORITHM_BELOW') })
   foreach ('algorithm', 'algorithm*');
 1;

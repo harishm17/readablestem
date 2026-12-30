@@ -82,12 +82,12 @@ DefMacro('\rstem@break', sub {
 # algorithm's title, which stands first wherever the author wrote it, or last (`$last`) where the
 # package prints it below the lines.
 sub rstemAlgorithm {
-  my ($env, $counter, $caption, $last) = @_;
+  my ($env, $counter, $last) = @_;
   DefEnvironmentI($env, '[]',
     "<ltx:theorem xml:id='#id' class='ltx_theorem_algorithm'>#body</ltx:theorem>",
     beforeDigest => sub {
       AssignValue(RSTEM_ALGORITHM_COUNTER => $counter);
-      Let('\caption', $caption || '\rstem@algorithm@caption');
+      Let('\caption', '\rstem@algorithm@caption');
       return; },
     properties     => sub { RefStepID($counter) },
     afterConstruct => sub {
@@ -119,16 +119,7 @@ DefMacro('\rstem@algorithm@caption OptionalMatch:* []{}', sub {
       ? (T_CS('\rstem@algorithm@title'), T_BEGIN, T_END, T_BEGIN, @words, T_END)
       : (T_CS('\rstem@algorithm@count'), T_CS('\rstem@algorithm@title'), T_BEGIN,
         T_CS('\bfseries'), Invocation(T_CS('\lx@fnum@@'), $counter)->unlist, T_END,
-        T_BEGIN, @words, T_END), T_CS('\rstem@algorithm@after')); });
-DefMacro('\rstem@algorithm@after', '');    # `algorithm2e` starts a line here
-# A `\label` that is the algorithm's, wherever it stands.
-DefConstructor('\rstem@algorithm@label Semiverbatim', sub {
-    my ($document, $label) = @_;
-    my $block = $document->findnode(
-      'ancestor-or-self::ltx:theorem[@class="ltx_theorem_algorithm"]', $document->getNode);
-    my %labels = map { ($_ => 1) } CleanLabel(ToString($label)), split(/\s+/, $block->getAttribute('labels') || '');
-    $document->setAttribute($block, labels => join(' ', sort keys %labels));
-    return; });
+        T_BEGIN, @words, T_END)); });
 DefPrimitive('\rstem@algorithm@count', sub {
     AssignValue(RSTEM_ALGORITHM => { RefStepCounter(LookupValue('RSTEM_ALGORITHM_COUNTER')) }, 'global');
     return; });

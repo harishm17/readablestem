@@ -201,31 +201,6 @@ AS_IN_THE_PDF = {
         ],
         [],
     ),
-    "algorithm2e": (
-        "\\documentclass{article}\\usepackage[ruled,linesnumbered]{algorithm2e}\\begin{document}\n"
-        "\\begin{algorithm}\\SetKwInOut{Input}{Input}\\caption{Halving}\\label{alg}\n"
-        "read it\\\\ check it\\;\\Input{a number}\n"
-        "\\While{it is large}{halve it\\;\\label{half}\\If{odd}{add one\\tcp*{now even}}}\n"
-        "\\end{algorithm}\n"
-        "\\begin{algorithm}\\LinesNotNumbered do it\\;\\caption{Once}\\setlength{\\parskip}{0pt}"
-        "\\label{once}\\end{algorithm}\n"
-        "\\LinesNotNumbered\\begin{algorithm}\\caption{Listed}In turn\n"
-        "\\begin{itemize}\\item[a)] rest \\[x\\] on\\label{rest}\\end{itemize}\\end{algorithm}\n"
-        "Line \\ref{half} of Algorithm \\ref{alg}; \\ref{once} and \\ref{rest}.\n\\end{document}\n",
-        [
-            "Algorithm 1: Halving",
-            "1 read it",
-            "2 check it;",
-            "Input: a number",
-            "3 while it is large do",
-            "4 halve it;",
-            "6 add one",
-            "// now even",
-            "1 do it;",
-            "Line 4 of Algorithm 1; 2 and 3.",
-        ],
-        [None],
-    ),
     "tcolorbox": (
         "\\documentclass{article}\\usepackage[most]{tcolorbox}\n"
         "\\newtcbtheorem[number within=section]{rule}{Rule}{colback=red!5}{ru}\n"
@@ -417,7 +392,6 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "self_calling_macro",
         "missing_package",
         "algorithm_unknown_block",
-        "algorithm2e_unknown_command",
         "tcolorbox_unknown_command",
         "tcolorbox_words_in_an_option",
         "mdframed_unknown_command",

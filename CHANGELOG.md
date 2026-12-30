@@ -32,7 +32,6 @@
   conversion. The title and its number, the line numbers and the depth of each line are those of the PDF, and a
   reference to a line goes to it. A command of the package that is not read still stops the conversion and is named;
   so does `\listofalgorithms`.
-- So do those of `algorithm2e`, with the comments and the lines that say what goes in and what comes out.
 - LaTeX documents with boxes of `tcolorbox` convert: the title, the number and the words of a box, in the order of the
   PDF, also in kinds of box that the author made. How a box looks is left out. An option that may print words of its own
   stops the conversion.

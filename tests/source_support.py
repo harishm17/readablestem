@@ -152,11 +152,6 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "\\algstore",
     ),
-    "algorithm2e_unknown_command": Loss(
-        _article("\\begin{algorithm}\\lnl{a} b\\;\\end{algorithm}", "\\usepackage{algorithm2e}"),
-        "source_unsupported_package",
-        "\\lnl",
-    ),
     "tcolorbox_unknown_command": Loss(
         _article("\\begin{tcbraster}x\\end{tcbraster}", "\\usepackage{tcolorbox}"),
         "source_unsupported_package",
