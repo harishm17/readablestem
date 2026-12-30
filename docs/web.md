@@ -167,8 +167,8 @@ one upload is taken once.
 **Pages are counted at upload, not when converted**, by one conditional UPDATE, so two uploads at
 once cannot pass the limit. They are given back on the same day in three cases only: the person
 cancels before the conversion has begun, a LaTeX or Word file stops before the first model call
-(but not one that ran out of time or memory), or the file fails because every page is scanned or
-handwritten and those are not read. Everything else has cost something.
+(but not one that ran out of time or memory, or took over two minutes), or the file fails because
+every page is scanned or handwritten and those are not read. Everything else has cost something.
 
 The exam box marks a document as an exam or quiz: figures are then described without giving answers
 away. The student's page and files never say it.

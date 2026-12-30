@@ -43,7 +43,7 @@ from readablestem.web.database import utc_today
 from readablestem.web.db import User, session_scope
 from readablestem.web.logsafe import log_event
 from readablestem.web.provider_health import HEALTH, ProviderHealth
-from readablestem.web.quota import retry_after, spent_today
+from readablestem.web.quota import pages_rule, retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
@@ -606,6 +606,7 @@ def render(
             google=ctx.sign_in_client("google") is not None,
             microsoft=ctx.sign_in_client("microsoft") is not None,
         ),
+        "pages_rule": pages_rule(latex=ctx.latex_source_on, word=ctx.word_source_on),
         # One statement of what is accepted, and who receives the pictures (the upload form,
         # the landing page, /limits and the guides read these).
         "accepted": ctx.accepted_types(),

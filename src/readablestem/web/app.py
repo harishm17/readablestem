@@ -30,6 +30,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from itsdangerous.exc import BadSignature
+from jinja2 import pass_context
+from jinja2.runtime import Context
 from markupsafe import Markup
 from pydantic import ValidationError
 from sqlalchemy.exc import InterfaceError, OperationalError
@@ -80,7 +82,7 @@ from readablestem.web.health import stop_worker_on_sigterm
 from readablestem.web.listen import speakable
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.outcome import NEWER_VERSION
-from readablestem.web.quota import PAGES_RULE, allowance_phrase, pages_today
+from readablestem.web.quota import allowance_phrase, pages_today
 from readablestem.web.reread import SHARED_NOTE as REREAD_SHARED_NOTE
 from readablestem.web.return_to import (
     about_question,
@@ -192,11 +194,13 @@ def _allowance(
     return Markup(allowance_phrase(used, total, unit, _utc(resets_at) if resets_at else None))
 
 
+@pass_context
 def _pages_today(
-    covered: int | None, quota: int | None, left: int | None, resets_at: datetime
+    context: Context, covered: int | None, quota: int | None, left: int | None, resets_at: datetime
 ) -> str:
-    """`quota.pages_today` for a template: the reset is written as a `<time>`."""
-    return pages_today(covered, quota, left, _utc(resets_at))
+    """`quota.pages_today` for a template: the reset is written as a `<time>`, and the rule is the
+    page's own (`pages_rule`, `deps.render`)."""
+    return pages_today(covered, quota, left, _utc(resets_at), context["pages_rule"])
 
 
 def _speakable(text: str | None) -> str:
@@ -257,7 +261,6 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
     env.globals["zip_limit"] = zip_limit  # ty: ignore[invalid-assignment]
     env.globals["allowance"] = _allowance  # ty: ignore[invalid-assignment]
     env.globals["pages_today"] = _pages_today  # ty: ignore[invalid-assignment]
-    env.globals["PAGES_RULE"] = PAGES_RULE  # ty: ignore[invalid-assignment]
     env.globals["strings"] = strings  # ty: ignore[invalid-assignment]
     # Beside a button that starts a model read, for a person the document was shared with.
     env.globals["REREAD_SHARED_NOTE"] = REREAD_SHARED_NOTE  # ty: ignore[invalid-assignment]

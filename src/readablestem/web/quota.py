@@ -10,8 +10,9 @@ exceptions, all on the day the pages were counted (`give_back_pages`). A documen
 before a worker began it; converting it again counts its pages again (`routes.jobs.retry_job`).
 A LaTeX or Word file that stopped before any model work (`outcome.SOURCE_STOPS_GIVEN_BACK`): no
 page of it was converted, and the message tells the person to upload the PDF, which counts its
-own pages. One that used up its time or memory stays counted, so that the quota still bounds
-those. And a document the conversion fails because every page is scanned or handwritten
+own pages. One that used up its time or memory, or ran longer than `worker.SOURCE_STOP_FREE_S`,
+stays counted, so that the quota still bounds those, and so does one that had asked a model in an
+earlier try. And a document the conversion fails because every page is scanned or handwritten
 (`pdf_probe.IMAGE_PAGE_REFUSALS`, `worker.Worker._finish_failed`, in the transaction that marks
 the job failed): the upload refuses the same file without counting any page when its probe can
 tell inside its allowance of path items (`page_type.PROBE_MAX_ITEMS`), so what the person pays
@@ -54,14 +55,23 @@ logger = logging.getLogger(__name__)
 # The rule, in a few words for every page that shows an allowance; no page types it again. It
 # says what the code does and no more: a document canceled before a worker began it gives its
 # pages back on the day of the upload (`give_back_pages`, `routes.jobs.cancel_job`); a canceled
-# one a worker began, a deleted one and a failed one give nothing back, but for a LaTeX or Word
-# file that could not be read. (Where scans are not read, a file of only scans does as well:
-# `worker.Worker._give_back_pages`.)
-PAGES_RULE = (
-    "Pages count when you upload. They are returned the same day if you cancel before the "
-    "conversion starts, or if a LaTeX or Word file cannot be read. Other failed documents and "
-    "deleted ones still count."
-)
+# one a worker began, a deleted one and a failed one give nothing back, but for a file read from
+# its source that stopped early (`worker.Worker._finish_failed`). (Where scans are not read, a
+# file of only scans does as well.)
+def pages_rule(*, latex: bool, word: bool) -> str:
+    """`latex`, `word`: this server reads such a file itself (`AppContext.latex_source_on`,
+    `word_source_on`). A Word file LibreOffice turns into a PDF is a PDF here: it stays counted."""
+    kinds = " or ".join(name for name, on in (("LaTeX", latex), ("Word", word)) if on)
+    if not kinds:
+        return (
+            "Pages count when you upload. They are returned the same day if you cancel before the "
+            "conversion starts. Failed or deleted documents still count."
+        )
+    return (
+        "Pages count when you upload. They are returned the same day if you cancel before the "
+        f"conversion starts, or if a {kinds} file cannot be converted, unless it took too much "
+        "time or memory. Other failed documents and deleted ones still count."
+    )
 
 
 def allowance_phrase(
@@ -82,11 +92,11 @@ def allowance_phrase(
 
 
 def pages_today(
-    covered: int | None, quota: int | None, left: int | None, resets_at: str | Markup
+    covered: int | None, quota: int | None, left: int | None, resets_at: str | Markup, rule: str
 ) -> str:
     """How many pages a person can still convert today, as the one number that ends first: what a
     new account's share of the day's money still pays for (`covered`: `deps.pages_covered`), or
-    the page limit (`left` of `quota`), with its rule."""
+    the page limit (`left` of `quota`), with its `rule` (`pages_rule`)."""
     if covered is not None and (left is None or covered < left):
         pages = "no more pages" if not covered else "about 1 more page"
         if covered > 1:
@@ -95,9 +105,7 @@ def pages_today(
         return Markup("You can convert {} today{}. Resets {}.").format(pages, dense, resets_at)
     if quota is None or left is None:
         return "No limit set."
-    return Markup("{} {}").format(
-        allowance_phrase(quota - left, quota, "page", resets_at), PAGES_RULE
-    )
+    return Markup("{} {}").format(allowance_phrase(quota - left, quota, "page", resets_at), rule)
 
 
 def part_read_today(pages: int, covered: int | None, resets_at: str | Markup) -> str:

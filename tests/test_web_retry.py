@@ -178,7 +178,7 @@ def fixes_json(result: DocumentResult) -> list[dict]:
 def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(site, monkeypatch):
     """Cancel on a waiting document stops it at once and returns the pages counted at upload;
     "Convert it" queues it again without using a try, and counts the pages again. Cancel on one
-    a worker began asks it to stop and returns nothing (what `PAGES_RULE` says), up to its last
+    a worker began asks it to stop and returns nothing (what `pages_rule` says), up to its last
     step, the finished page."""
     job_id = job_id_from(upload(site.browser, PDF, filename="waiting.pdf"))
     counted = site.pages_used()

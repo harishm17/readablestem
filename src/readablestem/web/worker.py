@@ -215,6 +215,10 @@ DEFAULT_LEASE_S = 120.0
 # (1.4-1.7 s a page), so 30 pages get 18 minutes, 20 times the measurement. It was 300 s
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
+# A LaTeX or Word file that stops after longer than this keeps its pages counted. It is what LaTeXML
+# may take (`source.latexml.LIMITS`): the pictures are drawn after it, before the stop is known,
+# under no limit but the job's own.
+SOURCE_STOP_FREE_S = 120.0
 JOB_PER_PAGE_S = 30.0
 # The end of that limit is kept for finishing the file and storing it: no model call begins or runs
 # in the last `STORE_S`. A request the service does not answer is waited for (`models.base`) until
@@ -1444,7 +1448,8 @@ class Worker:
                 return DISCARDED
             job.held_usd = 0.0  # nothing of a stopped job is in flight any more
             if retry_rules.stop(job, code, self.clock(), detail):
-                if code in IMAGE_PAGE_REFUSALS | outcome.SOURCE_STOPS_GIVEN_BACK:
+                stopped = code in outcome.SOURCE_STOPS_GIVEN_BACK
+                if code in IMAGE_PAGE_REFUSALS or (stopped and self._cost_nothing(job, attempt)):
                     self._give_back_pages(session, job)
                 self._end_snapshot(session, job, code)
         return JobStatus.FAILED
@@ -1463,6 +1468,13 @@ class Worker:
             is None
         ):
             carry_snapshot.drop(session, job.id)
+
+    @staticmethod
+    def _cost_nothing(job: Job, attempt: _Attempt) -> bool:
+        """Whether a source stop used little: no try of the job asked a model (one before may
+        have, and this one stopped at the source), and this one did not hold its place long."""
+        ran_s = (attempt.converted or 0.0) - (attempt.began or 0.0)
+        return not job.model_calls and ran_s <= SOURCE_STOP_FREE_S
 
     def _give_back_pages(self, session: Session, job: Job) -> None:
         """The pages of a job that stopped with nothing converted and no model work done, back on

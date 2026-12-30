@@ -26,6 +26,7 @@ from readablestem.source import envelope, latexml
 from readablestem.source import pandoc as pandoc_step
 from readablestem.source.convert import SourceFailed
 from readablestem.web.db import Blob, Job, JobStatus, QuotaDay, session_scope
+from readablestem.web.isolated_convert import ConversionFailed
 from source_support import LOSSES, fixture, loss_upload, make_zip, needs_latexml, png_bytes
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
@@ -250,6 +251,19 @@ def test_a_failed_source_conversion_fails_the_job_cleanly(web):
     web.run_worker()
     assert web.job(job_id).status == JobStatus.FAILED and pages_used(web) == counted
     assert "Try again" not in web.browser.get(f"/jobs/{job_id}").text
+
+
+def test_a_source_stop_after_paid_model_calls_keeps_its_pages(web):
+    job_id = queue_source(web)
+    web.converter.raises = ConversionFailed("timeout")
+    web.run_worker()
+    with session_scope(web.ctx.factory) as session:
+        session.get_one(Job, job_id).model_calls = 9  # what the first try asked, and paid for
+    token = csrf_from(web.browser.get("/app").text)
+    web.browser.post(f"/jobs/{job_id}/retry", data={"csrf_token": token})
+    web.converter.raises = SourceFailed("source_failed")
+    web.run_worker()
+    assert web.job(job_id).error_code == "source_failed" and pages_used(web) == 1
 
 
 # ------------------------------------------------------------------ a real conversion
