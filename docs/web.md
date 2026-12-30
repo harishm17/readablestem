@@ -174,8 +174,10 @@ away. The student's page and files never say it.
 
 A document is kept for a day after the owner's last work on it, or for seven days when "Keep for 7
 days" is ticked. The third choice keeps it for thirty days from the upload and is also the
-permission for the developer to look at the results; without it nobody else may. The rules and every
-sentence about them are in `web/retention.py`; the deletion itself is in operations.md, "Retention".
+permission for the developer to look at the results; without it nobody else may. While questions are
+open, the review says the time under each one to the owner of a document kept for a day. The rules
+and every sentence about them are in `web/retention.py`; the deletion itself is in operations.md,
+"Retention".
 
 ### Scanned and handwritten pages
 
@@ -247,7 +249,8 @@ files share one time budget for the checks; the ones not reached are named and c
 
 `/app/batch/{id}` shows one row for each file of an upload, in the order sent, with its state as it
 is now. It polls while anything is unfinished, says the counts in a live region when they change,
-and offers "Download all" when nothing is waiting. The file names are document text, so the row
+and offers "Download all" when nothing is waiting. Above the rows it names the first document that
+stopped, says how many did, and links to its page. The file names are document text, so the row
 behind the page goes after an hour; the documents stay in My documents.
 
 ### Large files in parts
@@ -286,6 +289,9 @@ retry, change settings or share further, and conversion and model reads always c
 Each decision of a shared reviewer is stored with who made it. Taking a share back works at the next
 request.
 
+When the last question of a document is answered, the review leads to the next document with questions:
+the person's own first, then those shared with them to review, in the order of "Shared with you".
+
 ### Course grants
 
 `FEATURE_COURSE_GRANTS` (off) lets the owner of a course give a person the right to view or review
@@ -309,9 +315,13 @@ process dies the lease ends and another worker takes the job. After three such e
 because a file that kills its worker would do it for ever.
 
 `web/fair_queue.py` decides which job is next: people take turns, so a person with twenty files does
-not hold up a person with one. Two long documents never run together, a LaTeX or Word source runs
-alone, and a second job starts beside another only while there is memory and money for both
-(`web/free_memory.py`).
+not hold up a person with one. Two long documents never run together, and a second job
+starts beside another only while there is memory and money for both (`web/free_memory.py`).
+
+A Word source runs alone, because pandoc needs its threads. A LaTeX source of at most 5 pages
+(`LATEX_BESIDE_PAGES`) may run beside a PDF. A longer one runs alone: LaTeXML has two minutes by the
+clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX sources never run
+together, because LaTeXML runs once at a time on the machine.
 
 A job has a time limit that grows with its pages and with the calls it may make
 (`job_time_limit_s`). The workers also run the hourly purge and, when idle, make files of older
@@ -579,6 +589,10 @@ back, and the student page says that something was left out. A tool refuses what
 something: a paragraph that holds an equation, that a link leads to or that an open question is
 about cannot be left out. And each is a review write with an Undo.
 
+"Change the words" on a question or a note leads to the field itself. Saved from a question, the
+words lead back to it while it still waits for an answer, and on to the next one when they answered
+it. Saved from the list of the page's lines, they lead back to the page's tools.
+
 ### What the model costs here
 
 Reading a marked region, reading an equation again and reading a table cell are the only review
@@ -589,7 +603,8 @@ person, however sure the model was.
 ### Working without a mouse or without JavaScript
 
 Every step is a link or a form. JavaScript adds the keys N, P, A and E, which can be turned off. A
-moves to the main answer and Enter chooses it: no single key ever decides.
+moves to the main answer and Enter chooses it: no single key ever decides. E goes to the first field
+of the question, or opens the words of the paragraph it is about.
 
 "All items" (`?list=1`) lists everything with its state. An item kept as a picture can be described
 in words. "Compare with the PDF" shows each page beside the student page. After the last decision a

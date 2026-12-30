@@ -228,9 +228,7 @@ def job_page_context(
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps
     keep_until = retention.keep_offer(job.retention_mode, job.retain_until) if keeps else None
-    context["keep_until"] = keep_until
-    context["keep_hint"] = retention.keep_hint(keep_until) if keep_until else ""
-    context["keep_label"] = retention.keep_label()
+    context |= retention.keep_words(keep_until)
     context["retention_soon"] = retention.soon(job.retain_until)
     context["retention_line"] = retention.kept_line(
         get_ctx(request).settings, job.retention_mode, job.retain_until

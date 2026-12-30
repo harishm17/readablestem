@@ -72,6 +72,7 @@ from readablestem.web import (
     page_edits,
     page_images,
     queue,
+    shares,
     strings,
 )
 from readablestem.web.answers import Answer, equation_answers
@@ -137,6 +138,7 @@ from readablestem.web.reading_chips import (
     other_reading_for,
     slip_notes,
 )
+from readablestem.web.retention import keep_offer, keep_words, review_line
 from readablestem.web.review import (
     GROUP_KINDS,
     MAX_LATEX_CHARS,
@@ -293,6 +295,7 @@ class TextEditor:
     element_id: str
     label: str
     text: str  # in the box: an inline equation as "[equation 3]"
+    asked: bool = False  # opened from its question, so saving the words leads back there
     code: bool = False  # program code: line breaks and indentation are kept
     heading_level: int | None = None  # it is a heading now, at this level
     can_make_heading: bool = False
@@ -470,11 +473,13 @@ class Panel:
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
     # Text read from a picture of a page: the page tools with this paragraph open to change.
+    # `item` in it says that it was opened from its question (`TextEditor.asked`).
     change_href: str | None = None
     # Answer options run together (`text.option_labels`) in a block that can be split: its
     # words with a break before each later option label (`page_edits.proposed_lines`), which
     # the card's own "Split into one part per option" posts to the page tools' split.
     split_lines: str = ""
+    split_href: str = ""  # the page tools with this block open, where it is split by hand
     split_shown: list[str] = field(default_factory=list)  # the parts, as students get them
     show_on_page: str | None = None
     home_page: int = 0  # the page it is on (1-based), when that may not be the page shown
@@ -826,8 +831,9 @@ class SplitBuilder:
         page = (place.notice.page or 0) + 1
         change = None
         if element is not None and element.kind in TEXT_KINDS:
+            home, anchor = element.page + 1, f"text-{element.id}"  # (the field is on that page)
             change = review_url(
-                self.job_id, page=page, anchor="page-tools-summary", tools=True, change=element.id
+                self.job_id, page=home, anchor=anchor, tools=True, change=element.id
             )
         card = NoticeCard(
             sentence=explain_notice(place.notice).text,
@@ -1014,8 +1020,9 @@ class SplitBuilder:
         elif fix.kind in TEXT_FIX_KINDS and element is not None and page:
             panel.change_href = review_url(
                 self.job_id,
+                item=element.id,
                 page=page,
-                anchor="page-tools-summary",
+                anchor=f"text-{element.id}",
                 tools=True,
                 change=element.id,
             )
@@ -1023,6 +1030,13 @@ class SplitBuilder:
                 self.result, element
             ):
                 panel.split_lines = page_edits.proposed_lines(element)
+                panel.split_href = review_url(
+                    self.job_id,
+                    page=page,
+                    anchor="page-tools-summary",
+                    tools=True,
+                    change=element.id,
+                )
                 # as students get them: a list item's first part keeps its marker ("b)"),
                 # the later ones start with theirs (`page_edits.split_block`)
                 marker = element.list_marker if element.kind is Kind.LIST_ITEM else None
@@ -1381,6 +1395,7 @@ class SplitBuilder:
         opens: bool = False,
         error: str = "",
         change: str = "",
+        asked: bool = False,
         add: dict[str, str] | None = None,
         invalid: tuple[str, ReviewInvalid] | None = None,
     ) -> PageTools:
@@ -1412,6 +1427,7 @@ class SplitBuilder:
         editing = next((e for e in self.result.elements if e.id == change), None)
         if editing is not None and editing.kind in TEXT_KINDS and editing.page == index:
             tools.editor = self.text_editor(editing)
+            tools.editor.asked = asked
             tools.opens = True
             if invalid is not None and invalid[0] == editing.id:
                 self._editor_error(tools.editor, invalid[1])
@@ -1701,13 +1717,16 @@ def _shorten(text: str) -> str:
 
 def _next_document(
     request: Request, user: CurrentUser, job_id: str
-) -> documents.DocumentRow | None:
-    """The first document with questions waiting on My documents, this one aside."""
+) -> documents.DocumentRow | shares.SharedDocument | None:
+    """The first document with questions waiting on My documents, this one aside: the person's
+    own first, then those shared with them to review."""
     ctx = get_ctx(request)
     closed = conversions_closed(ctx, user)
     with session_scope(ctx.factory) as session:
-        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
-        return listing.next_to_review(besides=job_id)
+        now = utcnow()
+        listing = documents.documents(session, user.id, now=now, budget_closed=closed)
+        own = listing.next_to_review(besides=job_id)
+        return own or shares.next_to_review(session, user, now, besides=job_id)
 
 
 # The checks an item has when the only thing to settle in it is a doubt of the reader.
@@ -1880,7 +1899,7 @@ def split_page(
             shown.append(home.page + 1)
     mark_rules = "".join(page_marks(builder.result, builder.sizes, n - 1).css() for n in shown)
     open_count = sum(d.open for d in builder.queue)
-    # Done here: the next document of this person's with decisions waiting ("Review next").
+    # Done here: the next document with decisions waiting for this person.
     next_document = _next_document(request, user, builder.job_id) if panel.mode == "done" else None
     only = number if page_mode else None
     optional = builder.optional_lines(only) + builder.notice_lines(only)
@@ -1948,6 +1967,7 @@ def split_page(
             number,
             opens=tools or bool(change) or bool(add),
             change=change,
+            asked=bool(change) and item == change,
             add={
                 "add": add,
                 "left": left,
@@ -1978,6 +1998,13 @@ def split_page(
     shown = panel.item.element_id if panel.item is not None else None
     context |= review_context(request, builder.job_id, user, builder.result, shown, flashes)
     context["remember_item"] = panel.decision_key or shown
+    # When the answers are deleted, under a question while some are open, for the owner. Not
+    # after a refused save: the button would leave the page and what was typed on it.
+    if at and open_count and builder.view.is_owner and invalid is None:
+        mode, until = builder.view.retention_mode, builder.view.retain_until
+        context["retention_line"] = review_line(get_ctx(request).settings, mode, until)
+        context |= keep_words(keep_offer(mode, until))
+        context["keep_item"] = at
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
     return response

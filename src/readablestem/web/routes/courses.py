@@ -674,7 +674,7 @@ def remember(
             raise PageError(404, *NOT_FOUND)
         # The redirect is built from the owned row and from the item the stored result
         # knows (None when the form named none of them), not from the request's values.
-        back = review_url(owned.id, item=_stored_element_id(owned, item), anchor="decision-title")
+        back = review_url(owned.id, item=_stored_element_id(owned, item))
         entry = notation.EntryInput(
             symbol=describe(canonical),
             canonical=canonical,

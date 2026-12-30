@@ -13,7 +13,7 @@
 <input type="hidden" name="version" value="{{ result_version }}">
 {%- endmacro %}
 <details class="optional-box page-tools" id="page-tools"{% if tools.opens %} open{% endif %}>
-  <summary id="page-tools-summary">Change page {{ tools.number }}</summary>
+  <summary id="page-tools-summary"{% if notice and tools.opens %} aria-describedby="decision-notice"{% endif %}>Change page {{ tools.number }}</summary>
   {% if tools.omitted %}
   <p>Page {{ tools.number }} is left out of the student file and of this review. You can put it back.</p>
   {% call form("review.restore_page", "/jobs/" ~ job.id ~ "/pages/" ~ tools.number ~ "/restore", {"class": "inline-form"}) %}
@@ -49,7 +49,7 @@
     <div class="tool-editor" role="group" aria-labelledby="editor-title-{{ eid }}">
       <h3 id="editor-title-{{ eid }}">{{ ed.label }}</h3>
       {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"class": "decide-form"}) %}
-        {{ tool_fields() }}<input type="hidden" name="action" value="text">
+        {{ tool_fields() }}<input type="hidden" name="action" value="text">{% if ed.asked %}<input type="hidden" name="after" value="question">{% endif %}
         <div class="{{ field_classes(ed.errors.get("text")) }}">
           <label for="text-{{ eid }}">Words of this {{ "heading" if ed.heading_level else ed.label|lower }}</label>
           <p class="hint" id="text-hint-{{ eid }}">Type it as it should read.{% if ed.code %} Line breaks and indentation are kept.{% endif %} Leave a mark like “[equation 3]” where that equation belongs: the equation itself is changed on its own. A link on words you change is taken off.</p>

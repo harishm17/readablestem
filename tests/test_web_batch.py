@@ -135,6 +135,27 @@ def test_the_poll_is_204_until_something_changes_then_a_fragment_with_the_summar
     assert 'role="status"' not in changed.text  # the live region node itself is not replaced
 
 
+def test_the_stopped_document_is_named_first_with_its_page(web):
+    """Its row can be the thirtieth: the next step names it, as text, and links to it."""
+    files = {f"{name}.pdf": make_pdf(1) for name in ("a", "b <i>", "c")}
+    url = batch_url(send(web.alice, files))
+    ids = [job.id for job in jobs(web)]
+
+    def set_state(job_id: str, key: str) -> str:
+        with session_scope(web.ctx.factory) as session:
+            _set_state(session.get(Job, job_id), key)
+        found = re.search(r'<p id="batch-stopped">.*?</p>', web.alice.get(url).text)
+        return found.group(0) if found else ""
+
+    named = set_state(ids[1], "stopped_file")  # the others still wait
+    assert "b &lt;i&gt; stopped." in named and f'href="/jobs/{ids[1]}"' in named
+    several = set_state(ids[2], "stopped_file")
+    assert "2 documents stopped. The first is b" in text_of(several)
+    assert f'href="/jobs/{ids[1]}"' in several
+    assert f'href="/jobs/{ids[2]}"' in set_state(ids[1], "waiting")  # tried again
+    assert set_state(ids[2], "deleted") == ""
+
+
 def ready_output():
     """The fake converter's document with nothing left to decide."""
     from fixtures.web.support import fake_output

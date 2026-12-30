@@ -317,7 +317,8 @@
 
   // Back to this page from the next one (the browser's page cache): ready again.
   window.addEventListener("pageshow", function () {
-    status.textContent = problems(input.files) ? "" : chosen(input.files);
+    var found = check(input.files);
+    status.textContent = found.stop ? "" : chosen(found.usable);
   });
 })();
 
@@ -1054,9 +1055,16 @@
         answer.focus();
         say("Focus is on “" + answer.firstChild.textContent.trim() + "”. Press Enter to choose it.");
       } else {
-        // The first field, or where editing starts without being an edit itself (a
-        // table's cell list: data-edit-start, which keeps no draft).
-        var field = panel.querySelector("[data-edit-field], [data-edit-start]");
+        // The words of a text are changed in the page tools: the card has a link to their
+        // field. Else the first field, or where editing starts without being an edit itself
+        // (a table's cell list: data-edit-start, which keeps no draft).
+        var words = panel.querySelector('a[data-role="change-words"]');
+        var field = (words && document.getElementById(words.hash.slice(1))) ||
+          panel.querySelector("[data-edit-field], [data-edit-start]");
+        if (words && (!field || (field.closest("#page-tools") && "#" + field.id !== words.hash))) {
+          words.click();
+          return;
+        }
         if (!field) {
           say("There is nothing to change here.");
           return;
