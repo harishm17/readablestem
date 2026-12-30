@@ -94,13 +94,113 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_class",
         "tufte-handout",
     ),
+    # A drawing nothing here can draw is a figure the person is asked about; a command of these
+    # packages that has no rule (`source/bindings/`), or a drawing inside a line, still stops.
     "tikz_figure": Loss(
         "\\documentclass{article}\\usepackage{tikz}\\usetikzlibrary{arrows.meta}\n"
-        "\\begin{document}\\section{Drawn}\n\\begin{figure}\\begin{tikzpicture}"
-        "\\draw (0,0) -- (1,1);\\end{tikzpicture}\\caption{A line}\\end{figure}\n"
-        "\\end{document}\n",
+        "\\begin{document}\\section{Drawn}\\begin{itemize}\\item One.\n"
+        "\\begin{figure}\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"
+        "\\caption{A line}\\end{figure}\\end{itemize}\n\\end{document}\n",
+        None,
+        "Figure 1: A line",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_plot": Loss(
+        _article(
+            "\\begin{tikzpicture}\\begin{axis}\\addplot {x};\\end{axis}\\end{tikzpicture}\n\n"
+            "After.",
+            "\\usepackage{pgf,pgfplots}\\pgfplotsset{compat=1.18}",
+        ),
+        None,
+        "After.",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_diagram": Loss(
+        _article(
+            "\\[\\begin{tikzcd}A \\arrow[r] & B\\end{tikzcd}\\] After.", "\\usepackage{tikz-cd}"
+        ),
+        None,
+        "After.",
+        figures=1,
+        decision="source_figure_missing",
+    ),
+    "tikz_in_a_line": Loss(
+        _article("A \\tikz\\draw (0,0) -- (1,1); line.", "\\usepackage{tikz}"),
         "source_unsupported_package",
-        "{tikzpicture}",
+        "tikz",
+    ),
+    "tikz_counter_in_a_drawing": Loss(
+        _article(
+            "\\begin{tikzpicture}\\node{\\mark};\\end{tikzpicture} Then \\next.",
+            "\\usepackage{tikz}\\newcounter{q}\\def\\next{\\stepcounter{q}\\theq}\\def\\mark{(\\next)}",
+        ),
+        "source_unsupported_package",
+        "\\mark",
+    ),
+    "tikz_global_in_a_drawing": Loss(
+        _article(
+            "\\begin{tikzpicture}\\node{\\mark};\\end{tikzpicture} Then \\the\\q.",
+            "\\usepackage{tikz}\\newcount\\q\\def\\mark{\\global\\advance\\q by 1 \\the\\q}",
+        ),
+        "source_unsupported_package",
+        "\\mark",
+    ),
+    "algorithm_list": Loss(
+        _article("\\listofalgorithms", "\\usepackage{algorithm}"),
+        "source_unsupported_package",
+        "\\listofalgorithms",
+    ),
+    "algorithm_step_set_in_by_hand": Loss(
+        _article(
+            "\\begin{algorithmic}\\State a\\State $\\deeper b$\\end{algorithmic}",
+            "\\usepackage{algpseudocode}\\newcommand\\deeper{\\quad}",
+        ),
+        "source_unsupported_package",
+        "\\quad",
+    ),
+    "algorithm_unknown_block": Loss(
+        _article(
+            "\\begin{algorithmic}\\State a\\algstore{x}\\end{algorithmic}",
+            "\\usepackage{algpseudocode}",
+        ),
+        "source_unsupported_package",
+        "\\algstore",
+    ),
+    "tcolorbox_unknown_command": Loss(
+        _article("\\begin{tcbraster}x\\end{tcbraster}", "\\usepackage{tcolorbox}"),
+        "source_unsupported_package",
+        "{tcbraster}",
+    ),
+    "tcolorbox_words_in_an_option": Loss(
+        _article("\\begin{tcolorbox}[before={Q1. }]x\\end{tcolorbox}", "\\usepackage{tcolorbox}"),
+        "source_unsupported_package",
+        "\\tcolorbox",
+    ),
+    "mdframed_unknown_command": Loss(
+        _article("x", "\\usepackage{mdframed}\\mdfapptodefinestyle{a}{b}"),
+        "source_unsupported_package",
+        "\\mdfapptodefinestyle",
+    ),
+    "csquotes_other_language": Loss(
+        "\\documentclass[ngerman]{article}\\usepackage{babel,csquotes}\n"
+        "\\begin{document}\\enquote{Eins}\\end{document}\n",
+        "source_unsupported_package",
+        "\\enquote",
+    ),
+    "csquotes_words_around_a_quotation": Loss(
+        _article(
+            "\\begin{displayquote}One\\end{displayquote}",
+            "\\usepackage{csquotes}\\renewcommand{\\mkbegdispquote}[2]{He said: }",
+        ),
+        "source_unsupported_package",
+        "\\mkbegdispquote",
+    ),
+    "csquotes_unknown_command": Loss(
+        _article("\\blockquote{Long.}", "\\usepackage{csquotes}"),
+        "source_unsupported_package",
+        "\\blockquote",
     ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.

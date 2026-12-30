@@ -300,10 +300,9 @@ def test_a_source_that_loses_content_never_ends_as_converted(name, tmp_path, cap
             assert kinds.count("figure") == row.figures
             if row.decision is not None:  # the item that shows it waits for the instructor
                 assert READY_ALL not in page  # SW7: never claims the whole file
-                codes = [
-                    c.get("code") for f in job.result_json["fixes"] for c in f.get("checks") or []
-                ]
-                assert row.decision in codes
+                fixes = job.result_json["fixes"]
+                codes = [c.get("code") for f in fixes for c in f.get("checks") or []]
+                assert row.decision in [*codes, *(f.get("reason") for f in fixes)]
             return
         assert job.status == JobStatus.FAILED and job.error_code == row.code
         assert job.result_json is None  # nothing a student could be given

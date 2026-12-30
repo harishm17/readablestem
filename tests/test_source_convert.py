@@ -159,6 +159,76 @@ AS_IN_THE_PDF = {
         ["See T and 1."],
         [None, "(T)", "(1)"],
     ),
+    # packages LaTeXML has no code for, with their numbers and titles (`bindings/`)
+    "tikz beside a tag": (
+        "\\documentclass{article}\\usepackage{amsmath,tikz}\\begin{document}\n"
+        "\\[a=b\\tag{T}\\label{t}\\] See \\ref{t}.\n\\end{document}\n",
+        ["See T."],
+        ["(T)"],
+    ),
+    "algorithm, algpseudocode": (
+        "\\documentclass{article}\\usepackage{algorithm}\\usepackage[noend]{algpseudocode}\n"
+        "\\algnewcommand\\Stop{\\textbf{stop}}\\begin{document}\n"
+        "\\begin{algorithm}\\begin{algorithmic}[1]\\Require a number\n"
+        "\\While{it is large}\\Comment{shrink}\n"
+        "\\State halve it\\label{half}\n\nIt gets smaller.\n"
+        "\\State look at it\\EndWhile It is small.\n"
+        "\\State\\Stop\\\\ \\Call{Show}{.5}\n"
+        "\\end{algorithmic}\\caption{Halving}\\label{alg}\\end{algorithm}\n"
+        "Line \\ref{half} of Algorithm \\ref{alg}.\n\\end{document}\n",
+        [
+            "Algorithm 1 Halving",
+            "Require: a number",
+            "1: while it is large do ▷ shrink",
+            "2: halve it",
+            "3: look at it It is small.",
+            "4: stop",
+            "5: Show(.5)",
+            "Line 2 of Algorithm 1.",
+        ],
+        [],
+    ),
+    "algorithmic": (
+        "\\documentclass{article}\\usepackage[Procedure]{algorithm}\n"
+        "\\usepackage[noend]{algorithmic}\\begin{document}\n"
+        "\\begin{algorithm}\\caption{Halving}\\begin{algorithmic}[1]\\REQUIRE a number\n"
+        "\\IF[.5 too]{it is odd}\\STATE add one \\COMMENT{now even}\\ENDIF It is even.\n"
+        "\\ENSURE it is even\\label{even}\\STATE halve \\[x\\] once\\label{half}\n"
+        "\\end{algorithmic}\\end{algorithm}\nSee \\ref{even} and \\ref{half}.\n\\end{document}\n",
+        [
+            "Procedure 1 Halving",
+            "Require: a number",
+            "1: if it is odd then {.5 too}",
+            "2: add one {now even} It is even.",
+            "See 2 and 3.",
+        ],
+        [None],
+    ),
+    "tcolorbox": (
+        "\\documentclass{article}\\usepackage[most]{tcolorbox}\n"
+        "\\newtcbtheorem[number within=section]{rule}{Rule}{colback=red!5}{ru}\n"
+        "\\lstset{frame=none}\\newtcolorbox{hint}[1]{title=Hint: #1}\n"
+        "\\begin{document}\\section{One}\n"
+        "\\begin{rule}{Signs}{sign}Mind them.\\end{rule}\n"
+        "\\begin{hint}{units}Write them. \\tcblower Always.\\end{hint}\n"
+        "See \\ref{ru:sign}.\n\\end{document}\n",
+        ["Rule 1.1: Signs", "Mind them.", "Hint: units", "Write them.", "Always.", "See 1.1."],
+        [],
+    ),
+    "mdframed": (
+        "\\documentclass{article}\\usepackage[nobreak=true]{mdframed}\\newmdtheoremenv{claim}{Claim}\n"
+        "\\begin{document}\n\\begin{claim}\\label{c}It holds.\\end{claim}\n"
+        "\\begin{mdframed}[frametitle={Note},linewidth=2pt]By \\ref{c}.\\end{mdframed}\n"
+        "\\end{document}\n",
+        ["Claim 1", "It holds.", "Note", "By 1."],
+        [],
+    ),
+    "csquotes": (
+        '\\documentclass{article}\\usepackage[autostyle]{csquotes}\\MakeOuterQuote{"}\n'
+        '\\begin{document}\n"One \\enquote{two}", she said, \\enquote{three}.\n\\end{document}\n',
+        ["“One \u2018two\u2019”, she said, “three”."],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -174,6 +244,14 @@ AS_IN_THE_PDF = {
         "\\begin{thebibliography}{1}\\bibitem{a} Abel.\\bibitem[Bo13]{b} Bohr.\n"
         "\\end{thebibliography} See \\cite{a} and \\cite{b}.\n\\end{document}\n",
         ["Q2) Two", "(i) Three", "[1] Abel.", "[Bo13] Bohr.", "See [1] and [Bo13]."],
+        [],
+    ),
+    # LaTeXML ends the lines of a long formula with `%`; what `\phantom` holds is not printed
+    "long formula in a cell, phantoms": (
+        "\\documentclass{article}\\begin{document}\\begin{tabular}{ll}a & b\\\\ it is "
+        "$" + "\\beta+\\pi+" * 9 + "z$ here & 3.1\\phantom{0} m\\end{tabular}\n\n"
+        "Input\\phantom{Output}: none.\\end{document}\n",
+        ["it is " + "β+π+" * 9 + "z here", "3.1 m", "Input : none."],
         [],
     ),
     # rows of an `array` in a row are not equations; a label in a row without a number is the
@@ -205,6 +283,8 @@ def test_numbers_dates_and_citations_are_those_of_the_pdf(name):
     for text in expected:
         assert any(text.replace("DATE", day) in words for day in days), (text, words)
     assert [e.equation_label for e in result.elements if e.kind is Kind.EQUATION] == equations
+    if name == "algorithm, algpseudocode":  # a step after a second paragraph stays in its block
+        assert re.search(r"It gets smaller\.</p></li><li[^>]*><span[^>]*>3:", result.html)
 
 
 def test_a_list_for_each_part_and_a_list_numbered_by_hand_keep_their_entries_and_numbers():
@@ -317,6 +397,21 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
     [
         "self_calling_macro",
         "missing_package",
+        "algorithm_unknown_block",
+        "tcolorbox_unknown_command",
+        "tcolorbox_words_in_an_option",
+        "mdframed_unknown_command",
+        "tikz_figure",
+        "tikz_plot",
+        "tikz_diagram",
+        "tikz_in_a_line",
+        "tikz_counter_in_a_drawing",
+        "tikz_global_in_a_drawing",
+        "algorithm_list",
+        "algorithm_step_set_in_by_hand",
+        "csquotes_unknown_command",
+        "csquotes_words_around_a_quotation",
+        "csquotes_other_language",
         "listings_package",
         "named_colours",
         "cell_picture",
@@ -351,7 +446,8 @@ def test_the_report_names_what_latexml_said(name):
     assert sum(1 for e in result.elements if e.kind is Kind.FIGURE) == row.figures
     if row.decision is not None:
         assert any(
-            f.review == "required" and any(c.code == row.decision for c in f.checks if not c.passed)
+            f.review == "required"
+            and row.decision in (f.reason, *(c.code for c in f.checks if not c.passed))
             for f in result.fixes
         )
     assert result.source_report is not None

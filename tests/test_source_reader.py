@@ -259,6 +259,10 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         '<span class="ltx_bibblock">A. One, 1990.</span></li></ul>'
         '<table class="ltx_tabular"><tbody><tr><td>See <a href="https://example.org/c">site</a></td>'
         f"<td>and Section {ref('S2', '2')}, {ref('nowhere', '?')}</td></tr></tbody></table>"
+        '<ol class="ltx_enumerate"><li id="I1.i1" class="ltx_item"><div class="ltx_para">'
+        '<p class="ltx_p">Outer</p><ol class="ltx_enumerate"><li id="I2.i1" class="ltx_item">'
+        '<div class="ltx_para"><p class="ltx_p">Inner</p></div></li></ol></div></li></ol>'
+        f'<p class="ltx_p">Steps {ref("I1.i1", "1")} and {ref("I2.i1", "a")}</p>'
     )
     result = read(body, tmp_path)
     by_id = {e.id: e for e in result.elements}
@@ -269,7 +273,7 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
             for k in element.links
         ]
 
-    toc, _, paragraph, theorem, _, row_b, _, back, entry, table = result.elements
+    toc, _, paragraph, theorem, _, row_b, _, back, entry, table, _, _, steps = result.elements
     assert found(toc) == [("2 Next", "internal", "Next")]
     # the number is the link's words; a link to nothing makes none, nor does a theorem citing
     # itself; the second row of a group is the equation the second number names
@@ -280,6 +284,7 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         ("Next", "internal", "Next"),  # in the footnote written after the sentence
     ]
     assert found(back) == [("First", "internal", "First")]  # a heading's link
+    assert found(steps) == [("1", "internal", "Outer"), ("a", "internal", "Inner")]
     assert paragraph.links[1].target_id == row_b.id
     assert entry.kind is Kind.LIST_ITEM and not theorem.links
     assert theorem.text == "Theorem 1. It holds, as Theorem 1 says."  # the title leads its text

@@ -1,0 +1,35 @@
+# -*- mode: Perl -*-
+# The `algorithm` float. LaTeXML's binding reads the package's own TeX, which it does not see
+# (`source/latexml.py`). An algorithm is a block whose first line is its number and title, as the
+# package prints them wherever `\caption` stands, then its lines. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+foreach my $within (qw(part chapter section subsection subsubsection)) {
+  DeclareOption($within, sub { AssignValue(RSTEM_ALGORITHM_WITHIN => $within, 'global'); }); }
+DeclareOption('ruled', undef);
+foreach my $look (qw(plain boxed)) {    # these two print the title below the lines
+  DeclareOption($look, sub { AssignValue(RSTEM_ALGORITHM_BELOW => 1, 'global'); }); }
+DeclareOption('nothing', undef);
+DeclareOption(undef, sub {    # another word for "Algorithm"
+    DefMacroI('\ALG@name', undef, Expand(T_CS('\CurrentOption')));
+    return; });
+DefMacro('\ALG@name', 'Algorithm');
+ProcessOptions();
+RequirePackage('float');
+RequirePackage('ifthen');
+RequirePackage('rstem-algorithms');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'algorithm', undef, "Can't find package algorithm");
+
+{ my $within = LookupValue('RSTEM_ALGORITHM_WITHIN');
+  NewCounter('algorithm', $within, idprefix => 'alg');
+  DefMacroI('\thealgorithm', undef, "\\the$within.\\arabic{algorithm}") if $within; }
+DefMacro('\lx@name@algorithm', '\ALG@name');    # what `\floatname` changes
+
+rstemAlgorithm($_, 'algorithm', sub { LookupValue('RSTEM_ALGORITHM_BELOW') })
+  foreach ('algorithm', 'algorithm*');
+1;

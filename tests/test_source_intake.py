@@ -72,22 +72,18 @@ def test_no_document_is_no_main_file():
     [
         ("\\documentclass[aspectratio=169]{beamer}", "source_beamer"),
         ("\\documentclass[addpoints]{exam}", "source_unsupported_class"),
-        (
-            "\\documentclass{article}\n\\usepackage[autostyle]{csquotes}",
-            "source_unsupported_package",
-        ),
     ],
-    ids=["beamer", "exam", "csquotes"],
+    ids=["beamer", "exam"],
 )
 def test_a_source_this_tool_does_not_read_yet_is_refused(preamble, code):
     source = f"{preamble}\n\\begin{{document}}\\end{{document}}"
     assert refusal("a.tex", source.encode()) == code
     assert refusal("a.zip", make_zip({"main.tex": source})) == code
-    # A class read as an article, one on no list, and a package named only in a comment go on
-    # to LaTeXML (whose report stops them if errors follow).
+    # A class read as an article and one on no list go on to LaTeXML (whose report stops them if
+    # errors follow).
     for other in (
         "\\documentclass{scrartcl}",
-        "\\documentclass{tufte-handout}\n%\\usepackage{csquotes}",
+        "\\documentclass{tufte-handout}",
     ):
         assert intake.inspect("a.tex", f"{other}\n\\begin{{document}}\\end{{document}}".encode())
 

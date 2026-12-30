@@ -1,0 +1,44 @@
+# -*- mode: Perl -*-
+# `algpseudocode`: the words of the usual blocks, on the lines of `algorithmicx`. The words are
+# commands of their own, as in the package, as authors change them. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+DeclareOption('noend', sub { AssignValue(RSTEM_ALG_NOEND => 1, 'global'); });
+DeclareOption('end',   undef);
+ProcessOptions();
+RequirePackage('algorithmicx');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'algpseudocode', undef, "Can't find package algpseudocode");
+
+foreach my $word (qw(end do while for loop repeat until procedure function if then else return)) {
+  DefMacroI("\\algorithmic$word", undef, "\\textbf{$word}"); }
+DefMacro('\algorithmicforall',  '\textbf{for all}');
+DefMacro('\algorithmicrequire', '\textbf{Require:}');
+DefMacro('\algorithmicensure',  '\textbf{Ensure:}');
+DefMacro('\textproc',           '\textsc');
+
+# The blocks are defined as in the package's own file (`algpseudocode.sty`, LPPL 1.3).
+RawTeX(<<'EoTeX');
+\algdef{SE}[WHILE]{While}{EndWhile}[1]{\algorithmicwhile\ #1\ \algorithmicdo}{\algorithmicend\ \algorithmicwhile}
+\algdef{SE}[FOR]{For}{EndFor}[1]{\algorithmicfor\ #1\ \algorithmicdo}{\algorithmicend\ \algorithmicfor}
+\algdef{S}[FOR]{ForAll}[1]{\algorithmicforall\ #1\ \algorithmicdo}
+\algdef{SE}[LOOP]{Loop}{EndLoop}{\algorithmicloop}{\algorithmicend\ \algorithmicloop}
+\algdef{SE}[REPEAT]{Repeat}{Until}{\algorithmicrepeat}[1]{\algorithmicuntil\ #1}
+\algdef{SE}[IF]{If}{EndIf}[1]{\algorithmicif\ #1\ \algorithmicthen}{\algorithmicend\ \algorithmicif}
+\algdef{C}[IF]{IF}{ElsIf}[1]{\algorithmicelse\ \algorithmicif\ #1\ \algorithmicthen}
+\algdef{C}[IF]{IF}{Else}{\algorithmicelse}
+\algdef{SE}[PROCEDURE]{Procedure}{EndProcedure}[2]{\algorithmicprocedure\ \Call{#1}{#2}}{\algorithmicend\ \algorithmicprocedure}
+\algdef{SE}[FUNCTION]{Function}{EndFunction}[2]{\algorithmicfunction\ \Call{#1}{#2}}{\algorithmicend\ \algorithmicfunction}
+EoTeX
+if (LookupValue('RSTEM_ALG_NOEND')) {
+  rstemHideLine("End$_") foreach qw(While For Loop If Procedure Function); }
+
+DefMacro('\Require',  '\item[\algorithmicrequire]');
+DefMacro('\Ensure',   '\item[\algorithmicensure]');
+DefMacro('\Return',   '\algorithmicreturn\ ');
+DefMacro('\Call{}{}', '\textproc{#1}\ifx\relax#2\relax\else(#2)\fi');
+1;

@@ -1,0 +1,13 @@
+# -*- mode: Perl -*-
+# `tikz-cd`: diagrams of arrows. One that stands alone is a drawing like those of `tikz`; one in a
+# formula or a table of formulas stops the project. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+RequirePackage('tikz');
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'tikz-cd', undef, "Can't find package tikz-cd");
+rstemDrawing('tikzcd');
+1;

@@ -156,7 +156,7 @@
             <li>Have the LaTeX file a PDF was made from? Upload that (.tex, or a project zip up to
               {{ project_zip }}): its headings, tables and equations are read from the file itself. Every
               {{ chars_per_page }} characters or figure count as one page. Upload Beamer decks, and sources that
-              use the {{ refused_classes }} class or the {{ refused_packages }} package, as PDF.
+              use the {{ refused_classes }} class{% if refused_packages %} or the {{ refused_packages }} package{% endif %}, as PDF.
               <a href="/help/latex">What a LaTeX upload may hold</a>.</li>
             {% endif %}
             {% if pages_left is not none %}

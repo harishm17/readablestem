@@ -1,0 +1,130 @@
+# -*- mode: Perl -*-
+# Drawings (`tikzpicture` and its relatives). Nothing here can draw them, and LaTeXML's binding reads
+# the package's own TeX, which it does not see (`source/latexml.py`): the code of the drawing
+# stood in the text, and the project stopped. A drawing is now a picture without a file, so the
+# reader makes it a figure that is not shown and that the person is asked about. What stands in the
+# drawing is not read. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+RequirePackage('graphicx');
+RequirePackage('xcolor');
+
+# As before for whatever is not named here: a command of the package stops the project, and the
+# package is what the stop names (`source/report.py`, `_RAW`).
+Warn('missing_file', 'tikz', undef, "Can't find package tikz");
+
+# What a drawing may not hold, as leaving it out would change the rest of the document.
+our %RSTEM_KEPT = map { ('\\' . $_ => 1) } qw(label caption captionof footnote footnotetext bibitem
+  setcounter addtocounter stepcounter refstepcounter global gdef xdef parbox);
+# Nor text set as on the page: then the drawing is only the frame around it.
+our %RSTEM_KEPT_BLOCKS = map { ($_ => 1) } qw(minipage itemize enumerate description tabular quote
+  quotation verbatim lstlisting tcolorbox mdframed algorithm algorithmic theorem proof
+  equation align gather multline eqnarray);
+
+# The counter that an author's macro changes, or the label it sets, through the macros it uses.
+sub rstemKeptIn {
+  my ($token, $seen) = @_;
+  return if $token->getCatcode != CC_CS || $$seen{ $token->toString }++;
+  my $macro = LookupDefinition($token);
+  my $does  = $macro && $macro->isExpandable && $macro->getExpansion;
+  return unless ref $does eq 'LaTeXML::Core::Tokens';
+  foreach my $inner ($does->unlist) {
+    return $inner->toString
+      if $inner->toString =~ /^\\(?:setcounter|addtocounter|(?:ref)?stepcounter|label|footnote|global|gdef|xdef)$/;
+    my $found = rstemKeptIn($inner, $seen);
+    return $found if $found; }
+  return; }
+
+# Reads on to the `\end` that closes the drawing, or that of the author's environment around it.
+sub rstemSkipDrawing {
+  my ($gullet, $name) = @_;
+  my $open = 0;
+  while (defined(my $token = $gullet->readToken())) {
+    my $cs = $token->toString;
+    if ($cs eq '\begin') {
+      my $block = ToString($gullet->readArg());
+      Error('undefined', "{$block}", $gullet, "A drawing that holds $block is not read")
+        if $RSTEM_KEPT_BLOCKS{$block};
+      $open++; }
+    elsif ($cs eq '\end') {
+      my $closed = $gullet->readArg();
+      if (!$open--) {
+        $gullet->unread($token, T_BEGIN, $closed->unlist, T_END);
+        return; } }
+    elsif ($cs eq "\\end$name" && !$open) {
+      $gullet->unread($token);
+      return; }
+    elsif ($RSTEM_KEPT{$cs}) {
+      Error('undefined', $cs, $gullet, "$cs in a drawing is not read"); }
+    elsif (my $kept = rstemKeptIn($token, {})) {
+      Error('undefined', $cs, $gullet, "$cs in a drawing holds $kept"); } }
+  return; }
+
+sub rstemDrawing {
+  my ($name) = @_;
+  DefMacroI("\\$name", undef, sub {
+      my ($gullet) = @_;
+      # in a formula the drawing would be lost without a word
+      Error('undefined', "\\$name", $gullet, "A drawing in a formula is not read")
+        if LookupValue('IN_MATH');
+      rstemSkipDrawing($gullet, $name);
+      return T_CS('\rstem@drawing'); });
+  DefMacroI("\\end$name", undef, '');
+  return; }
+rstemDrawing('tikzpicture');
+# Not a `picture`: LaTeXML's last step gives one with nothing in it to `latex`, to draw it.
+DefConstructor('\rstem@drawing', sub {
+    my ($document) = @_;
+    Error('undefined', '\tikzpicture', $document, "A drawing in a formula is not read")    # in an `\mbox`
+      if $document->findnode('ancestor-or-self::ltx:XMath', $document->getNode);
+    $document->insertElement('ltx:graphics', undef, class => 'ltx_drawing', graphic => '');
+    return; });
+
+# `\[ .. \]` around a drawing and nothing else is a way to centre it, not a formula.
+# Set when the document starts: until then `\[` may become amsmath's (`compat.tex`), which keeps a `\tag`.
+AtBeginDocument('\rstem@drawing@display');
+DefPrimitive('\rstem@drawing@display', sub {
+    Let('\rstem@display', '\[');
+    Let('\[',             '\rstem@drawing@or@display');
+    return; });
+DefMacro('\rstem@drawing@or@display', sub {
+    my ($gullet) = @_;
+    $gullet->skipSpaces;
+    return (T_CS('\rstem@display')) unless $gullet->ifNext(T_CS('\begin'));
+    my $begin = $gullet->readToken;
+    my $name  = $gullet->readArg;
+    return (T_CS('\rstem@display'), $begin, T_BEGIN, $name->unlist, T_END)
+      unless $name->toString =~ /^(?:tikzpicture|tikzcd)$/;
+    rstemSkipDrawing($gullet, $name->toString);
+    $gullet->readToken;
+    $gullet->readArg;
+    $gullet->skipSpaces;
+    my $next = $gullet->readToken;
+    if ($next && $next->toString =~ /^[.,;]$/) { $gullet->skipSpaces; $next = $gullet->readToken; }
+    Error('undefined', '{' . $name->toString . '}', $gullet, "A drawing in a formula is not read")
+      unless $next && $next->equals(T_CS('\]'));
+    return (T_CS('\par'), T_CS('\rstem@drawing'), T_CS('\par')); });
+
+# Settings of drawings: they print nothing.
+DefMacro('\usetikzlibrary{}',          '');
+DefMacro('\usepgflibrary{}',           '');
+DefMacro('\usepgfplotslibrary{}',      '');
+DefMacro('\tikzset{}',                 '');
+DefMacro('\pgfplotsset{}',             '');
+DefMacro('\pgfkeys{}',                 '');
+DefMacro('\pgfqkeys{}{}',              '');
+DefMacro('\tikzcdset{}',               '');
+DefMacro('\ctikzset{}',                '');
+DefMacro('\tikzstyle', sub {    # `\tikzstyle{name}=[...]`
+    my ($gullet) = @_;
+    $gullet->readUntil(T_OTHER('['));
+    $gullet->readUntil(T_OTHER(']'));
+    return; });
+DefMacro('\pgfdeclarelayer{}',         '');
+DefMacro('\pgfsetlayers{}',            '');
+DefMacro('\tikzexternalize []',        '');
+DefMacro('\tikzsetnextfilename{}',     '');
+1;

@@ -26,6 +26,25 @@
   `gather` or `eqnarray` were counted as equations, so every later number was too high. In `align` and `eqnarray` a label
   in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
   or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
+- A long formula in a table cell of a LaTeX document no longer shows a `%` in the middle.
+- What `\phantom` holds in the text or a table of a LaTeX document is not on the page, as it is not in the PDF.
+  `3.1\phantom{0}` read 3.10.
+- In a LaTeX document a reference to an item of a list inside a list goes to that item. It went to the item around it.
+- LaTeX documents with algorithms convert (`algorithm` with `algorithmic` or `algpseudocode`). Each one stopped the
+  conversion. The title and its number, the line numbers and the depth of each line are those of the PDF, and a
+  reference to a line goes to it. A command of the package that is not read still stops the conversion and is named;
+  so do `\listofalgorithms` and a step that the author sets in by hand (`\State \quad`).
+- LaTeX documents with boxes of `tcolorbox` convert: the title, the number and the words of a box, in the order of the
+  PDF, also in kinds of box that the author made. How a box looks is left out. An option that may print words of its own
+  stops the conversion.
+- So do those with boxes of `mdframed`.
+- A LaTeX document that loads `tikz`, `pgf`, `pgfplots` or `tikz-cd` converts. Each drawing is a figure with its
+  caption and number that says no picture is shown, and the person is asked to describe it. In a line of text the words
+  “(picture below)” stand in its place. A drawing inside a formula, one made with `\tikz` in a line, and one that holds a
+  label, a list or a paragraph box or changes a counter still stop the conversion.
+- A LaTeX project that loads `csquotes` is no longer refused at upload. Many load it and never use it. `\enquote`,
+  `\MakeOuterQuote` and `displayquote` give the quotation marks of American or British English; a document in another
+  language that uses them stops.
 - The reference list of a LaTeX document shows the mark of each entry (“[12]”, “[ABC12]”). The text cited “[12]”, but no
   entry said which one it was. Other lists have their marks too: a letter or word that the author put in place of a bullet
   (“a)”), and the numbers of a list in a `\parbox`. All exports and Listen have them. PDFs had them before.

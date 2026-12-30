@@ -131,6 +131,7 @@ SKIP: dict[str, str] = {
     "it, a heading's and a caption's are kept beside its words (`Element.printed`)",
     "ltx_note_mark": "a footnote's mark: the note is written where the mark is",
     "ltx_note_type": 'the word LaTeXML writes before a note\'s text ("thanks:")',
+    "ltx_phantom": "words LaTeX keeps room for and does not print (`\\phantom`)",
 }
 _INLINE_TAGS = frozenset(("span", "a", "em", "strong", "b", "i", "math", "br", "sup", "sub"))
 _SKIP_TAGS = frozenset(k for k in SKIP if not k.startswith("ltx_"))
@@ -442,6 +443,7 @@ class _Reader:
         self.loose: list[Node] = []
         # inside `\\begin{verse}` or an author block: line ends are kept (a "break" run)
         self.keep_lines = False
+        self.in_steps = False  # inside the lines of an algorithm (`bindings/rstem-algorithms`)
         self.lead: _Lead | None = None  # the next element is it, or opens with it (`_paragraph`)
         self.pictured: set[str] = set()  # figure elements made from a picture
         self.coloured = 0  # passages printed in a colour of their own (counted, not kept)
@@ -833,6 +835,9 @@ class _Reader:
                 return
             if tag in ("script", "style") or (in_note[0] and classes & _SKIP_CLASSES):  # SKIP
                 return
+            if "ltx_phantom" in classes:
+                emit(" ")
+                return
             if tag == "span" and "ltx_item" in classes and not in_note[0]:
                 self.deferred.append(item)  # a list inside a line (a `\\parbox`): its own item
                 return
@@ -920,8 +925,10 @@ class _Reader:
         items = [c for c in _children(node) if _local(c.tag) == "li"]
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
         ordered = ordered or _loses_marks(items)
+        kept, self.in_steps = self.in_steps, self.in_steps or "ltx_steps" in _classes(node)
         for item in items:
             self._item(item, ordered, level)
+        self.in_steps = kept
 
     def _item(self, node: Node, ordered: bool, level: int) -> None:
         """A list item: its marker, the words that open it, then its other blocks in order."""
@@ -934,6 +941,7 @@ class _Reader:
             else:
                 body.append(child)
         element = self._new(Kind.LIST_ITEM, text="", list_ordered=ordered, list_level=level)
+        first = len(self.out.elements)
         if tag is not None:
             element.list_marker = self._inline_text(tag, element, spoken=True)[0] or None
         blocks = _item_blocks(body)
@@ -941,7 +949,7 @@ class _Reader:
             opening = blocks.pop(0)
             tags = _local(opening.tag) != "p"  # an entry of a contents list: not its number
             self._add_words(element, *self._inline_text(opening, element, skip_tags=tags))
-        self._tie(node, element)
+        self._tie(node, element, below=False)
         self._flush_pictures()  # a picture in the item follows it
         self._deferred_items(ordered, level)
         for block in blocks:
@@ -949,6 +957,12 @@ class _Reader:
                 self._list(block, level + 1)
             else:
                 self.walk(block, 1)
+        self._tie(node, element)  # what no element made in the item holds
+        if self.in_steps:
+            # a formula or a second paragraph stands inside its step: later lines keep their depth
+            for made in self.out.elements[first:]:
+                if made.kind is not Kind.LIST_ITEM and made.display != "inline":
+                    made.item_level = made.item_level or level
 
     def _deferred_items(self, ordered: bool, level: int) -> None:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`
@@ -1344,6 +1358,8 @@ def _item_blocks(body: list[Node]) -> list[Node]:
             continue
         line = None
         inside = "ltx_para" in _classes(node) or _local(node.tag) == "div"
+        if _is_figure(node) and any("ltx_drawing" in _classes(n) for n in node.iter()):
+            inside = False  # the float of a drawing (`bindings/tikz`) keeps its caption and number
         blocks += _children(node) if inside else [node]
     return blocks
 
@@ -1352,8 +1368,8 @@ def _loses_marks(items: list[Node]) -> bool:
     """Whether the items of a list without order have marks that are text ("[12]", "a)") and that
     the page would leave out. It draws the bullets of such a list, and writes its marks only when
     one has two words ("Step 1", "Smith (1960)": `assemble._list_style`). The marks of an ordered
-    list are always there, so these items count as ordered, as they do in a PDF
-    (`page_reader_build.list_item`)."""
+    list are always there, so these items count as ordered. A plain bullet between such marks is
+    then written as text too, in a list of its own."""
     tags = [c for item in items for c in _children(item) if "ltx_tag" in _classes(c)]
     marks = [_squash(_itertext(tag)) for tag in tags]
     return any(c.isalnum() for mark in marks for c in mark) and not any(" " in m for m in marks)
@@ -1781,6 +1797,11 @@ def _lenient(grid: TableGrid) -> TableGrid | None:
     return plain if not grid_problems(plain) else None
 
 
+def _one_line(latex: str | None) -> str:
+    """LaTeXML ends the lines of a long formula with `%`, which shows where they are joined."""
+    return (latex or "").replace("%\n", "")
+
+
 def _cell_text(cell: Node) -> tuple[str, list[Span]]:
     """The text of a cell as written and the spans of its styled words and links (offsets into
     it). A picture leaves `PICTURE_MARK`, also in a cell that holds nothing else."""
@@ -1801,10 +1822,10 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
                     parts.append(PICTURE_MARK)
                     length += len(PICTURE_MARK)
             elif _local(child.tag) == "math":
-                shown = child.get("alttext") or "".join(child.itertext())
+                shown = _one_line(child.get("alttext")) or "".join(child.itertext())
                 parts.append(shown)
                 length += len(shown)
-            else:
+            elif "ltx_phantom" not in _classes(child):  # SKIP
                 is_link = _local(child.tag) == "a"
                 label = _picture_link_label(child) if is_link else None
                 if label is not None:
@@ -1881,7 +1902,7 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
                 inner.append(f"<mtext>{escape(words.replace(' ', chr(160)), quote=False)}</mtext>")
             continue
         _drop_empty_tokens(part)
-        latex.append(author_factorials((part.get("alttext") or "").strip()))
+        latex.append(author_factorials(_one_line(part.get("alttext")).strip()))
         tail, part.tail = part.tail, None
         try:
             inner.extend(tostring(child, encoding="unicode") for child in part)

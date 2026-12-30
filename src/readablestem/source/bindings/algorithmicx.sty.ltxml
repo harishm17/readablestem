@@ -1,0 +1,90 @@
+# -*- mode: Perl -*-
+# `algorithmicx`: the lines of an algorithm. LaTeXML's binding reads the package's own TeX, which it
+# does not see (`source/latexml.py`). `algpseudocode` holds the commands most authors use; here are
+# the lines, their numbers, and the commands an author defines new blocks with (`\algdef`).
+# Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+RequirePackage('ifthen');
+RequirePackage('rstem-algorithms');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'algorithmicx', undef, "Can't find package algorithmicx");
+
+NewCounter('ALG@line');
+DefMacro('\alglinenumber{}',      '#1:');
+DefMacro('\algorithmiccomment{}', "\\ \x{25B7} #1");
+DefMacro('\Comment',              '\algorithmiccomment');
+DefMacro('\algorithmicindent',    '1.5em');
+DefMacro('\algref{}{}',           '\ref{#1}.\ref{#2}');
+DefMacro('\algnewcommand',        '\newcommand');
+DefMacro('\algrenewcommand',      '\renewcommand');
+DefMacro('\algrenewcomment',      '\renewcommand\algorithmiccomment');
+
+# A line with its number. `[1]` numbers every line, `[n]` every nth, `[0]` or nothing none.
+DefMacro('\rstem@alg@line', sub {
+    StepCounter('ALG@line');
+    my $every = LookupValue('RSTEM_ALG_EVERY');
+    my $shown = $every && !(CounterValue('ALG@line')->valueOf % $every);
+    return TokenizeInternal('\rstem@step{' . ($shown ? '\alglinenumber{\arabic{ALG@line}}' : '')
+        . '}{\theALG@line}')->unlist; });
+DefMacro('\State',  '\rstem@alg@line\rstem@set@in');
+DefMacro('\Statex', '\rstem@step{}{\theALG@line}');
+DefMacro('\rstem@alg@item []', sub {
+    my ($gullet, $label) = @_;
+    Error('undefined', '\item', $gullet, "An item with no label in an algorithm") unless $label;
+    return (T_CS('\rstem@step'), T_BEGIN, ($label ? $label->unlist : ()), T_END,
+      T_BEGIN, T_CS('\theALG@line'), T_END); });
+
+DefMacro('\algorithmic []', '\rstem@alg@open[#1]\rstem@steps@begin');
+DefMacro('\endalgorithmic', '\rstem@steps@end');
+DefPrimitive('\rstem@alg@open[]', sub {
+    my ($stomach, $every) = @_;
+    AssignValue(RSTEM_ALG_EVERY => int(ToString($every) || 0));
+    ResetCounter('ALG@line');
+    Let('\item', '\rstem@alg@item');
+    rstemBreaks('\State');
+    return; });
+
+# One command of a block: what stands before its line (`$before`), the line, and what comes after.
+sub rstemBlockCommand {
+  my ($name, $n, $default, $text, $before, $after) = @_;
+  my $cs = T_CS("\\$name");
+  $text = $text->packParameters;
+  DefMacroI($cs, convertLaTeXArgs($n, $default), sub {
+      my ($gullet, @args) = @_;
+      # Words after an end that is not printed stand on a line of their own, outside of the block.
+      return (($before ? T_CS('\rstem@steps@out') : ()),
+        (LookupValue("RSTEM_ALG_HIDDEN_$name") ? ($before && !$after ? T_CS('\Statex') : ())
+          : (T_CS('\rstem@alg@line'), $text->substituteParameters(@args)->unlist)),
+        ($after ? T_CS('\rstem@steps@in') : ())); },
+    scope => 'global');
+  return; }
+
+# \algdef{kind}[block]{names}[count][default]{text}..: `S` opens a block, `E` ends one, `SE` is a
+# pair, `C` goes on with one. The other kinds (a block of so many lines, a line with no text) stop.
+sub rstemReadCount {
+  my ($gullet) = @_;
+  my $n = $gullet->readOptional();
+  return ($n ? int(ToString($n)) : 0, $n ? $gullet->readOptional() : undef, $gullet->readArg()); }
+DefPrimitive('\algdef', sub {
+    my ($stomach) = @_;
+    my $gullet = $stomach->getGullet;
+    my $kind   = ToString($gullet->readArg());
+    return Error('undefined', '\algdef', $gullet, "\\algdef{$kind} is not known")
+      unless $kind =~ /^(?:S|E|SE|C)$/;
+    $gullet->readOptional();
+    $gullet->readArg() if $kind eq 'C';
+    my @names = map { ToString($gullet->readArg()) } 1 .. length($kind);
+    foreach my $at (0 .. $#names) {
+      my $part = $kind eq 'SE' ? (qw(S E))[$at] : $kind;
+      rstemBlockCommand($names[$at], rstemReadCount($gullet), $part ne 'S', $part ne 'E'); }
+    return; });
+# \algtext*{EndIf}, \algnotext{EndIf}: that line is not printed
+sub rstemHideLine { AssignValue('RSTEM_ALG_HIDDEN_' . ToString($_[0]) => 1); return; }
+DefPrimitive('\algtext Match:* {}', sub { rstemHideLine($_[2]); });
+DefPrimitive('\algnotext []{}',     sub { rstemHideLine($_[2]); });
+1;

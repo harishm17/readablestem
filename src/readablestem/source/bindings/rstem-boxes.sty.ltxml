@@ -1,0 +1,90 @@
+# -*- mode: Perl -*-
+# Boxes with a frame, for the bindings of the packages that make them. What a reader needs of a box
+# is its title, its number and its words, in the order of the page; how it looks is left out.
+# Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+# `a, b=c, d={e, f}` as [key, value] pairs; the braces around a value are not part of it.
+sub rstemOptions {
+  my ($tokens) = @_;
+  my ($depth, @options, @now) = (0);
+  foreach my $token (($tokens ? $tokens->unlist : ()), T_OTHER(',')) {
+    $depth++ if $token->equals(T_BEGIN);
+    $depth-- if $token->equals(T_END);
+    if ($depth || $token->toString ne ',') { push(@now, $token); next; }
+    my ($key, @value, $open, $set) = ('');
+    foreach my $part (@now) {
+      if ($set) { push(@value, $part); next; }
+      $open++ if $part->equals(T_BEGIN);
+      $open-- if $part->equals(T_END);
+      if (!$open && $part->toString eq '=') { $set = 1; }
+      else { $key .= $part->toString; } }
+    $key =~ s/^\s+|\s+$//g;
+    $key =~ s/\s+/ /g;
+    shift(@value) while @value && $value[0]->equals(T_SPACE);
+    pop(@value)   while @value && $value[-1]->equals(T_SPACE);
+    if (@value > 1 && $value[0]->equals(T_BEGIN) && $value[-1]->equals(T_END)) {
+      my $level = 0;    # one group, not `{a}{b}`
+      my @ends = grep { $level++ if $value[$_]->equals(T_BEGIN);
+        $level-- if $value[$_]->equals(T_END); !$level } 0 .. $#value;
+      @value = @value[1 .. $#value - 1] if $ends[0] == $#value; }
+    push(@options, [$key, ($set ? Tokens(@value) : undef)]) if length($key);
+    @now = (); }
+  return @options; }
+
+# Code of an option prints nothing when each command in it is one of these: it draws, or it leaves
+# space. Another command may be the author's own, with words in it.
+my %mute = map { ("\\$_" => 1) } qw(draw fill filldraw path shade shadedraw clip coordinate begin end
+  useasboundingbox par noindent smallskip medskip bigskip vspace hspace vskip hskip vfill hfill centering
+  nobreak nopagebreak penalty needspace ignorespaces ignorespacesafterend unskip relax p x y n
+  linewidth textwidth columnwidth baselineskip parskip parindent topsep);
+sub rstemMute {
+  my ($tokens) = @_;
+  return !$tokens || (ToString($tokens) !~ /node|\bpic\b/
+      && !grep { $_->getCatcode == CC_CS && !$mute{ $_->toString } } $tokens->unlist); }
+sub rstemOnlySpace {    # and no letter that is not of a length
+  my ($tokens) = @_;
+  my $rest = join('', map { $_->getCatcode == CC_CS ? ' ' : $_->toString } ($tokens ? $tokens->unlist : ()));
+  $rest =~ s/(?<![A-Za-z])(?:pt|mm|cm|em|ex|in|plus|minus|fill?)(?![A-Za-z])//g;
+  return rstemMute($tokens) && $rest !~ /[^\W\d_]/; }
+sub rstemOnlyFont {    # `\bfseries Note:` has words outside every brace
+  my ($tokens) = @_;
+  my $rest = join('', map { $_->getCatcode == CC_CS ? ' ' : $_->toString } ($tokens ? $tokens->unlist : ()));
+  1 while $rest =~ s/\{[^{}]*\}|\[[^][]*\]//g;
+  return $rest !~ /[^\W\d_]/; }
+
+# A box of a kind that is counted: the block that a `\ref` goes to. Any other box is only its
+# paragraphs, as it may stand in a line or in a cell of a table.
+DefPrimitive('\rstem@box@count{}', sub {
+    AssignValue(RSTEM_BOX => { RefStepCounter(ToString($_[1])) }, 'global'); return; });
+DefConstructor('\rstem@box@open', sub {
+    my ($document, %props) = @_;
+    $document->maybeCloseElement('ltx:p');
+    $document->maybeCloseElement('ltx:para');
+    $document->openElement('ltx:theorem', 'xml:id' => $props{id}, class => 'ltx_theorem_box');
+    $document->absorb($props{tags}) if $props{tags};
+    return; },
+  properties => sub { %{ LookupValue('RSTEM_BOX') }; });
+DefConstructor('\rstem@box@close', sub {
+    my ($document) = @_;
+    $document->maybeCloseElement('ltx:p');
+    $document->maybeCloseElement('ltx:para');
+    $document->maybeCloseElement('ltx:theorem');
+    return; });
+
+# The code of a box: `$counter` when it is counted, then its title, its label and what the author
+# writes before the words. It ends with \rstem@box@end.
+sub rstemBoxBegin {
+  my (%box) = @_;
+  DefMacroI('\rstem@box@end', undef, Tokens(($box{after} ? $box{after}->unlist : ()), T_CS('\par'),
+      ($box{counter} ? T_CS('\rstem@box@close') : ())));
+  return (T_CS('\par'),
+    ($box{counter} ? (T_CS('\rstem@box@count'), T_BEGIN, T_OTHER($box{counter}), T_END,
+        T_CS('\rstem@box@open')) : ()),
+    ($box{label} ? (T_CS('\label'), T_BEGIN, $box{label}->unlist, T_END) : ()),
+    ($box{title} ? ($box{title}->unlist, ($box{beside} ? $box{beside}->unlist : T_CS('\par'))) : ()),
+    ($box{before} ? $box{before}->unlist : ())); }
+1;
