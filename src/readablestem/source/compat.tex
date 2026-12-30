@@ -72,7 +72,7 @@
   \g@addto@macro\appendix{\gdef\thesection{\Alph{section}}}}
 % The class is read, and the author's own settings come after it.
 \def\rstem@read{%
-  \@for\rstem@class:=revtex4,revtex4-1,revtex4-2\do{%
+  \@for\rstem@class:=revtex4,revtex4-1\do{%
     \@ifclassloaded{\rstem@class}{\rstem@revtex}{}}%
   \@ifclassloaded{acmart}{\rstem@numbers}{}%
   \@ifclassloaded{elsarticle}{\rstem@elsarticle}{}%

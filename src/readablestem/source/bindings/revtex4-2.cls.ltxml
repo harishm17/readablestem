@@ -1,0 +1,14 @@
+# -*- mode: Perl -*-
+# REVTeX 4.2 is read as 4.1. LaTeXML 0.8.8 has no binding for it, took "4-2" for a version of
+# `revtex` and read the rules of REVTeX 3, where `\tag` and `\nonumber` in an `equation` are lost
+# and every later number is too high. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+DeclareOption(undef, sub {
+    PassOptions('revtex4-1', 'cls', ToString(Expand(T_CS('\CurrentOption')))); });
+ProcessOptions();
+LoadClass('revtex4-1');
+1;

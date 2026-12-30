@@ -110,7 +110,7 @@ def test_the_authors_compiled_reference_list_is_the_one_on_the_page():
         assert {words.split(" (")[0] for _, words in listed(entries)} == {"A. Abel", "Z. Zorn"}
 
 
-# What LaTeXML numbers, dates and cites otherwise than the PDF (`source/compat.tex`).
+# What LaTeXML numbers, dates and cites otherwise than the PDF (`source/compat.tex`, `bindings/`).
 AS_IN_THE_PDF = {
     "amsmath": (
         "\\documentclass{article}\\usepackage{amsmath}\\begin{document}\n"
@@ -150,12 +150,32 @@ AS_IN_THE_PDF = {
         ["Table 1: Data", "Smith (1960) in 1 and (A.1)."],
         ["(A.1)"],
     ),
+    "revtex 4.2": (
+        "\\documentclass[aps,amsmath]{revtex4-2}\\begin{document}\n"
+        "\\begin{equation}a=b\\nonumber\\end{equation}\n"
+        "\\begin{equation}c=d\\tag{T}\\label{tag}\\end{equation}\n"
+        "\\begin{equation}e=f\\label{one}\\end{equation}\n"
+        "See \\ref{tag} and \\ref{one}.\n\\end{document}\n",
+        ["See T and 1."],
+        [None, "(T)", "(1)"],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
         "\\end{document}\n",
         ["See Appendix A and (A.1)."],
         ["(A.1)"],
+    ),
+    # rows of an `array` in a row are not equations; a label in a row without a number is the next's
+    "rows of equations": (
+        "\\documentclass{article}\\usepackage{amsmath}\\begin{document}\\section{One}\n"
+        "\\begin{align} a&=\\left(\\begin{array}{c}b\\\\c\\end{array}\\right)\\label{one}\\\\\n"
+        "d&=e\\notag\\label{two}\\\\ &=f \\end{align}\n"
+        "\\begin{multline}g\\\\=h\\tag{H}\\label{tag}\\end{multline}\n"
+        "\\begin{equation}i=j\\label{three}\\end{equation}\n"
+        "See \\ref{one}, \\ref{two}, \\ref{tag} and \\ref{three}.\n\\end{document}\n",
+        ["See 1, 2, H and 3."],
+        ["(1)", None, "(2)", "(H)", "(3)"],
     ),
 }
 

@@ -1,0 +1,41 @@
+# -*- mode: Perl -*-
+# Equation numbers as the PDF has them, where LaTeXML 0.8.8 counts or places them otherwise.
+# Read before the document (latexml --preload, `source/latexml.py`). Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+# `align`, `gather` and `eqnarray` number each row through two hooks. An alignment inside a row
+# (`array`, `gathered`, `\substack`) inherited them, so its rows were counted too and every later
+# equation of the document had a number too high. LaTeXML already clears them for matrices.
+{ no warnings 'redefine';
+  my $bindings = \&alignmentBindings;
+  *alignmentBindings = sub {
+    Let('\@row@before', '\@empty');
+    Let('\@row@after',  '\@empty');
+    return &$bindings(@_); }; }
+
+# A `\label` in a row without a number (`\notag`) belongs to the next row that has one. LaTeXML left
+# it on its own row, and a reference to it printed the number of the section.
+Tag('ltx:equation', afterClose => sub {
+    my ($document, $row) = @_;
+    return unless $document->findnodes('ltx:_Capture_', $row) && $document->findnodes('ltx:tags', $row);
+    my $labels = $row->getAttribute('labels');
+    foreach my $before (reverse $document->findnodes('preceding-sibling::ltx:equation', $row)) {
+      last if $document->findnodes('ltx:tags', $before);
+      if (my $carried = $before->getAttribute('labels')) {
+        $before->removeAttribute('labels');
+        $labels = join(' ', $carried, $labels || ()); } }
+    $document->setAttribute($row, labels => $labels) if $labels;
+    return; });
+
+# `multline` counted by itself: a `\tag` or `\nonumber` in it was lost, and the count went on.
+AtBeginDocument(sub {
+    my $multline = LookupDefinition(T_CS('\@@multline')) or return;
+    unshift(@{ $$multline{beforeDigest} }, sub {
+        prepareEquationCounter(numbered => 1, preset => 1);
+        beforeEquation(); });
+    $$multline{properties} = sub { afterEquation(); return %{ LookupValue('EQUATIONROW_TAGS') }; };
+    return; });
+1;
