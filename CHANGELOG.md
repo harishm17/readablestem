@@ -27,11 +27,13 @@
   in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
   or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
 - A long formula in a table cell of a LaTeX document no longer shows a `%` in the middle.
+- What `\phantom` holds in the text or a table of a LaTeX document is not on the page, as it is not in the PDF.
+  `3.1\phantom{0}` read 3.10.
 - In a LaTeX document a reference to an item of a list inside a list goes to that item. It went to the item around it.
 - LaTeX documents with algorithms convert (`algorithm` with `algorithmic` or `algpseudocode`). Each one stopped the
   conversion. The title and its number, the line numbers and the depth of each line are those of the PDF, and a
   reference to a line goes to it. A command of the package that is not read still stops the conversion and is named;
-  so does `\listofalgorithms`.
+  so do `\listofalgorithms` and a step that the author sets in by hand (`\State \quad`).
 - LaTeX documents with boxes of `tcolorbox` convert: the title, the number and the words of a box, in the order of the
   PDF, also in kinds of box that the author made. How a box looks is left out. An option that may print words of its own
   stops the conversion.
