@@ -28,6 +28,7 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.ops.retention import purge_expired
+from readablestem.web import shares
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.routes import job_settings
@@ -142,6 +143,28 @@ def test_keep_7_more_days_on_the_job_page(env):
     after = env.browser.get(f"/jobs/{env.job_id}").text
     assert f"{as_utc(job.retain_until):%H:%M} UTC" in text_of(after)
     assert response.headers["location"] == f"/jobs/{env.job_id}"
+
+
+def test_the_review_says_when_the_answers_are_deleted_and_can_keep_them(env):
+    """While questions are open: under the question, for the owner alone, and pressing the button
+    leads back to the same question. A document kept longer says nothing there."""
+    question = f"/jobs/{env.job_id}/review?item=p1-e6"
+    html = env.browser.get(question).text
+    line = html.split('id="retention-line"', 1)[1].split("</div>", 1)[0]
+    assert f"{as_utc(stored(env).retain_until):%H:%M} UTC" in text_of(line)
+    assert html.index('id="retention-line"') > html.index('id="actions-p1-e6"')
+    with session_scope(env.ctx.factory) as session:
+        shares.share(session, session.get(Job, env.job_id), ALICE, BOB, "review")
+    with env.client() as reviewer:
+        login(reviewer, BOB)
+        shown = reviewer.get(question)
+        assert shown.status_code == 200 and 'id="retention-line"' not in shown.text
+
+    fields = dict(re.findall(r'name="(\w+)" value="([^"]*)"', line))
+    kept = env.browser.post(f"/jobs/{env.job_id}/keep", data=fields)
+    assert kept.headers["location"] == question
+    assert timedelta(days=6, hours=23) < retain_in(env) <= timedelta(days=7)
+    assert 'id="retention-line"' not in env.browser.get(question).text
 
 
 def test_the_purge_leaves_a_document_worked_on_since(env):

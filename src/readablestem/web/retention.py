@@ -27,7 +27,7 @@ mark. The numbers in them come from `Settings` and `WEEK_DAYS`, never from a tem
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from markupsafe import Markup
 
@@ -143,10 +143,32 @@ def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> s
         return Markup("Deletes {}, {} after upload. Working on it does not change that.").format(
             when, window_words(settings, mode)
         )
-    return Markup(
-        "Deletes {}, {} after you last work on it. Decisions, edits and downloads restart "
-        "that time. Sharing does not."
-    ).format(when, window_words(settings, mode))
+    return _after_last_work("Deletes", settings, mode, when) + (
+        " Decisions, edits and downloads restart that time. Sharing does not."
+    )
+
+
+def _after_last_work(lead: str, settings: Settings, mode: str, when: Markup) -> Markup:
+    return Markup("{} {}, {} after you last work on it.").format(
+        lead, when, window_words(settings, mode)
+    )
+
+
+def review_line(settings: Settings, mode: str, retain_until: datetime | None) -> str:
+    """The review page's sentence under a question: when the answers go with the document. "" for
+    a document its owner chose to keep longer, and when "Keep for 7 days" would change nothing."""
+    when = time_tag(retain_until, "short")
+    if not when or mode != "day" or keep_offer(mode, retain_until) is None:
+        return ""
+    lead = "This document and its answers will be deleted on"
+    return _after_last_work(lead, settings, mode, when)
+
+
+def keep_words(until: datetime | None) -> dict[str, Any]:
+    """What the "Keep for 7 days" form is drawn from (_job_retention.html). `until`: when it
+    would delete the document (`keep_offer`), None when the button is not offered."""
+    hint = keep_hint(until) if until else ""
+    return {"keep_until": until, "keep_hint": hint, "keep_label": keep_label()}
 
 
 def keep_hint(until: datetime) -> str:

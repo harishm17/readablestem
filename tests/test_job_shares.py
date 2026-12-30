@@ -28,6 +28,7 @@ from fixtures.web.support import (
     as_current,
     cookie_payload,
     csrf_from,
+    fake_output,
     job_id_from,
     login,
     make_pdf,
@@ -765,6 +766,50 @@ def test_a_document_is_covered_by_its_course_from_the_moment_it_joins_until_it_l
     assert stored_grants(site) == []
     assert opens(site, COURSE_REVIEW, site.job_id) == opens(site, COURSE_VIEW, site.job_id) == 404
     assert opens(site, OWNER, site.job_id) == 200
+
+
+def test_the_next_document_after_a_review_is_one_the_person_may_review(ready_site, monkeypatch):
+    """With nothing of their own to answer, a reviewer is led to the next document shared with
+    them to review: by a share or, while the setting is on, a course. Never to one they may only
+    view, one past its time, one being converted, or one whose share was taken back."""
+    site = ready_site
+    site.converter.output = fake_output()  # the documents after the first have questions
+    review = f"/jobs/{site.job_id}/review"
+
+    def offered(actor: str) -> str | None:
+        page = site.who[actor].get(review)
+        assert page.status_code == 200 and ALICE not in page.text
+        found = re.search(r'class="next-document"><a href="/jobs/(\w+)/review"', page.text)
+        return found.group(1) if found else None
+
+    def allow(job_id: str, email: str, role: str) -> None:
+        with session_scope(site.ctx.factory) as session:
+            shares.share(session, session.get(Job, job_id), ALICE, email, role)
+
+    allow(site.job_id, GINA, "review")  # besides her grant, which goes with the setting
+    in_course, shared, seen, gone, again = (second_document(site) for _ in range(5))
+    add_to_course(site, in_course)
+    for job_id, role in ((shared, "review"), (seen, "view"), (gone, "review"), (again, "review")):
+        allow(job_id, DAVE, role)
+    with session_scope(site.ctx.factory) as session:
+        session.get(Job, gone).retain_until = utcnow() - timedelta(minutes=1)
+        session.get(Job, again).status = "queued"
+    assert offered(REVIEWER) == shared
+    assert opens(site, REVIEWER, f"{shared}/review") == 200
+    assert offered(COURSE_REVIEW) == in_course
+    monkeypatch.setattr(site.settings, "feature_course_grants", False)
+    assert offered(COURSE_REVIEW) is None
+
+    own = job_id_from(upload(site.who[REVIEWER], make_pdf(1)))
+    with session_scope(site.ctx.factory) as session:
+        session.get(Job, again).status = "done"
+    assert site.run_worker() == own
+    assert offered(REVIEWER) == own  # their own document comes first
+    with session_scope(site.ctx.factory) as session:
+        session.delete(session.get(Job, own))
+        for row in session.scalars(select(JobShare).where(JobShare.job_id.in_([shared, again]))):
+            session.delete(row)
+    assert offered(REVIEWER) is None
 
 
 def test_a_grant_is_given_by_the_course_owner_alone(site, caplog):

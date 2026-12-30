@@ -61,6 +61,7 @@ from readablestem.web.routes.jobs import (
     status_context,
 )
 from readablestem.web.routes.review import refuse_stale
+from readablestem.web.routes.split import review_url
 from readablestem.web.shares import OWNER, REVIEW
 from readablestem.web.views import last_decision
 
@@ -257,10 +258,13 @@ def set_read_through(
 
 @router.post("/jobs/{job_id}/keep", dependencies=[Depends(require_csrf)])
 @submit_once("job.keep")
-def keep_longer(request: Request, job_id: str, user: UserDep) -> Response:
+def keep_longer(
+    request: Request, job_id: str, user: UserDep, item: Annotated[str, Form()] = ""
+) -> Response:
     """ "Keep for 7 days": seven days from now, only the owner sees it. Refused (429, nothing
     changed) when keeping this document would put the person over the number of documents
-    they may keep (`MAX_LIVE_JOBS_PER_USER`, the cap the upload also enforces)."""
+    they may keep (`MAX_LIVE_JOBS_PER_USER`, the cap the upload also enforces). `item`: the
+    question of the review it was pressed under, to come back to."""
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
@@ -283,4 +287,5 @@ def keep_longer(request: Request, job_id: str, user: UserDep) -> Response:
         flash(request, retention.keep_done(), undo=False, kind="success")
     else:
         flash(request, retention.keep_already(), undo=False)
-    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    back = review_url(owned_id, item=item) if item else f"/jobs/{owned_id}"
+    return RedirectResponse(back, status_code=303)
