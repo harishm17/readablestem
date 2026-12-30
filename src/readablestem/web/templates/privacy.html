@@ -263,7 +263,9 @@
     people who run it, are told "not found" for an address that is yours.</li>
   <li>The converted document is shown in a sandbox that stops it running scripts.</li>
   <li>An uploaded file is first opened in a separate short-lived process with its own time
-    and memory limits, and is kept in the database. Some steps write a temporary copy of the file or of what was made
+    and memory limits, and is kept in the database. While a large file is on its way, the parts that
+    have arrived are held in the server's memory only. They are dropped when the upload ends, or
+    10 minutes after the last part arrived. Some steps write a temporary copy of the file or of what was made
     from it to a private folder, which is removed when the step ends:
     {% include "_folder_steps.html" %}.</li>
   <li>Sign-in, uploads and daily page counts have limits that stop automated misuse.</li>

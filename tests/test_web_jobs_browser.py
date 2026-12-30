@@ -18,6 +18,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import pymupdf
 import pytest
 from sqlalchemy import select
 
@@ -174,6 +175,33 @@ def test_choosing_too_many_files_is_said_at_once_and_nothing_is_sent(site, brows
     page.get_by_role("button", name="Upload and convert").click()
     expect(page).to_have_url(f"{site.base}/app")
     expect(page.locator("#pdf-check")).to_contain_text("You chose 31 files")
+    context.close()
+
+
+def test_a_large_file_arrives_over_a_line_that_breaks(site, browser):
+    """A break showed the browser's own error page, and the whole file had to be sent again."""
+    context, page = open_page(browser, site)
+    page.goto(f"{site.base}/app")
+    doc = pymupdf.open(stream=make_pdf(1))
+    doc.embfile_add("noise.bin", os.urandom(4_100_000))
+    data = doc.tobytes()
+    breaks = iter([False, False, False, True, True])
+
+    def line(route):
+        route.abort("connectionreset") if next(breaks, False) else route.continue_()
+
+    page.route("**/jobs/pieces/*", line)
+    chosen = {"name": "scan.pdf", "mimeType": "application/pdf", "buffer": data}
+    page.locator("#pdf").set_input_files(files=[chosen])
+    page.get_by_role("button", name="Upload and convert").click()
+    expect(page.locator("#upload-status")).to_contain_text("The connection was lost")
+    page.wait_for_url("**/uploads/*")  # over the size of one document: its pages are chosen next
+    with session_scope(site.ctx.factory) as session:
+        arrived = session.scalar(select(PendingUpload.content))
+        session.execute(PendingUpload.__table__.delete())
+    send_many(site, [("scan.pdf", data)])  # the same file, sent as one
+    with session_scope(site.ctx.factory) as session:
+        assert session.scalar(select(PendingUpload.content)) == arrived
     context.close()
 
 

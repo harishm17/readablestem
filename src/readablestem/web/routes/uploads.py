@@ -11,6 +11,7 @@ and its sentence.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Mapping
@@ -18,9 +19,9 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
@@ -74,10 +75,12 @@ from readablestem.web.deps import (
     limited,
     pages_covered,
     render,
+    require_csrf,
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.intake import store_job
 from readablestem.web.logsafe import log_event
+from readablestem.web.pieces import PIECE_BYTES
 from readablestem.web.quota import (
     next_day_start,
     pages_left,
@@ -102,6 +105,7 @@ from readablestem.web.uploads import (
     looks_like_pdf,
     max_upload_bytes,
     read_upload_form,
+    safe_filename,
 )
 
 logger = logging.getLogger(__name__)
@@ -371,10 +375,58 @@ async def create_job(request: Request, user: UserDep) -> Response:
         return await _take_upload(request, ctx, user)
     finally:
         ctx.uploads.leave(user.id)
+        ctx.pieces.answered(user.id)
         # The per-person rule counts accepted files only: a refusal gives its count back.
         counted = getattr(request.state, "upload_counted", 0)
         accepted = getattr(request.state, "upload_accepted", 0)
         give_back(request, "upload_user", user.id, counted - accepted)
+
+
+@router.post("/jobs/pieces", dependencies=[limited("upload_pieces"), Depends(require_csrf)])
+async def begin_pieces(request: Request, user: UserDep) -> Response:
+    """Begin an upload that arrives in pieces (`web.pieces`): `files` is a JSON list of names and
+    sizes. 409 for one that has no room there or that `POST /jobs` would refuse before it reads
+    the files: the page then sends the form with its files, and that answers."""
+    ctx = get_ctx(request)
+    try:
+        listed = json.loads(str((await request.form()).get("files")))
+        files = [(safe_filename(str(name)), int(size)) for name, size in listed]
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        files = []
+    total = sum(size for _, size in files)
+    fits = 0 < len(files) <= access.files_per_upload(user.access_tier)
+    fits = fits and min(size for _, size in files) >= 0 and total <= ctx.settings.upload_limit_bytes
+    if not fits or await run_in_threadpool(_refused_unread, ctx, user, total):
+        return JSONResponse({}, status_code=409)
+    # An upload over the person's rule is refused now, not when all of it has come. Its form counts.
+    enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
+    give_back(request, "upload_user", user.id)
+    sent = ctx.pieces.begin(user.id, files)
+    if sent is None:
+        return JSONResponse({}, status_code=409)
+    return JSONResponse({"sent": sent, "piece": PIECE_BYTES})
+
+
+def _refused_unread(ctx: AppContext, user: CurrentUser, size: int) -> bool:
+    if conversions_closed(ctx, user) is not None or _storage_full(ctx):
+        return True
+    try:
+        _check_room(ctx, user, size)
+    except UploadRejected:
+        return True
+    return False
+
+
+@router.post("/jobs/pieces/{sent}")
+async def take_piece(
+    request: Request, user: UserDep, sent: str, file: int = 0, at: int = 0
+) -> Response:
+    """One piece of an upload: the bytes of its file number `file` from `at` on, as the body
+    (`RequestSizeLimitMiddleware` bounds it). 404 when there is no such upload any more."""
+    if not csrf_valid(request, request.headers.get("x-csrf-token")):
+        raise CsrfFailed()
+    taken = get_ctx(request).pieces.put(user.id, sent, file, at, await request.body())
+    return JSONResponse({}, status_code=404 if taken is None else 200 if taken else 400)
 
 
 def _storage_full(ctx: AppContext) -> bool:
@@ -520,6 +572,10 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
         )
         if not csrf_valid(request, form.fields.get(CSRF_FIELD)):
             raise CsrfFailed()
+        if (sent := form.fields.get("sent")) and not form.files:
+            if (arrived := ctx.pieces.take(user.id, sent)) is None:
+                raise UploadRejected("stalled")
+            form.files = arrived
         filename, fields = form.filename, form.fields
         options = await run_in_threadpool(_upload_options, ctx, user, form)
     except UploadRejected as exc:

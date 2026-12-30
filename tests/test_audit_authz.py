@@ -102,6 +102,8 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/app/documents"): USER,
     ("GET", "/app/download"): USER,  # T3-4: a zip of the person's own ready documents
     ("POST", "/jobs"): USER,
+    ("POST", "/jobs/pieces"): USER,  # CSRF, rate limited; begins a large upload in memory
+    ("POST", "/jobs/pieces/{sent}"): USER,  # CSRF in a header; the caller's own upload only
     ("POST", "/sample"): USER,  # T3-9: CSRF, rate limited; makes a recorded copy for its owner
     ("GET", "/courses"): USER,
     ("POST", "/courses"): USER,
@@ -376,7 +378,8 @@ def send(client, method: str, path: str, token: str):
         "email": "someone@example.org",
         "role": "view",
     }
-    return client.post(path, data=fields)
+    # A piece of an upload is a body of bytes: its token is in the header.
+    return client.post(path, data=fields, headers={"x-csrf-token": token})
 
 
 def test_a_second_user_gets_the_same_404_for_someone_elses_ids_as_for_ids_that_do_not_exist(site):

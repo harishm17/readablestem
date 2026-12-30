@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import secrets
 import time
@@ -278,6 +279,66 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
     alice_csrf, bob_csrf = token(web.browser), token(bob)
     asyncio.run(asyncio.wait_for(run(), 30))
     assert count(web, Job) == 2
+
+
+def test_a_large_upload_arrives_in_pieces_and_is_dropped_when_it_is_done(web, monkeypatch):
+    """The host ends a request after five minutes: at 1.6 Mbit/s an 80 MB file never arrived, and
+    a line that broke began the file again."""
+    alice, bob = web.browser, web.client()
+    login(bob, BOB)
+    csrf, bobs = token(alice), token(bob)
+    held = web.ctx.pieces
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "Kinematics")
+    doc.embfile_add("noise.bin", secrets.token_bytes(520_000))
+    data = doc.tobytes()
+
+    def begin(client, csrf_token, *sizes):
+        files = json.dumps([[f"notes{n}.pdf", size] for n, size in enumerate(sizes)])
+        return client.post("/jobs/pieces", data={"csrf_token": csrf_token, "files": files})
+
+    def put(client, csrf_token, sent, at, piece, file=0):
+        where = {"file": file, "at": at}
+        head = {"x-csrf-token": csrf_token}
+        return client.post(f"/jobs/pieces/{sent}", params=where, content=piece, headers=head)
+
+    def finish(sent):
+        fields = {"csrf_token": csrf, "sent": sent}
+        return alice.post("/jobs", data=fields, files={"pdf": ("", b"")})
+
+    given = begin(alice, csrf, len(data), len(data)).json()
+    sent, size = given["sent"], given["piece"]
+    first = data[:size]
+    assert begin(alice, csrf, 10).status_code == 409  # one of theirs still arrives
+    assert put(bob, bobs, sent, 0, first).status_code == 404  # not Bob's
+    assert put(alice, "forged", sent, 0, first).status_code == 403
+    for at, piece, file in ((1, first, 0), (0, first[:-1], 0), (0, first, 2), (len(data), b"", 0)):
+        assert put(alice, csrf, sent, at, piece, file).status_code == 400
+    # In any order, and one again whose answer was lost.
+    order = [(file, at) for file in (0, 1) for at in range(0, len(data), size)]
+    for file, at in [*reversed(order), order[0]]:
+        assert put(alice, csrf, sent, at, data[at : at + size], file).status_code == 200
+    assert finish(sent).headers["location"].startswith("/app/batch/")  # the second is the same file
+    whole = job_id_from(upload(bob, data))  # the same file, sent as one
+    with session_scope(web.ctx.factory) as session:
+        [job] = session.scalars(select(Job).where(Job.id != whole))
+        assert job.filename == "notes0.pdf"
+        assert upload_of(session, job.id) == upload_of(session, whole)
+
+    # One that is not whole is no upload, and one that is left is dropped in its time.
+    sent = begin(alice, csrf, len(data)).json()["sent"]
+    assert "stopped arriving" in finish(sent).text
+    monkeypatch.setattr("readablestem.web.pieces.KEEP_S", 0.1)
+    assert put(alice, csrf, sent, 0, first).status_code == 200
+    time.sleep(0.3)
+    assert put(alice, csrf, sent, size, first).status_code == 404
+
+    # Whoever fills the room for pieces keeps nobody from uploading.
+    monkeypatch.setattr("readablestem.web.pieces.KEEP_S", 600)
+    monkeypatch.setattr(held, "room", 1000)
+    assert "sent" in begin(bob, bobs, 1000).json()
+    assert begin(alice, csrf, 1).status_code == 409
+    assert upload(alice, make_pdf(1)).status_code == 303
 
 
 def test_an_upload_is_ended_for_its_pace_only_when_it_will_not_be_whole_in_time(monkeypatch):
