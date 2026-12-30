@@ -415,12 +415,16 @@ def too_many_formulas(*texts: str | None) -> bool:
 @lru_cache(maxsize=2048)
 def _maths_html(latex: str) -> str | None:
     from readablestem.pipeline import equation_step
+    from readablestem.pipeline.assemble import scroller_attrs
 
     reading = equation_step.inline_reading(latex)
     if reading is None:
         return None
     _, mathml, _ = reading
-    return sanitize_mathml(mathml, display="inline")
+    written = sanitize_mathml(mathml, display="inline")
+    # (a description's maths mostly stands in a list item; one as deep as it may be is rare)
+    scroller = scroller_attrs(written, None, indents=1) if written else ""
+    return f'<span class="equation-scroll"{scroller}>{written}</span>' if scroller else written
 
 
 def unconverted_maths(text: str | None) -> int:

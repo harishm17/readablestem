@@ -16,7 +16,11 @@ from readablestem.core.types import (
     EquationFix,
     Fix,
     Kind,
+    Run,
     Status,
+    TableCell,
+    TableFix,
+    TableGrid,
     inline_marker,
 )
 from readablestem.pipeline.assemble import (
@@ -66,6 +70,34 @@ def paragraph_with(mathmls: list[str]) -> str:
                 equation=EquationFix(latex="x", mathml=mathml, speech="x", display="inline"))
         )  # fmt: skip
     return render_html(title="Wide", lang="en", elements=elements, fixes=fixes, crops={})
+
+
+def nested_items(mathml: str) -> str:
+    """Items inside items with the page's own markers; the innermost holds the MathML."""
+    elements = [
+        Element(id=f"p1-e{i}", kind=Kind.LIST_ITEM, page=0, bbox=(0, i, 1, i + 1), order=i,
+                list_level=i + 1, list_marker="(a)", list_ordered=True,
+                text=inline_marker("p1-e9") if i == 2 else "words")
+        for i in range(3)
+    ]  # fmt: skip
+    elements.append(Element(id="p1-e9", kind=Kind.EQUATION, page=0, bbox=(0, 2, 1, 3), order=9,
+                            display="inline", parent_id="p1-e2"))  # fmt: skip
+    equation = EquationFix(latex="x", mathml=mathml, speech="x", display="inline")
+    fix = Fix(element_id="p1-e9", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.95,
+              equation=equation)  # fmt: skip
+    return render_html(title="Wide", lang="en", elements=elements, fixes=[fix], crops={})
+
+
+def handwriting_in_a_wide_table() -> str:
+    words = "handwritten"
+    cells = [TableCell(row=r, col=c, text=words, header="col" if r == 0 else None,
+                       runs=[Run(start=0, end=len(words), kind="handwritten")] if r else [])
+             for r in range(2) for c in range(6)]  # fmt: skip
+    table = Element(id="p1-e0", kind=Kind.TABLE, page=0, bbox=(0, 0, 400, 100), order=0)
+    grid = TableGrid(rows=2, cols=6, cells=cells, header_rows=1)
+    fix = Fix(element_id="p1-e0", kind=Kind.TABLE, status=Status.ACCEPTED, confidence=0.95,
+              table=TableFix(grid=grid))  # fmt: skip
+    return render_html(title="Wide", lang="en", elements=[table], fixes=[fix], crops={})
 
 
 # --------------------------------------------------------------------------- Chromium
@@ -136,6 +168,18 @@ def test_a_wide_equation_scrolls_in_its_box_and_the_page_does_not():
         assert by_id[eid] == {
             "id": eid, "overflows": True, "focusable": True, "role": "group", "name": name,
         }  # fmt: skip
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "html",
+    [nested_items(long_sum(5)), handwriting_in_a_wide_table()],
+    ids=["a formula in a narrow list item", "handwriting in a wide table"],
+)
+def test_the_page_stays_as_wide_as_the_phone(html: str):
+    facts, _ = in_chromium(html, MEASURE)
+    scroll_width, client_width = facts["page"]
+    assert scroll_width <= client_width
 
 
 @pytest.mark.browser
