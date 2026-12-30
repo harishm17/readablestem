@@ -19,9 +19,12 @@ import dataclasses
 import os
 import shutil
 import time
+from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 
 from readablestem.core import sandbox
+from readablestem.source import report
 
 DEV_ROOT_VAR = "READABLESTEM_LATEXML_ROOT"
 _DEV_MOUNT = "/opt/latexml-root"
@@ -85,6 +88,11 @@ def ran_out_of_memory(out: Path) -> bool:
     return False
 
 
+def _list_unread(out: Path) -> bool:
+    """Whether LaTeXML reported an error in a compiled reference list."""
+    return any(p.file.endswith(".bbl") for p in report.parse(out).problems)
+
+
 def _dev_root() -> Path | None:
     value = os.environ.get(DEV_ROOT_VAR)
     if not value:
@@ -129,6 +137,7 @@ def convert(
     src: Path,
     main: str,
     out: Path,
+    databases: Mapping[str, bytes] | None = None,
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
     the XHTML at `out/DOC_PATH`.
@@ -136,7 +145,12 @@ def convert(
     Each step writes into a folder of its own and the second reads the first's read-only, so
     what a hostile document writes in the first step cannot stand in for the second's answer.
     Raises `sandbox.SandboxUnavailable` when the sandbox cannot start. The two steps share the
-    wall-clock budget."""
+    wall-clock budget.
+
+    `databases`: the `.bib` files left out of `src` for the author's compiled reference list, by
+    path. When LaTeXML reports an error in that list (commands of a bibliography package it has
+    no code for, a `_` typed in a title), they are put back and the first step runs again, so
+    that LaTeXML makes the list itself. That is within the same budget: only while half is left."""
     xml_dir, html_dir = out / "xml", out / "html"
     xml_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
@@ -148,16 +162,24 @@ def convert(
     prefix, extra, tools = _program("latexml")
     compat_file = sandbox.where(COMPAT, _COMPAT_MOUNT)
     ro += ((COMPAT, _COMPAT_MOUNT),)
-    first = sandbox.run(
+    first_step = partial(
+        sandbox.run,
         [
             *prefix, "--nocomments", f"--path={work}",
             f"--preload={compat_file}",  # what every source lacks (the file's header)
             f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
             f"{work}/{main}",
         ],
-        ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work, limits=LIMITS,
+        ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work,
         log=out / "latexml.out",
     )  # fmt: skip
+    first = first_step(limits=LIMITS)
+    left = LIMITS.wall_s - int(time.monotonic() - started)
+    if databases and 2 * left >= LIMITS.wall_s and _list_unread(out):
+        for path, content in databases.items():
+            (src / path).write_bytes(content)
+        (xml_dir / XML_NAME).unlink(missing_ok=True)
+        first = first_step(limits=dataclasses.replace(LIMITS, wall_s=left))
     # latexml exits 0 for "no obvious problems" and for warnings; 10 or more means fatal.
     if not first.ok or not (xml_dir / XML_NAME).is_file():
         return first if not first.ok else sandbox.Outcome(1)
