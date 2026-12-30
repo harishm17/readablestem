@@ -18,7 +18,17 @@ from sqlalchemy.exc import OperationalError
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
-from readablestem.core.types import DocumentResult, Element, Kind, Status
+from readablestem.core.types import (
+    Check,
+    DocumentResult,
+    Element,
+    Fix,
+    Kind,
+    ReaderDoubt,
+    Status,
+)
+from readablestem.pipeline.image_page import IMAGE_PAGE_REASON
+from readablestem.pipeline.notices import NOT_ON_PAGE_REASON
 from readablestem.web import carry
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, ReviewEdit, session_scope
@@ -311,13 +321,16 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     correction of one and the changed words around it are kept, as often as it is done. Where the
     tool now reads another formula, nothing is put on it: it asks, and the job page says so."""
 
-    def read_whole(latex=r"\omega"):
+    def read_whole(latex=r"\omega", doubt=""):
         output = review_output()
         del output.crops["p1-e2"]
         element(output.result, "p1-e2").text = None
         fix = output.result.fix_for("p1-e2")
         fix.status, fix.review = Status.ACCEPTED, "none"
         fix.equation = fix.equation.model_copy(update={"latex": latex})
+        if doubt:
+            element(output.result, "p1-e2").doubts = [ReaderDoubt(reading=latex, alt=doubt)]
+            fix.status, fix.review = Status.NEEDS_REVIEW, "required"
         return output
 
     def convert_again(output):
@@ -343,6 +356,58 @@ def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
     decide(web, web.first, "p1-e2", action="accept")
     fix, _ = convert_again(read_whole(r"\beta"))
     assert (fix.status, fix.equation.latex) == (Status.NEEDS_REVIEW, r"\beta")
+    # Nor does it answer a doubt the person was not shown.
+    convert_again(read_whole(r"\beta", doubt="B"))
+    decide(web, web.first, "p1-e2", action="accept")
+    for doubt, status in (("B", Status.ACCEPTED), ("8", Status.NEEDS_REVIEW)):
+        assert convert_again(read_whole(r"\beta", doubt=doubt))[0].status is status
+        page = text_of(web.browser.get(f"/jobs/{web.first}").text)
+        assert ("1 item changed" in page) == (status is Status.NEEDS_REVIEW)
+
+
+def test_an_answered_doubt_of_the_reader_is_not_asked_again(web):
+    """A paragraph whose words the page reader doubted, answered once: converted again with its id
+    moved, and in a new version, the answer stays on it. Another doubt or another question about
+    the same words, or the same reading of a picture that changed, asks again, and the document
+    page says so."""
+
+    def doubted(*alts, picture="p1-e6", reason=None):
+        output = review_output()
+        block = element(output.result, PLAIN)
+        block.reasons = [IMAGE_PAGE_REASON]
+        block.doubts = [ReaderDoubt(reading="class", alt=alt) for alt in alts]
+        asks = Check(name="doubt", passed=False, severity="warning", code="reader_doubt")
+        output.result.fixes.append(
+            Fix(
+                element_id=PLAIN,
+                kind=block.kind,
+                status=Status.NEEDS_REVIEW,
+                review="required",
+                checks=[asks],
+                reason=reason,
+            )
+        )
+        output.crops[PLAIN] = output.crops[picture]
+        return output
+
+    def status(result, element_id=PLAIN):
+        return result.fix_for(element_id).status
+
+    by_newer_converter(web, doubted("glass"))
+    decide(web, web.first, PLAIN, action="accept")
+    assert status(by_newer_converter(web, lower(doubted("glass"), 2)), "p1-e6") is Status.ACCEPTED
+    assert status(by_newer_converter(web, doubted("glass"))) is Status.ACCEPTED
+    drawn = pdf_with(lambda doc: doc[2].insert_text((72, 700), "One more line"))
+    other = revise(web, web.first, drawn, output=doubted("glass", reason=NOT_ON_PAGE_REASON))
+    assert status(stored(web, other)) is Status.NEEDS_REVIEW
+    second = revise(web, web.first, drawn, output=doubted("glass"))
+    assert status(stored(web, second)) is Status.ACCEPTED
+    third = revise(web, second, drawn, output=doubted("glass", picture="p1-e5"))
+    assert status(stored(web, third)) is Status.NEEDS_REVIEW
+    assert status(by_newer_converter(web, doubted("glass", "clash"))) is Status.NEEDS_REVIEW
+    for job_id in (third, web.first):
+        page = text_of(web.browser.get(f"/jobs/{job_id}").text)
+        assert "1 item changed since the earlier version" in page
 
 
 def test_a_revision_lists_each_change_it_could_not_make_again_by_name_and_page(web):

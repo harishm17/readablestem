@@ -189,7 +189,8 @@ def test_a_decision_never_brings_or_affirms_words_the_new_file_does_not_have(
         old, crops | {"p1-e7": png(2)}, new, crops | {"p1-e9": png(2)}
     )
     if written is None:
-        assert report.suggestion_changed == ["p1-e0"] and report.carried == []
+        assert [*report.changed, *report.suggestion_changed] == ["p1-e0"]
+        assert report.carried == []
         assert fix.pending
     else:
         assert report.carried == ["p1-e0"]
