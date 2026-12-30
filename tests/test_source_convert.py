@@ -210,7 +210,7 @@ AS_IN_THE_PDF = {
         "\\begin{algorithm}\\LinesNotNumbered do it\\;\\caption{Once}\\setlength{\\parskip}{0pt}"
         "\\label{once}\\end{algorithm}\n"
         "\\LinesNotNumbered\\begin{algorithm}\\caption{Listed}In turn\n"
-        "\\begin{itemize}\\item[a)] rest\\label{rest}\\end{itemize}\\end{algorithm}\n"
+        "\\begin{itemize}\\item[a)] rest \\[x\\] on\\label{rest}\\end{itemize}\\end{algorithm}\n"
         "Line \\ref{half} of Algorithm \\ref{alg}; \\ref{once} and \\ref{rest}.\n\\end{document}\n",
         [
             "Algorithm 1: Halving",
@@ -224,7 +224,7 @@ AS_IN_THE_PDF = {
             "1 do it;",
             "Line 4 of Algorithm 1; 2 and 3.",
         ],
-        [],
+        [None],
     ),
     "tcolorbox": (
         "\\documentclass{article}\\usepackage[most]{tcolorbox}\n"

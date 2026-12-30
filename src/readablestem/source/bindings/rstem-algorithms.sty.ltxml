@@ -93,11 +93,13 @@ sub rstemAlgorithm {
     afterConstruct => sub {
       my ($document) = @_;
       my $block = $document->getNode->lastChild;
-      # An item with a bullet has no number: a `\label` in it is that of the line around the list.
-      foreach my $item ($block ? $document->findnodes('.//ltx:itemize/ltx:item[@labels]', $block) : ()) {
-        my $line = $document->findnode('ancestor::ltx:item[parent::ltx:enumerate[@class="ltx_steps"]][1]', $item) || next;
-        $document->setAttribute($line, labels => join(' ', $line->getAttribute('labels') || (), $item->getAttribute('labels')));
-        $item->removeAttribute('labels'); }
+      # A `\label` on what has no number (an item with a bullet, a formula) is that of the line around it.
+      my $steps = 'ltx:enumerate[@class="ltx_steps"]';
+      foreach my $node ($block ? $document->findnodes(".//$steps//*[\@labels][not(parent::$steps)]"
+            . '[not(ltx:tags/ltx:tag[@role="refnum"])]', $block) : ()) {
+        my $line = $document->findnode("ancestor::ltx:item[parent::$steps][1]", $node);
+        $document->setAttribute($line, labels => join(' ', $line->getAttribute('labels') || (), $node->getAttribute('labels')));
+        $node->removeAttribute('labels'); }
       my ($tags, $title) = ($block ? $block->childNodes : ());
       $block->appendChild($title) if $last && &$last() && $title
         && $document->getNodeQName($tags) eq 'ltx:tags';
