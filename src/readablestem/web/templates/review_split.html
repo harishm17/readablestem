@@ -755,7 +755,7 @@
     <p><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}Back to the document</a></p>
     {% endif %}
     {% if next_document %}
-    {# The document "Review next" on My documents opens, this one aside. #}
+    {# The document "Review next" on My documents opens, this one aside, else one shared with them. #}
     <p class="next-document"><a href="/jobs/{{ next_document.id }}/review">Next document that needs you<span class="visually-hidden">: {{ next_document.name }}</span></a> ({{ next_document.open_decisions }} {{ "question" if next_document.open_decisions == 1 else "questions" }})</p>
     {% endif %}
     {% elif panel.mode == "page" %}

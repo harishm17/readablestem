@@ -287,6 +287,9 @@ retry, change settings or share further, and conversion and model reads always c
 Each decision of a shared reviewer is stored with who made it. Taking a share back works at the next
 request.
 
+When the last question of a document is answered, the review leads to the next document with questions:
+the person's own first, then those shared with them to review, in the order of "Shared with you".
+
 ### Course grants
 
 `FEATURE_COURSE_GRANTS` (off) lets the owner of a course give a person the right to view or review

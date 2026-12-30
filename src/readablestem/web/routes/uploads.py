@@ -147,9 +147,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         shared = [
             {
                 "id": item.id,
-                "title": documents.display_title(
-                    item.result_title, item.filename, item.title_override
-                ),
+                "title": item.name,
                 "role": shares.ROLE_WORDS.get(item.role, item.role),
                 "owner": item.owner,
                 "course": item.course,
