@@ -869,7 +869,7 @@ def _figure_scroller_attrs(image: str, caption: str) -> str:
 def _picture_scroller_attrs(body: str) -> str:
     """The tab stop and name of a kept picture's box when its picture can be wider than the
     box ("" otherwise). A keyboard user can only scroll a box that takes focus (axe
-    `scrollable-region-focusable`), as for equations (`_scroller_attrs`)."""
+    `scrollable-region-focusable`), as for equations (`scroller_attrs`)."""
     if not _can_be_wider(body):
         return ""
     return ' tabindex="0" role="group" aria-label="Original picture"'
@@ -890,6 +890,16 @@ def print_width_bucket(mathml: str) -> int | None:
         return None
     step = 4 if width <= 48 else 16
     return math.ceil(width / step) * step
+
+
+def print_fit(mathml: str) -> str:
+    """The classes that fit an equation to the sheet on paper (" pw pw-24"), or "" when it fits
+    any sheet (SW45 rule 6). The page adds the rules of each width step it holds."""
+    bucket = print_width_bucket(mathml)
+    return "" if bucket is None else f" pw pw-{bucket}"
+
+
+_PRINT_FIT = re.compile(r'class="[^"]* pw pw-(\d{1,3})"', re.ASCII)
 
 
 def _fix_attrs(fix: Fix | None, reason: str | None) -> str:
@@ -1898,20 +1908,11 @@ class _Renderer:
             return None, "mathml_rejected"
         return mathml, ""
 
-    def print_fit(self, mathml: str) -> str:
-        """The classes that fit an equation to the sheet on paper (" pw pw-24") and the rules
-        of its width step, or "" when it fits any sheet (SW45 rule 6)."""
-        bucket = print_width_bucket(mathml)
-        if bucket is None:
-            return ""
-        self.add_style(f"print-fit-{bucket:03d}", student_sheet.print_fit(bucket))
-        return f" pw pw-{bucket}"
-
     def block_equation(self, element: Element) -> str:
         mathml, reason = self.converted_mathml(element, "block", with_id=False)
         label = _equation_label(element.equation_label)
         if mathml is not None:
-            css = ("equation equation-labelled" if label else "equation") + self.print_fit(mathml)
+            css = ("equation equation-labelled" if label else "equation") + print_fit(mathml)
             scroller = scroller_attrs(mathml, element.equation_label, self.indents)
             attrs = self.id_attr(element.id) + scroller
             return f'<div class="{css}"{attrs}>{mathml}{label}</div>'
@@ -1942,7 +1943,7 @@ class _Renderer:
             # (only those, since a scroll box sits on the text's baseline differently).
             scroller = scroller_attrs(mathml, None, self.indents)
             if scroller:
-                fit = self.print_fit(mathml)
+                fit = print_fit(mathml)
                 return f'<span class="equation-scroll{fit}"{scroller}>{mathml}</span>'
             return mathml
         self.flagged.add(element.id)
@@ -2927,6 +2928,8 @@ def render_html(
     skip_target = NOTICE_ID if top else (renderer.h1_id or navigation.MAIN_ID)
     if any("<menclose" in part for part in body):
         renderer.add_style("enclosed", student_sheet.ENCLOSED)
+    for step in {int(n) for part in body for n in _PRINT_FIT.findall(part)}:
+        renderer.add_style(f"print-fit-{step:03d}", student_sheet.print_fit(step))
     # Feature CSS (tables, ...) only in documents that use it, in a fixed order.
     style = student_sheet.screen(renderer.styles)
     page = "\n".join(

@@ -14,6 +14,7 @@ import pytest
 from readablestem.core.types import (
     Element,
     EquationFix,
+    FigureFix,
     Fix,
     Kind,
     Run,
@@ -100,6 +101,16 @@ def handwriting_in_a_wide_table() -> str:
     return render_html(title="Wide", lang="en", elements=[table], fixes=[fix], crops={})
 
 
+def described_figure(latex: str) -> str:
+    """A figure whose long description holds the formula."""
+    figure = Element(id="p1-e0", kind=Kind.FIGURE, page=0, bbox=(0, 0, 9, 9), order=0)
+    proposal = FigureFix(alt="A sum.", long_description=rf"It shows \({latex}\) in full.")
+    fix = Fix(element_id="p1-e0", kind=Kind.FIGURE, status=Status.ACCEPTED, confidence=0.95,
+              figure=proposal)  # fmt: skip
+    html = render_html(title="Wide", lang="en", elements=[figure], fixes=[fix], crops={})
+    return html.replace("<details", "<details open")
+
+
 # --------------------------------------------------------------------------- Chromium
 
 
@@ -173,13 +184,20 @@ def test_a_wide_equation_scrolls_in_its_box_and_the_page_does_not():
 @pytest.mark.browser
 @pytest.mark.parametrize(
     "html",
-    [nested_items(long_sum(5)), handwriting_in_a_wide_table()],
-    ids=["a formula in a narrow list item", "handwriting in a wide table"],
+    [
+        nested_items(long_sum(5)),
+        handwriting_in_a_wide_table(),
+        described_figure("+".join(f"a_{{{i}}}" for i in range(1, 18))),
+    ],
+    ids=["a formula in a narrow list item", "handwriting in a wide table", "a description"],
 )
-def test_the_page_stays_as_wide_as_the_phone(html: str):
+def test_the_page_stays_as_wide_as_the_phone_and_paper_cuts_nothing(html: str):
     facts, _ = in_chromium(html, MEASURE)
     scroll_width, client_width = facts["page"]
     assert scroll_width <= client_width
+    cut = """() => [...document.querySelectorAll('.equation-scroll')]
+      .map((box) => box.scrollWidth - box.clientWidth).filter((cut) => cut > 1)"""
+    assert in_chromium(html, cut, media="print", width=624)[0] == []  # Letter at 1 in margins
 
 
 @pytest.mark.browser

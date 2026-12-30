@@ -207,10 +207,10 @@ CORE = "".join(CORE_PARTS)
 # ---------------------------------------------------------------------------------------
 # Screen: the parts a document gets only when it uses them.
 
-# A code block (`pre`) and a definition list.
+# A code block (`pre`: `relative` as `TABLE`'s box) and a definition list.
 CODE = """\
 pre { margin: 0 0 1em; padding: 0.75em 1em; background: #f3f3f3; border: 1px solid #c8c8c8;
-  border-radius: 4px; overflow-x: auto; }
+  border-radius: 4px; overflow-x: auto; position: relative; }
 pre code { font: 0.9rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: pre; }
 @media screen and (prefers-color-scheme: dark) {
