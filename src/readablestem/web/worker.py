@@ -2039,7 +2039,7 @@ class Worker:
             if attempt.cancelled.is_set():
                 return None
             self._beat(attempt)
-            beaten = time.monotonic()
+            began = beaten = time.monotonic()
             until = beaten + self.lease_s / 2
             drawn = (
                 zip(asked, carry_snapshot.looks_of(pdf, [(p, None) for p in asked]), strict=True)
@@ -2051,6 +2051,7 @@ class Worker:
                 if attempt.cancelled.is_set():
                     return None
                 if time.monotonic() > until:
+                    log_event(logger, "carry_pages_too_slow", job_id=attempt.claim.job_id)
                     return {}
                 if time.monotonic() - beaten >= self.lease_s / 12:  # a Cancel is seen soon
                     self._beat(attempt)
@@ -2058,6 +2059,13 @@ class Worker:
         except Exception as exc:
             log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
             return None if attempt.cancelled.is_set() else {}
+        log_event(
+            logger,
+            "carry_pages_drawn",
+            job_id=attempt.claim.job_id,
+            pictures=sum(map(len, pages)),
+            ms=round((time.monotonic() - began) * 1000),
+        )
         return carry_places.same_pages(*looks)
 
     def _unchanged(

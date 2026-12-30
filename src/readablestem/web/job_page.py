@@ -868,7 +868,10 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             line = replace(line, text=text, count=1, names=first, lead="The first words not read")
         if notice.code in reader_notes:
             noted = tuple((page + 1, text) for page, text in reader_notes[notice.code])
-            places = tuple((n, f"page={n}#page-view") for n in dict.fromkeys(n for n, _ in noted))
+            places = tuple(
+                (n, f"mode=page&page={n}#decision-title")
+                for n in dict.fromkeys(n for n, _ in noted)
+            )
             line = replace(line, notes=noted, count=1, pages=places if len(places) > 1 else ())
         if notice_rules.section(notice) == "worth_checking":
             lists.worth_checking.append(line)
@@ -935,7 +938,7 @@ def _one_line_per_page(lines: list[NoticeLine]) -> list[NoticeLine]:
                     text=NOTICE_MANY.get(line.code, line.text),
                     names=names,
                     lead=line.lead if line.lead.endswith("s") else f"{line.lead}s",
-                    place=f"page={line.page}#page-view",
+                    place=f"mode=page&page={line.page}#decision-title",
                     count=1 if len(names) == len(same) else sum(s.count for s in same),
                 )
             )

@@ -231,6 +231,9 @@ class State:
     # A finished document whose last new conversion did not finish: the notice that says so and
     # that the file is the one from before it, for the owner only. "" for any other.
     unfinished: str = ""
+    # The checks the model service did not answer (`words.missed_checks`). Not one of `gaps`: the
+    # document is whole, and its state, steps and sharing are the same without the note.
+    unchecked: tuple[str, str, str] | None = None
 
     @property
     def badge(self) -> str:
@@ -425,7 +428,8 @@ def state_of(
         return _stopped(job, left, viewer, ctx)
     if not job.readable:
         return _newer_version(job, counts)
-    state = _done(job, counts, left, viewer, ctx)
+    missed = words.missed_checks(job.result_json)
+    state = replace(_done(job, counts, left, viewer, ctx), unchecked=missed)
     if viewer != "owner":
         return state
     again = rerun_step(job) if state.retry is None else None

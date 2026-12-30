@@ -279,7 +279,7 @@ class Record:
     # downloads (EVENTS_ENABLED off), so the record does not say "none" when it cannot know.
     downloaded: list[str] | None = None
     # The job's state (`web.states`) as every other page says it, and its gap notes (what
-    # was not converted): (title, text).
+    # was not converted, and which checks did not run): (title, text).
     state: str = ""
     gaps: list[tuple[str, str]] = field(default_factory=list)
     changes: int = 0  # changes a person made to pages (`PAGE_CHANGES`)
@@ -757,6 +757,9 @@ def build(
         ref(labels.get(unit[0].element_id, unit[0].kind.value.title()), unit[0].element_id)
         for unit in triage.units(f for f in result.fixes if f.pending)
     ]
+    gaps = [(g.title, g.text) for g in state.gaps] if state is not None else []
+    if state is not None and state.unchecked is not None:
+        gaps.append(("Checks that did not run", "{} {}.".format(*state.unchecked)))
     return Record(
         title=title,
         filename=filename,
@@ -793,7 +796,7 @@ def build(
             else [FORMAT_WORDS.get(f, f) for f in downloaded_formats]
         ),
         state=state.label if state is not None else "",
-        gaps=[(g.title, g.text) for g in state.gaps] if state is not None else [],
+        gaps=gaps,
         changes=sum(1 for e in ordered if e.action in PAGE_CHANGES),
     )
 

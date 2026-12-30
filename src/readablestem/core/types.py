@@ -1351,6 +1351,14 @@ class SecondLookSummary(BaseModel):
     more_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
+class MissedLooks(BaseModel):
+    """The checks of a finished document that ended in an error or a timeout of the model service.
+    Not what a spend cap stopped, nor an answer that could not be used."""
+
+    pages: list[int] = Field(default_factory=list)  # 0-based, without their second look
+    figures: list[str] = Field(default_factory=list)  # element ids, without their closer look
+
+
 class ImagePageRecord(BaseModel):
     """What reading one page from its picture gave (ADR 0007). Content-free: a code, counts,
     cost. `outcome` is "converted" or why the page stayed an image: a `ModelCall.outcome`
@@ -1584,6 +1592,8 @@ class DocumentResult(BaseModel):
     # The second look at the finished pages; None when the switch was off or no page was read
     # from its picture.
     second_look: SecondLookSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # None when the service answered for every check (and in every result from before the field).
+    missed_looks: MissedLooks | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
     # source converted by `readablestem.source`, which has no pages to show) or "docx"
     # (a Word file read from the file itself, `source.docx_reader`). Left

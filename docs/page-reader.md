@@ -332,6 +332,11 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   whose comparison with its own text broke. Where both are missing nothing has checked the reading:
   the page is one required decision (`page.unchecked`), one for neighboring pages together. A scan
   has no text to compare with, which is no failure.
+- **When the service did not answer.** The pages whose second look, and the figures whose close-up, ended in an
+  error or a timeout of the service are kept with the result (`DocumentResult.missed_looks`). The document page,
+  the record and its CSV say which pages and how many figures, and to compare them with the original
+  (`web/outcome.py`, `missed_checks`). The document is whole: its state, downloads and sharing are the same, and
+  nothing is asked again for this alone. A figure a person has decided about, and anything left out, is not named.
 - **When it finds more than it can say.** A finding past the limit of an answer, or one that fits no
   block of the page, is not shown; an optional note says that there was more (`second_look_more`).
 - **What it costs.** The request is the reader's own up to and including the picture, and the check's

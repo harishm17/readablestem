@@ -63,9 +63,9 @@ class Place:
 
     @property
     def anchor(self) -> str:
-        """Where on the review screen the address lands: the panel of an item or a notice,
-        or the page."""
-        return "decision-title" if ("item=" in self.query or "note=" in self.query) else "page-view"
+        """Where on the review screen the address lands: the panel of an item or a notice, or of
+        the page, which shows it as converted beside the PDF."""
+        return "decision-title"
 
     @property
     def address(self) -> str:
@@ -120,7 +120,7 @@ def place_of(
 ) -> Place:
     """The names and the review screen address of one notice."""
     shown = notice.page + 1 if notice.page is not None else None
-    page = f"page={shown}" if shown is not None else ""
+    page = f"mode=page&page={shown}" if shown is not None else ""
     element = elements.get(notice.element_id or "")
     if element is None:
         return Place(notice, names=tuple(notice.names), query=page)
