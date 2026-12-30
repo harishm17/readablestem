@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
+  file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
+  nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.
 - In the Word file a table's columns fit their words. All columns had one width, and LibreOffice broke words and numbers
   that were wider (“10:0” and “0”). A table with more words than the page is wide still breaks some, the longest first. A
   Word file that was already downloaded or kept stays as it is.
