@@ -919,7 +919,7 @@ class _Reader:
     def _list(self, node: Node, level: int) -> None:
         items = [c for c in _children(node) if _local(c.tag) == "li"]
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
-        ordered = ordered or any(map(_prints_mark, items))
+        ordered = ordered or _loses_marks(items)
         for item in items:
             self._item(item, ordered, level)
 
@@ -955,7 +955,7 @@ class _Reader:
         items inside the paragraph: each is an item of its own, in order."""
         while self.deferred:
             item = self.deferred.pop(0)
-            self._item(item, ordered or _prints_mark(item), level)
+            self._item(item, ordered or _loses_marks([item]), level)
 
     def _description(self, node: Node, depth: int) -> None:
         """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
@@ -1348,17 +1348,15 @@ def _item_blocks(body: list[Node]) -> list[Node]:
     return blocks
 
 
-def _prints_mark(item: Node) -> bool:
-    """Whether the mark of an item in a list without order is text that the PDF prints: "[12]",
-    "a)", "Step". The page draws a bullet for each item of such a list and writes the marks of an
-    ordered one (`assemble.one_list`), so its list counts as ordered, as an item of a PDF does
-    (`page_reader_build.list_item`). "Smith (1960)" before an entry of a reference list is
-    LaTeXML's own: in an author-year style the PDF prints no mark."""
-    tag = next((c for c in _children(item) if "ltx_tag" in _classes(c)), None)
-    mark = _squash(_itertext(tag)) if tag is not None else ""
-    if "ltx_bibitem" in _classes(item):
-        return bool(_OWN_LABEL.fullmatch(mark))
-    return any(c.isalnum() for c in mark)
+def _loses_marks(items: list[Node]) -> bool:
+    """Whether the items of a list without order have marks that are text ("[12]", "a)") and that
+    the page would leave out. It draws the bullets of such a list, and writes its marks only when
+    one has two words ("Step 1", "Smith (1960)": `assemble._list_style`). The marks of an ordered
+    list are always there, so these items count as ordered, as they do in a PDF
+    (`page_reader_build.list_item`)."""
+    tags = [c for item in items for c in _children(item) if "ltx_tag" in _classes(c)]
+    marks = [_squash(_itertext(tag)) for tag in tags]
+    return any(c.isalnum() for mark in marks for c in mark) and not any(" " in m for m in marks)
 
 
 def _is_words(block: Node) -> bool:

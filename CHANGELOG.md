@@ -26,9 +26,9 @@
   `gather` or `eqnarray` were counted as equations, so every later number was too high. In `align` and `eqnarray` a label
   in a row without a number belongs to the next numbered row; a reference to it showed the number of the section. A `\tag`
   or `\nonumber` was lost in a `multline`, and in an `equation` of a REVTeX 4.2 document.
-- The reference list of a LaTeX document shows the marks of its entries (“[12]”, “[ABC12]”), as in its PDF. The text cited
-  “[12]”, but no entry said which one it was. Other lists have their marks too: a letter or word that the author put in
-  place of a bullet (“a)”), and the numbers of a list in a `\parbox`. All exports and Listen have them. PDFs had them before.
+- The reference list of a LaTeX document shows the mark of each entry (“[12]”, “[ABC12]”). The text cited “[12]”, but no
+  entry said which one it was. Other lists have their marks too: a letter or word that the author put in place of a bullet
+  (“a)”), and the numbers of a list in a `\parbox`. All exports and Listen have them. PDFs had them before.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person
