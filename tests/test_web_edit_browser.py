@@ -160,6 +160,35 @@ def test_the_words_of_a_paragraph_are_changed_from_the_keyboard_alone(doc_site, 
     context.close()
 
 
+def test_each_form_of_the_page_tools_keeps_its_own_typed_text(doc_site, browser, doc_job):
+    """A paragraph's words and its split are sent to one address, and the edges of a missing
+    picture are asked on every page: each is put back in its own form, on its own page, until
+    it is saved."""
+    context, page = open_page(browser, doc_site)
+    review = f"{doc_site.base}/jobs/{doc_job}/review"
+    first = f"{review}?page=1&tools=1&change={PARAGRAPH}"
+    words, split = page.locator(f"#text-{PARAGRAPH}"), page.locator(f"#split-{PARAGRAPH}")
+    page.goto(first)
+    lines = split.input_value().replace("here ", "here\n", 1)
+    words.fill("Open the simulation to practise vectors.")
+    split.fill(lines)
+    page.locator("#page-tools-add summary").click()
+    page.get_by_label("Left edge").fill("12")
+    for _ in range(2):
+        page.goto(f"{review}?page=2&tools=1")
+        assert page.get_by_label("Left edge").input_value() == ""
+        page.goto(first)
+        assert words.input_value() == "Open the simulation to practise vectors."
+        assert split.input_value() == lines
+        assert page.get_by_label("Left edge").input_value() == "12"
+    page.get_by_role("button", name=re.compile("^Save the words")).click()
+    page.locator("#decision-notice", has_text="The text was changed.").wait_for()
+    page.goto(first)
+    assert page.locator(f"#kept-draft-text-{PARAGRAPH}, #kept-draft-split-{PARAGRAPH}").count() == 0
+    assert page.get_by_label("Left edge").input_value() == "12"  # not saved by that
+    context.close()
+
+
 def test_the_tools_of_page_2_are_two_clicks_from_the_job_page_of_a_document_with_no_decision(
     doc_site, browser, doc_job
 ):

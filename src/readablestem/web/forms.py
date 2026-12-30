@@ -57,7 +57,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
-from urllib.parse import urlsplit
 
 import anyio
 from fastapi import Request
@@ -377,7 +376,9 @@ def _back(request: Request) -> str:
     """Where a stored answer that was a page (not a redirect) sends a repeat: the page the
     form was on, when the browser says so and it is this site and a plain path (`PLAIN_PATH`,
     the rule of every redirect built from a path); else the documents list."""
-    referer = urlsplit(request.headers.get("referer", ""))
+    from readablestem.web.return_to import address_in
+
+    referer = address_in(request, "referer")
     same_site = not referer.netloc or referer.netloc == request.url.netloc
     if same_site and PLAIN_PATH.match(referer.path):
         return referer.path + (f"?{referer.query}" if referer.query else "")

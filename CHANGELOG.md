@@ -5,6 +5,9 @@
 - A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
   file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
   nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.
+- What a reviewer typed stays in the browser tab until it is saved, also after a save that was refused and after “Reload this
+  page”. The words of a paragraph, the lines of its split and the edges of a missing picture each keep their own text, and
+  the edges only on their page. Before, these were lost or turned up in the wrong place.
 - In the Word file a table's columns fit their words. All columns had one width, and LibreOffice broke words and numbers
   that were wider (“10:0” and “0”). A table with more words than the page is wide still breaks some, the longest first. A
   Word file that was already downloaded or kept stays as it is.
@@ -19,6 +22,8 @@
 - In the Word file a degree sign in a formula is a degree sign. It was a raised ring on an empty place, which LibreOffice
   shows as an empty box and a screen reader can read as “composed with”. A Word file that was already downloaded or kept
   stays as it is.
+- Signing in again leads back to the page a form was on, not only for a review answer. If somebody is
+  signed in again by then, the page about the expired form has a link back to it.
 - An update of the server in the last seconds of a new version no longer drops the answers to formulas inside a line. The
   next server does that last step again from the replies it already has, at no cost.
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a

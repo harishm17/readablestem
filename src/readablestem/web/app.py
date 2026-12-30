@@ -83,8 +83,9 @@ from readablestem.web.outcome import NEWER_VERSION
 from readablestem.web.quota import PAGES_RULE, allowance_phrase, pages_today
 from readablestem.web.reread import SHARED_NOTE as REREAD_SHARED_NOTE
 from readablestem.web.return_to import (
+    about_question,
     build_pages,
-    decision_link,
+    form_link,
     remember_return,
     signed_out_htmx,
     signed_out_page,
@@ -307,10 +308,15 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
 
 
 def _error_page(
-    request: Request, status: int, title: str, message: str, back_href: str | None = None
+    request: Request,
+    status: int,
+    title: str,
+    message: str,
+    back_href: str | None = None,
+    back_label: str | None = None,
 ) -> Response:
     context = {"title": title, "message": message, "status": status, "job_id": None}
-    context["back_href"] = back_href
+    context |= {"back_href": back_href, "back_label": back_label}
     return render(request, "error.html", context, status_code=status)
 
 
@@ -362,14 +368,18 @@ def _on_csrf_failed(request: Request, exc: Exception) -> Response:
     log_event(logger, "csrf_rejected", logging.WARNING)
     if current_user(request) is None:  # the session ended and took the form's token with it
         return signed_out_page(request, status_code=403)
-    back = decision_link(request)  # a review decision or Undo (web.return_to)
+    back, label = form_link(request), None
     message = "For your security, forms stop working when you sign in again or after a while. "
-    message += (
-        "Go back to the question and choose again."
-        if back
-        else "Go back, reload the page and try again."
+    if back is None:
+        message += "Go back, reload the page and try again."
+    elif about_question(request):
+        message += "Go back to the question and choose again."
+    else:
+        message += "Go back to the page and try again."
+        label = "Back to the page"
+    return _error_page(
+        request, 403, "This form has expired", message, back_href=back, back_label=label
     )
-    return _error_page(request, 403, "This form has expired", message, back_href=back)
 
 
 # How the parts of an address that `error.html` and `base.html` look at begin. With the section

@@ -684,7 +684,7 @@ def not_an_equation(
 
     real, after = decided
     log_event(logger, "not_equation", job_id=job_id, element_id=real)
-    flash(request, change.message, element_id=after, kind="success")
+    flash(request, change.message, element_id=real, kind="success")
     return RedirectResponse(review_url(owned_id, item=after), status_code=303)
 
 

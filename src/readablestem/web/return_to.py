@@ -7,7 +7,8 @@ decision she was on (or any deep link) was lost. Now:
 
 - a page asked for while signed out (a GET) is remembered as the place to come back to;
 - a decision posted while signed out remembers that decision on the review screen
-  (`/jobs/{id}/review?item=<id>`), and Undo the review screen;
+  (`/jobs/{id}/review?item=<id>`), and Undo the review screen; any other form remembers the
+  page it was on (the browser's `Referer`, of this site only);
 - a page that asks for a piece of itself in the background (htmx: the job page's polls, My
   documents, a batch, the parts preview) and meets an ended session remembers the page the
   browser is on (`HX-Current-URL`), and the sign-in page it is sent to says the session
@@ -31,7 +32,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.dependencies.models import Dependant
@@ -45,9 +46,10 @@ NEXT_KEY = "next"  # in the session: where signing in goes
 DEFAULT = "/app"
 
 _JOB = r"[0-9a-f]{32}"
-_QUERY = re.compile(r"^[A-Za-z0-9_=&-]{0,200}$")
+_QUERY = re.compile(r"^[A-Za-z0-9_=&.-]{0,200}$")  # a dot: an edge at 10.5
 _DECISION = re.compile(rf"^/jobs/({_JOB})/review/([A-Za-z0-9_-]{{1,64}})$")
 _UNDO = re.compile(rf"^/jobs/({_JOB})/undo$")
+_EDIT = re.compile(rf"^/jobs/({_JOB})/edit/([A-Za-z0-9_-]{{1,64}})$")
 
 
 def _takes_user(dependant: Dependant) -> bool:
@@ -84,7 +86,8 @@ def safe_return(request: Request, path: object) -> str | None:
 
 def return_path(request: Request) -> str | None:
     """The page to come back to for this request, or None: the page itself for a GET,
-    the decision on the review screen for a decision's POST (from either view)."""
+    the decision on the review screen for a decision's POST (from either view), and for any
+    other POST the page its form was on."""
     path = request.url.path
     if request.method in {"GET", "HEAD"}:
         # Only a page the person opened: a picture, a stylesheet or a status poll of a page
@@ -100,7 +103,29 @@ def return_path(request: Request) -> str | None:
         return f"/jobs/{job_id}/review?item={key}"
     if match := _UNDO.match(path):
         return f"/jobs/{match.group(1)}/review"
-    return None
+    referer = address_in(request, "referer")
+    page = _address(referer) if referer.netloc == request.url.netloc else None
+    if (back := safe_return(request, page)) is None and page and (match := _EDIT.match(path)):
+        # The form was on the answer to a refused save, which has no address to open again.
+        return f"/jobs/{match.group(1)}/review?change={match.group(2)}"
+    return back
+
+
+def address_in(request: Request, header: str) -> SplitResult:
+    """The address a header holds, an empty one for a header that is none (`http://[x`)."""
+    try:
+        return urlsplit(request.headers.get(header, ""))
+    except ValueError:
+        return urlsplit("")
+
+
+def _address(url: SplitResult) -> str:
+    return f"{url.path}?{url.query}" if url.query else url.path
+
+
+def about_question(request: Request) -> bool:
+    """Whether `return_path` of this POST leads to a question of a review, not to a page."""
+    return bool(_DECISION.match(request.url.path) or _UNDO.match(request.url.path))
 
 
 def remember_return(request: Request) -> str | None:
@@ -129,18 +154,18 @@ BACK_TO_PAGE = "Sign in again to come back to the same page."
 def signed_out_page(request: Request, *, status_code: int) -> Response:
     """The page for a form posted after the session ended (401, or 403 when the cookie
     itself had expired and the form's CSRF token with it): what happened, the sign-in
-    buttons, and sign-in remembered to come back to the decision. When the form was a
-    decision, `app.js` adds a line if this tab kept a draft of what was typed."""
+    buttons, and sign-in remembered to come back to the decision or the form's page. `app.js`
+    adds a line if this tab kept a draft of what was typed."""
     back = remember_return(request)
-    decision = _DECISION.match(request.url.path) if request.method == "POST" else None
+    where = BACK_TO_DECISION if about_question(request) else BACK_TO_PAGE
     context = {
         "title": SIGNED_OUT_TITLE,
-        "message": SIGNED_OUT_MESSAGE + (f" {BACK_TO_DECISION}" if back else ""),
+        "message": SIGNED_OUT_MESSAGE + (f" {where}" if back else ""),
         "status": status_code,
         "job_id": None,
         "sign_in": True,
         # The form's address: the key of the draft app.js may have kept (ids only).
-        "draft_for": request.url.path if decision else "",
+        "draft_for": request.url.path if back else "",
     }
     return render(request, "error.html", context, status_code=status_code)
 
@@ -152,8 +177,7 @@ def signed_out_htmx(request: Request) -> Response:
     `HX-Current-URL`; only its path and query are kept, through `safe_return`) is where signing
     in comes back to, and the sign-in page says why it is shown, in the notice for the next
     page: the same words, and the same way back, as a form posted after the session ended."""
-    url = urlsplit(request.headers.get("HX-Current-URL", ""))
-    back = safe_return(request, f"{url.path}?{url.query}" if url.query else url.path)
+    back = safe_return(request, _address(address_in(request, "HX-Current-URL")))
     if back is not None:
         request.session[NEXT_KEY] = back
     message = ENDED_ON_PAGE + (f" {BACK_TO_PAGE}" if back else "")
@@ -163,7 +187,7 @@ def signed_out_htmx(request: Request) -> Response:
     return Response(status_code=401, headers={"HX-Redirect": "/login"})
 
 
-def decision_link(request: Request) -> str | None:
-    """For a decision's form refused while still signed in (its CSRF token is from before
-    the last sign-in): the decision on the review screen, to choose again."""
+def form_link(request: Request) -> str | None:
+    """For a form refused while still signed in (its CSRF token is from before the last
+    sign-in): the decision on the review screen, or the page the form was on, to try again."""
     return return_path(request) if request.method == "POST" else None

@@ -106,7 +106,9 @@ def walk(page, site, job: str, check) -> None:
     page.get_by_role("button", name="Save changes (equation 1)").click()
     page.locator(".error-summary").wait_for()
     check("refused edit")
-    page.goto(url)
+    # What was typed stays a draft, so the way back to the quick answers is Cancel.
+    page.get_by_role("link", name="Cancel").click()
+    page.wait_for_url(re.compile(r"/review\?item=p1-e2"))
     page.get_by_role("button", name="Keep plain ω (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     wait_images(page)
