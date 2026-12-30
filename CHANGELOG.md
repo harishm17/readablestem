@@ -2,6 +2,10 @@
 
 ## After pipeline 0.5.46
 
+- An upload over 4 MB is sent in pieces, so it arrives over a slow or breaking line. The host ends an upload that takes
+  more than five minutes, so an 80 MB file at 1.6 Mbit/s never arrived, and after a break the whole file had to be sent
+  again. The page now goes on where the line broke, for up to 10 minutes, and says how much has arrived and about how
+  long the rest takes. Without JavaScript an upload works as before.
 - In a LaTeX document the headings, figures and tables show their numbers, as in its PDF (“2 Results”, “Figure 3: …”).
   LaTeXML had them, but the page left them out and nothing said so, while the text went on saying “see Section 2”. The
   exports have them too, and “Figure 3” typed in the text now links to its figure. A number that a person types into a

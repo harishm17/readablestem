@@ -42,6 +42,7 @@ from readablestem.web.abuse import RateLimiter, client_ip
 from readablestem.web.database import utc_today
 from readablestem.web.db import User, session_scope
 from readablestem.web.logsafe import log_event
+from readablestem.web.pieces import Pieces
 from readablestem.web.provider_health import HEALTH, ProviderHealth
 from readablestem.web.quota import pages_rule, retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
@@ -93,11 +94,15 @@ class AppContext:
     min_headroom_usd: float = 0.0
     # Uploads in progress (total and per user); `create_app` sizes it from settings.
     uploads: UploadGate = field(default_factory=lambda: UploadGate(limit=3))
+    pieces: Pieces = field(init=False)  # large uploads that arrive in pieces, beside them
     # Attempts per address and person on sign-in, upload and cron (`web.abuse`).
     limiter: RateLimiter = field(default_factory=RateLimiter)
     # The last sandbox probe of this process (`web.sandbox_status`): LaTeX source needs a PASS.
     sandbox: SandboxStatus = field(default_factory=SandboxStatus)
     fixed_pages: FixedPages = field(default_factory=FixedPages)
+
+    def __post_init__(self) -> None:
+        self.pieces = Pieces(room=2 * self.settings.upload_limit_bytes)
 
     def provider_health(self) -> ProviderHealth:
         """The model provider as the worker's recent requests saw it (this process's own

@@ -183,6 +183,7 @@ limit. If you set one, 5 GB is the least, and below about 5.5 GB documents conve
 | 100 photographed pages | 2.4 GB with the web process, because each page is kept as a picture |
 | Two documents at once, with uploads arriving | 3.6 GB at the most measured |
 | Three uploads of 100 MB (`MAX_CONCURRENT_UPLOADS`) | About 900 MB, and their checks up to 0.5 GB each |
+| Two more of 100 MB that arrive in pieces (`web/pieces.py`) | 200 MB |
 
 A second document starts only while 5 GB is free (`web/free_memory.py`), and only if one of the two has at
 most 20 pages. `free_mb` on the log lines `worker_started` and `job_claimed` is what was read. If it is far above the plan's memory, the container
@@ -194,8 +195,9 @@ together ask for more than is there; the kernel then ends a conversion first, wh
 **Time.** A document may take 180 seconds and 30 more for each page (`web/worker.py`), many times what it needs.
 
 **Request size.** The app refuses a body over `MAX_LARGE_UPLOAD_MB` (100). Railway names no limit
-of its own, but ends a request whose body is not whole after 5 minutes: 100 MB needs about 2.7 Mbit/s. A slower
-upload fails with the browser's own error. After a first deploy, upload a PDF of about 95 MB; if Railway refuses it, lower
+of its own, but ends a request whose body is not whole after 5 minutes: 100 MB in one request needs about
+2.7 Mbit/s. An upload over 4 MB therefore comes in pieces (`web/pieces.py`). One in a single request (without
+JavaScript, or with no room for pieces) on a slower line fails with the browser's own error. After a first deploy, upload a PDF of about 95 MB; if Railway refuses it, lower
 the setting.
 
 **Database.** A process uses at most 10 connections. Storage: [operations.md](operations.md), "Storage".
