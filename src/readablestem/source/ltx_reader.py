@@ -917,10 +917,11 @@ class _Reader:
     # ------------------------------------------------------------------ lists
 
     def _list(self, node: Node, level: int) -> None:
+        items = [c for c in _children(node) if _local(c.tag) == "li"]
         ordered = _local(node.tag) == "ol" or "ltx_enumerate" in _classes(node)
-        for item in _children(node):
-            if _local(item.tag) == "li":
-                self._item(item, ordered, level)
+        ordered = ordered or any(map(_prints_mark, items))
+        for item in items:
+            self._item(item, ordered, level)
 
     def _item(self, node: Node, ordered: bool, level: int) -> None:
         """A list item: its marker, the words that open it, then its other blocks in order."""
@@ -953,7 +954,8 @@ class _Reader:
         """The items of a list set inside a line (a `\\parbox`, a boxed minipage) arrive as `span`
         items inside the paragraph: each is an item of its own, in order."""
         while self.deferred:
-            self._item(self.deferred.pop(0), ordered, level)
+            item = self.deferred.pop(0)
+            self._item(item, ordered or _prints_mark(item), level)
 
     def _description(self, node: Node, depth: int) -> None:
         """Each term and what is said of it: a glossary entry (`Element.term_end`) when words
@@ -1344,6 +1346,19 @@ def _item_blocks(body: list[Node]) -> list[Node]:
         inside = "ltx_para" in _classes(node) or _local(node.tag) == "div"
         blocks += _children(node) if inside else [node]
     return blocks
+
+
+def _prints_mark(item: Node) -> bool:
+    """Whether the mark of an item in a list without order is text that the PDF prints: "[12]",
+    "a)", "Step". The page draws a bullet for each item of such a list and writes the marks of an
+    ordered one (`assemble.one_list`), so its list counts as ordered, as an item of a PDF does
+    (`page_reader_build.list_item`). "Smith (1960)" before an entry of a reference list is
+    LaTeXML's own: in an author-year style the PDF prints no mark."""
+    tag = next((c for c in _children(item) if "ltx_tag" in _classes(c)), None)
+    mark = _squash(_itertext(tag)) if tag is not None else ""
+    if "ltx_bibitem" in _classes(item):
+        return bool(_OWN_LABEL.fullmatch(mark))
+    return any(c.isalnum() for c in mark)
 
 
 def _is_words(block: Node) -> bool:
