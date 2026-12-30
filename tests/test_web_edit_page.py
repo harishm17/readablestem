@@ -158,6 +158,38 @@ def test_changing_the_words_keeps_the_equation_where_it_is(edits):
     assert "<math" in html.split("moves a point r quickly")[0].split("angular velocity")[-1]
 
 
+def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits):
+    """The question's link leads to the field of the words, and saving them to the question
+    again, which still waits; a save from the list of the page's lines stays at the page's tools."""
+
+    # A question that new words alone do not answer, and one that they do.
+    fix = {"element_id": PLAIN, "kind": "paragraph", "status": "needs_review"}
+    fix |= {"review": "required", "reason": "low_confidence"}
+    words = {**fix, "element_id": NEXT, "reason": "text.rtl_order"}
+    with session_scope(edits.ctx.factory) as session:
+        job = session.get(Job, edits.job_id)
+        job.result_json = {**job.result_json, "fixes": [*job.result_json["fixes"], fix, words]}
+    review = f"/jobs/{edits.job_id}/review"
+    card = edits.browser.get(f"{review}?item={PLAIN}").text
+    link = unescape(re.search(r'href="([^"]*)" data-role="change-words"', card).group(1))
+    address, field = link.split("#")
+    opened = edits.browser.get(address).text
+    assert f'<textarea id="{field}" name="text"' in opened
+    form = re.search(rf'<form[^>]*/edit/{PLAIN}".*?</form>', opened, re.S).group(0)
+    kept = dict(re.findall(r'type="hidden" name="(after|action)" value="(\w+)"', form))
+    refused = edit_post(edits, PLAIN, **kept, text="")
+    assert refused.status_code == 422 and 'name="after"' in refused.text
+    saved = edit_post(edits, PLAIN, **kept, text="Discuss vectors with the class.")
+    assert saved.headers["location"] == f"{review}?item={PLAIN}"
+    assert stored(edits).fix_for(PLAIN).pending
+    assert "The text was changed." in text_of(edits.browser.get(saved.headers["location"]).text)
+    listed = edit_post(edits, PLAIN, action="text", text="Discuss scalars with the class.")
+    assert "tools=1" in listed.headers["location"]
+    # Words that answer it lead on to the next question, not back to one left open before it.
+    answered = edit_post(edits, NEXT, **kept, text="A paragraph beside it, read again.")
+    assert answered.headers["location"].startswith(f"{review}?item={OPTIONS}")
+
+
 def test_an_equation_may_not_be_left_out_or_repeated_or_invented(edits):
     for typed, problem in [
         (
@@ -259,7 +291,7 @@ def test_a_paragraph_left_out_is_listed_to_put_back_named_in_the_record_and_not_
     assert edit_post(edits, PLAIN, action="put_back").status_code == 422  # not left out now
     # Left out again, from a decision's card this time (on to the next decision), then undone.
     left = edit_post(edits, PLAIN, action="leave_out", after="review")
-    assert left.headers["location"] == f"/jobs/{edits.job_id}/review#decision-title"
+    assert left.headers["location"] == f"/jobs/{edits.job_id}/review"
     path = f"/jobs/{edits.job_id}/review"
     done = edits.browser.post(
         f"/jobs/{edits.job_id}/undo",

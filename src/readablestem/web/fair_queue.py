@@ -21,11 +21,18 @@ both (`web.free_memory`), `beside` says which may: at most one long document at 
 only when the money both may need is free. A document is passed only when it could not start
 now whatever came behind it (a second long one, one whose own account's share or whose pool is
 in use), and what it will need stays set aside; it is first in line when the other one ends, so
-it does not starve. A LaTeX file, or a Word file read from the file itself, converts alone, and
-nobody passes it: its sandbox counts this service's threads against a limit worked out when it
-starts (docs/security.md, "Landlock backend"), and the threads of a second document leave pandoc
-no room for its own (LaTeXML starts none). `replay` plays the same rule forward for the place and
-the wait the job page gives.
+it does not starve.
+
+A LaTeX file of at most `LATEX_BESIDE_PAGES` pages may convert beside a PDF, on either side of it.
+A longer one converts alone and nobody passes it: LaTeXML has two minutes by the clock, and beside
+a document that keeps the processor busy, on a machine with one, it gets a small part of it.
+Two files read from their source never convert together: they take one lock (`sandbox.exclusive`),
+so the second would hold a place and wait. A Word file read from the file itself converts alone,
+like a long LaTeX file: its sandbox counts this service's threads against a limit worked out when
+it starts (docs/security.md, "Landlock backend"), and the threads of a second document leave pandoc
+no room for its own (LaTeXML starts none, so nothing beside it can hold it up).
+
+`replay` plays the same rule forward for the place and the wait the job page gives.
 """
 
 from __future__ import annotations
@@ -39,7 +46,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, aliased
 
 from readablestem.web.database import as_utc
-from readablestem.web.db import SOURCE_MEDIA_PREFIX, Blob, Job
+from readablestem.web.db import SOURCE_MEDIA_PREFIX, WORD_SOURCE_MEDIA_TYPE, Blob, Job
 
 # Documents converted at the same time. A conversion mostly waits for the model's replies, so a
 # second one halves the wait behind the first. Not more: the requests a minute the provider
@@ -48,6 +55,11 @@ CONVERSIONS_AT_ONCE = 2
 # A document of more pages is long. One long document at a time: the other place stays free for
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
+# A LaTeX file of more pages converts alone. The pages are an estimate from the length of its text
+# (`source.intake.estimate_pages`), a rough measure of the work LaTeXML has: real projects of up to
+# 5 pages need at most 11 s of processor. A file packed with formulas can need 30 s, and on one
+# processor, beside a scan of 100 pages, runs out of its 120 s by the clock.
+LATEX_BESIDE_PAGES = 5
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
 # waiting beside a free place after this is held back: by the money or by the memory.
 HELD_BACK_AFTER = timedelta(seconds=6)
@@ -58,11 +70,19 @@ class _Sized(Protocol):
     def page_count(self) -> int: ...
     @property
     def from_source(self) -> bool: ...
+    @property
+    def word_source(self) -> bool: ...
 
 
 def is_long(page_count: int) -> bool:
     """(0: the count is not known, so it may be.)"""
     return not 0 < page_count <= LONG_PAGES
+
+
+def _alone(job: _Sized) -> bool:
+    """Whether nothing converts beside it."""
+    fits = 0 < job.page_count <= LATEX_BESIDE_PAGES
+    return job.word_source or (job.from_source and not fits)
 
 
 def beside[J: _Sized](
@@ -74,14 +94,15 @@ def beside[J: _Sized](
     `short_of(job, others)` names the limit that could not hold the job's need and theirs."""
     if not converting:
         return next(iter(queued), None)
-    if any(job.from_source for job in converting):
+    if any(_alone(job) for job in converting):
         return None
     long_one = any(is_long(job.page_count) for job in converting)
+    source = any(job.from_source for job in converting)
     passed: list[J] = []
     for job in queued:
-        if job.from_source:
+        if _alone(job):
             return None
-        if not (long_one and is_long(job.page_count)):
+        if not (source and job.from_source) and not (long_one and is_long(job.page_count)):
             limit = short_of(job, [*converting, *passed])
             if limit is None:
                 return job
@@ -101,14 +122,23 @@ class Queued:
     created_at: datetime
     page_count: int = 0
     from_source: bool = False
+    word_source: bool = False
     queued_at: datetime | None = None
 
 
 def from_source() -> ColumnElement[bool]:
     """For a query over `Job`: its upload is read in the source sandbox (LaTeX, or Word itself)."""
-    upload = select(Blob.id).where(Blob.job_id == Job.id, Blob.kind == "upload")
-    upload = upload.where(Blob.media_type.startswith(SOURCE_MEDIA_PREFIX, autoescape=True))
-    return upload.exists().label("from_source")
+    kinds = Blob.media_type.startswith(SOURCE_MEDIA_PREFIX, autoescape=True)
+    return _upload_is(kinds).label("from_source")
+
+
+def word_source() -> ColumnElement[bool]:
+    """For a query over `Job`: its upload is a Word file read from the file itself."""
+    return _upload_is(Blob.media_type == WORD_SOURCE_MEDIA_TYPE).label("word_source")
+
+
+def _upload_is(kind: ColumnElement[bool]) -> ColumnElement[bool]:
+    return select(Blob.id).where(Blob.job_id == Job.id, Blob.kind == "upload", kind).exists()
 
 
 def last_started(session: Session, user_ids: Iterable[str]) -> dict[str, datetime]:

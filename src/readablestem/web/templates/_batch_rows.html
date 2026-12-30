@@ -14,6 +14,7 @@
   {% if rows %}
   <section aria-label="Next step" class="batch-next">
     <p id="batch-next">{% if next_step %}{{ next_step.text }} {% endif %}{% if elapsed %}<span class="batch-elapsed" id="batch-elapsed">Uploaded {{ elapsed }} ago.</span>{% endif %}</p>
+    {% if stopped %}<p id="batch-stopped">{{ stopped.text }} <a id="batch-stopped-link" href="{{ stopped.href }}">See why it stopped<span class="visually-hidden">: {{ stopped.name }}</span></a></p>{% endif %}
     {% if part_read %}<p id="batch-part-read">{{ part_read }}</p>{% endif %}
     {% if next_step.href %}<p><a class="button" id="batch-next-link" href="{{ next_step.href }}">{{ next_step.label }}</a></p>{% endif %}
   </section>

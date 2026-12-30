@@ -518,8 +518,8 @@
   {% call answer("As it is now", item.read_text or "(no text)", attrs=attrs) %}
   {% if item.offers_accept and item.accept_note and not several %}<p class="hint" id="accept-note-{{ eid }}">{{ item.accept_note }}</p>{% endif %}
   <div class="answer-do">
-    {% if p.split_lines and p.change_href and not several %}
-    <a class="button-secondary" href="{{ p.change_href }}" data-role="split-options">Split the options<span class="visually-hidden"> ({{ name }}), in the page tools</span></a>
+    {% if p.split_lines and p.split_href and not several %}
+    <a class="button-secondary" href="{{ p.split_href }}" data-role="split-options">Split the options<span class="visually-hidden"> ({{ name }}), in the page tools</span></a>
     {% endif %}
     {% if write %}<a class="button" href="{{ p.change_href }}" data-role="change-words">Write what it says<span class="visually-hidden"> ({{ name }})</span></a>{% endif %}
     {% if item.offers_accept %}
@@ -755,7 +755,7 @@
     <p><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}Back to the document</a></p>
     {% endif %}
     {% if next_document %}
-    {# The document "Review next" on My documents opens, this one aside. #}
+    {# The document "Review next" on My documents opens, this one aside, else one shared with them. #}
     <p class="next-document"><a href="/jobs/{{ next_document.id }}/review">Next document that needs you<span class="visually-hidden">: {{ next_document.name }}</span></a> ({{ next_document.open_decisions }} {{ "question" if next_document.open_decisions == 1 else "questions" }})</p>
     {% endif %}
     {% elif panel.mode == "page" %}

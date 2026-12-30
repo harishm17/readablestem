@@ -47,6 +47,7 @@ from typing import Any
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from readablestem.web import titles
 from readablestem.web.auth import normalise_email
 from readablestem.web.database import rowcount
 from readablestem.web.db import (
@@ -247,8 +248,14 @@ class SharedDocument:
     title_override: str | None
     result_title: str | None
     role: str
+    open_decisions: int  # the questions still to answer
     owner: str  # the owner's name, else "": never their address
     course: str = ""  # the course's name when the right comes from a course grant, else ""
+
+    @property
+    def name(self) -> str:
+        """The document's title, as every list says it."""
+        return titles.effective_title(self.title_override, self.result_title, self.filename)
 
 
 def shared_with(session: Session, user: Any, now) -> list[SharedDocument]:
@@ -260,18 +267,19 @@ def shared_with(session: Session, user: Any, now) -> list[SharedDocument]:
     if not user.email_verified:
         return []
     address = sign_in_address(user.email)
+    asks = func.coalesce(Job.open_decisions, 0)
     columns = (Job.id, Job.filename, Job.title_override, Job.result_title)
     direct = session.execute(
-        select(*columns, JobShare.role, User.name)
+        select(*columns, JobShare.role, asks, User.name)
         .join(JobShare, JobShare.job_id == Job.id)
         .join(User, User.id == Job.user_id)
         .where(JobShare.email == address, Job.retain_until > now, Job.status == JobStatus.DONE)
         .order_by(Job.created_at.desc(), Job.id)
     ).all()
-    listed = {r[0]: SharedDocument(r[0], r[1], r[2], r[3], r[4], r[5] or "") for r in direct}
+    listed = {r[0]: SharedDocument(*r[:6], r[6] or "") for r in direct}
     if grants_in_force(session):
         through = session.execute(
-            select(*columns, CourseGrant.role, User.name, Course.name)
+            select(*columns, CourseGrant.role, asks, User.name, Course.name)
             .join(Course, Course.id == Job.course_id)
             .join(CourseGrant, CourseGrant.course_id == Course.id)
             .join(User, User.id == Job.user_id)
@@ -287,8 +295,21 @@ def shared_with(session: Session, user: Any, now) -> list[SharedDocument]:
         for r in through:
             if r[0] in listed and RANK[listed[r[0]].role] >= RANK[r[4]]:
                 continue
-            listed[r[0]] = SharedDocument(r[0], r[1], r[2], r[3], r[4], r[5] or "", r[6])
+            listed[r[0]] = SharedDocument(*r[:6], r[6] or "", r[7])
     return sorted(listed.values(), key=lambda d: d.course != "")  # stable: the order above
+
+
+def next_to_review(session: Session, user: Any, now, *, besides: str) -> SharedDocument | None:
+    """The first document others have shared with this person to review that has questions left,
+    other than `besides`, in the order `shared_with` lists them."""
+    return next(
+        (
+            d
+            for d in shared_with(session, user, now)
+            if d.role == REVIEW and d.open_decisions and d.id != besides
+        ),
+        None,
+    )
 
 
 # ----------------------------------------------------------------------------- course grants

@@ -294,9 +294,9 @@ def test_remember_never_copies_an_item_the_stored_result_does_not_have(reviewing
     fields = {"job": reviewing.job_id, "symbol": BOLD_OMEGA, "meaning": "vector"}
     response = post(reviewing.browser, path, **(fields | {"item": "p9-e9999"}))
     assert response.status_code == 303
-    assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
+    assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review"
     response = post(reviewing.browser, path, **(fields | {"item": "//evil.example/"}))
-    assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review#decision-title"
+    assert response.headers["location"] == f"/jobs/{reviewing.job_id}/review"
 
 
 def converted(env, client, name: str = "notes.pdf", course_id: str | None = None) -> str:

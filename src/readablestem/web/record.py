@@ -301,7 +301,10 @@ iso_when = machine_date  # the CSV keeps ISO UTC: it is a file for machines
 
 def _page_of(elements: dict[str, Element], element_id: str) -> int | None:
     element = elements.get(element_id)
-    return element.page + 1 if element is not None else None
+    if element is None:  # not in the file any more: its id still names the page
+        found = re.match(r"p(\d+)-", element_id)
+        return int(found[1]) if found else None
+    return element.page + 1
 
 
 # What "reject" kept, by the kind of item: the picture of an equation, a table or text read from
