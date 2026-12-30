@@ -426,7 +426,9 @@ def _maths_html(latex: str) -> str | None:
     scroller = scroller_attrs(written, None, indents=1) if written else ""
     if not written or not scroller:
         return written
-    return f'<span class="equation-scroll{print_fit(written)}"{scroller}>{written}</span>'
+    return (
+        f'<span class="equation-scroll{print_fit(written, indents=1)}"{scroller}>{written}</span>'
+    )
 
 
 def unconverted_maths(text: str | None) -> int:
