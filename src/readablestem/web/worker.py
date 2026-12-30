@@ -1475,9 +1475,7 @@ class Worker:
         attempt.turned_pdf = output.turned_pdf
         attempt.compared = self._compare_ahead(attempt)
         same_pages = self._same_pages(attempt, output)
-        if (
-            same_pages is None
-        ):  # given back, canceled or deleted: another attempt stores it, or none
+        if same_pages is None:  # given back or canceled: another attempt stores it, or none
             log_event(logger, "job_result_discarded", job_id=job_id)
             return DISCARDED
         attempt.same_pages = same_pages
