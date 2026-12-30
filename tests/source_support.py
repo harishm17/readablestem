@@ -120,6 +120,11 @@ LOSSES: dict[str, Loss] = {
         "source_unsupported_package",
         "{tcbraster}",
     ),
+    "mdframed_unknown_command": Loss(
+        _article("x", "\\usepackage{mdframed}\\mdfapptodefinestyle{a}{b}"),
+        "source_unsupported_package",
+        "\\mdfapptodefinestyle",
+    ),
     # Sources that stopped on a command only LaTeXML's missing TeX tree made undefined
     # (`source/compat.tex`): `listings` (`\lstlanguagefiles`), `orcidlink` and `dvipsnames`.
     "listings_package": Loss(

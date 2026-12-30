@@ -219,6 +219,14 @@ AS_IN_THE_PDF = {
         ["Rule 1.1: Signs", "Mind them.", "Hint: units", "Write them.", "Always.", "See 1.1."],
         [],
     ),
+    "mdframed": (
+        "\\documentclass{article}\\usepackage[nobreak=true]{mdframed}\\newmdtheoremenv{claim}{Claim}\n"
+        "\\begin{document}\n\\begin{claim}\\label{c}It holds.\\end{claim}\n"
+        "\\begin{mdframed}[frametitle={Note},linewidth=2pt]By \\ref{c}.\\end{mdframed}\n"
+        "\\end{document}\n",
+        ["Claim 1", "It holds.", "Note", "By 1."],
+        [],
+    ),
     "elsarticle": (
         "\\documentclass{elsarticle}\\begin{document}\\appendix\\section{More}\\label{more}\n"
         "\\begin{equation}a=b\\label{last}\\end{equation} See \\ref{more} and (\\ref{last}).\n"
@@ -370,6 +378,7 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "algorithm_unknown_block",
         "algorithm2e_unknown_command",
         "tcolorbox_unknown_command",
+        "mdframed_unknown_command",
         "listings_package",
         "named_colours",
         "cell_picture",

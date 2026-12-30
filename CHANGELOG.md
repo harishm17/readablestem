@@ -33,6 +33,7 @@
 - So do those of `algorithm2e`, with the comments and the lines that say what goes in and what comes out.
 - LaTeX documents with boxes of `tcolorbox` convert: the title, the number and the words of a box, in the order of the
   PDF, also in kinds of box that the author made. How a box looks is left out.
+- So do those with boxes of `mdframed`.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
   saved, as review decisions do. Before, they were lost when the sign-in had ended, a limit was reached or the person

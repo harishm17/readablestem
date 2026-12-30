@@ -1,0 +1,86 @@
+# -*- mode: Perl -*-
+# `mdframed`: frames around text, an author's own kinds of them, and theorems in a frame. LaTeXML
+# has no binding for it. A frame is its title and its words (`rstem-boxes`). An option of its look
+# is passed over by name; any other stops the project. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+DeclareOption(undef, sub {
+    AssignValue(RSTEM_MDF_TIKZ => 1)
+      if ToString(Expand(T_CS('\CurrentOption'))) =~ /tikz|pstricks/i;
+    return; });
+ProcessOptions();
+RequirePackage('xcolor');
+RequirePackage('rstem-boxes');
+RequirePackage('tikz') if LookupValue('RSTEM_MDF_TIKZ');
+
+# A command of the package that is not named here stops the project, as before (`source/report.py`).
+Warn('missing_file', 'mdframed', undef, "Can't find package mdframed");
+
+my $look = qr/^(?:
+  (?:outer|middle|inner)?line(?:width|color) | (?:frametitle)?(?:background|font|rule|shadow|border)color | shadow(?:size|color)?
+  | (?:top|bottom|left|right)line | hidealllines | roundcorner | align | userdefinedwidth | usetwoside
+  | (?:inner|outer)?(?:left|right|top|bottom|margin)\w*margin | (?:left|right|inner|outer)margin
+  | skip(?:above|below) | splittopskip | splitbottomskip | nobreak | needspace | everyline | font | color
+  | frametitle(?:font|rule|rulewidth|alignment|aboveskip|belowskip|backgroundcolor|rulecolor) | repeatframetitle
+  | theoremseparator | theoremspace | theoremtitlefont | ntheorem | framemethod | printheight | ignorelastdescenders
+  | (?:apptotikzsetting|tikzsetting|pstrickssetting|pstricksappsetting|psroundlinecolor)
+  | (?:firstextra|secondextra|middleextra|singleextra|extra)
+  )$/x;
+
+sub rstemMdfRead {
+  my ($gullet, $box, @options) = @_;
+  foreach my $option (@options) {
+    my ($key, $value) = @$option;
+    my $text = $value ? $value->toString : '';
+    if ($key eq 'style') {
+      my $style = LookupValue("RSTEM_MDF_STYLE_$text");
+      if ($style) { rstemMdfRead($gullet, $box, rstemOptions($style)); }
+      else { Error('undefined', '\mdframed', $gullet, "The style '$text' is not known"); } }
+    elsif ($key eq 'frametitle') { $$box{title} = IsEmpty($value) ? undef : $value; }
+    elsif ($key =~ $look && $text !~ /node|includegraphics|\\pic\b/) { }
+    else { Error('undefined', '\mdframed', $gullet, "The option '$key' is not known"); } }
+  return $box; }
+
+DefPrimitive('\mdfsetup{}', sub {
+    AssignValue(RSTEM_MDF_ALL => [@{ LookupValue('RSTEM_MDF_ALL') || [] }, rstemOptions($_[1])]);
+    return; });
+DefPrimitive('\mdfdefinestyle{}{}', sub {
+    AssignValue('RSTEM_MDF_STYLE_' . ToString($_[1]) => $_[2]); return; });
+
+sub rstemMdfBegin {
+  my ($gullet, @options) = @_;
+  return rstemBoxBegin(%{ rstemMdfRead($gullet, {}, @{ LookupValue('RSTEM_MDF_ALL') || [] }, @options) }); }
+DefMacro('\mdframed []', sub { rstemMdfBegin($_[0], rstemOptions($_[1])); });
+DefMacro('\endmdframed', '\rstem@box@end');
+
+# \newmdenv[options]{name}
+sub rstemNewMdf {
+  my ($stomach, $options, $name) = @_;
+  $name = ToString($name);
+  DefMacroI("\\$name", '[]', sub {
+      my ($gullet, $more) = @_;
+      return rstemMdfBegin($gullet, rstemOptions($options), rstemOptions($more)); },
+    scope => 'global');
+  DefMacroI("\\end$name", undef, T_CS('\rstem@box@end'), scope => 'global');
+  return; }
+DefPrimitive('\newmdenv []{}',   \&rstemNewMdf);
+DefPrimitive('\renewmdenv []{}', \&rstemNewMdf);
+
+# A theorem in a frame is that theorem, when the frame adds only its look.
+sub rstemMdfLookOnly {
+  my ($gullet, $options) = @_;
+  Error('undefined', '\mdframed', $gullet, 'A title of the frame around a theorem')
+    if rstemMdfRead($gullet, {}, rstemOptions($options))->{title};
+  return; }
+DefMacro('\newmdtheoremenv []{}[]{}[]', sub {
+    my ($gullet, $options, $name, $like, $word, $within) = @_;
+    rstemMdfLookOnly($gullet, $options);
+    return (T_CS('\newtheorem'), T_BEGIN, $name->unlist, T_END,
+      ($like ? (T_OTHER('['), $like->unlist, T_OTHER(']')) : ()), T_BEGIN, $word->unlist, T_END,
+      ($within ? (T_OTHER('['), $within->unlist, T_OTHER(']')) : ())); });
+DefPrimitive('\surroundwithmdframed []{}', sub {
+    rstemMdfLookOnly($_[0]->getGullet, $_[1]); });
+1;
