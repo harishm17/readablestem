@@ -2,6 +2,9 @@
 
 ## After pipeline 0.5.46
 
+- When the model service does not answer for the last check of a page or for the closer look at a figure, the document
+  page, the record and its CSV say which pages and how many figures, and to compare them with the original. Before, only
+  an optional note on the item said so. The document is finished as before and can be downloaded and shared.
 - On a phone, and at 400% zoom, a student file no longer slides sideways as a whole where a formula stands in a list, a
   definition or a figure's description, or where a wide table holds handwriting. The formula or the table slides in its
   own box, as others did. Files already made are made again; nothing is converted again. Render 23.

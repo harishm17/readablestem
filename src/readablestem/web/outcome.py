@@ -525,6 +525,29 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
     return " ".join(said)
 
 
+def missed_checks(result_json: Mapping[str, Any] | None) -> tuple[str, str, str] | None:
+    """The checks the model service did not answer (`DocumentResult.missed_looks`): what did not
+    run, what to do, and where in the review. None without any. Not a figure a person has decided
+    about, nor anything left out of the file."""
+    data = result_json or {}
+    missed = data.get("missed_looks") or {}
+    omitted = {o.get("page") for o in data.get("omitted") or []}
+    fixes = [f for f in data.get("fixes") or [] if not (f.get("reviewed") or f.get("by_hand"))]
+    waiting = {f["element_id"] for f in fixes if f["status"] not in ("edited", "rejected")}
+    pages = [p for p in missed.get("pages") or [] if p not in omitted]
+    figures = [i for i in missed.get("figures") or [] if i in waiting]
+    parts = [f"the last check of {_pages_text(pages).lower()}"] if pages else []
+    if n := len(figures):
+        parts.append(f"a closer look at {n} {_plural(n, 'figure', 'figures')}")
+    if not parts:
+        return None
+    said = f"Because of a temporary service problem, {' and '.join(parts)} did not run."
+    one, many = ("this page", "these pages") if pages else ("this figure", "these figures")
+    them = "these" if pages and figures else _plural(len(pages or figures), one, many)
+    place = f"page={pages[0] + 1}#page-view" if pages else f"item={figures[0]}"
+    return said, f"Compare {them} with the original", place
+
+
 # The stops for the day's money, by whose limit it was: the service's, or a new account's own share.
 DAILY_STOPS = {
     "budget_daily": "The service reached its daily limit",

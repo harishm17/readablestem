@@ -55,6 +55,10 @@
   {% if state.key not in ("partly_converted", "not_finished") %}{% for gap in state.gaps %}
   <p class="gap-note">{{ gap.text }}</p>
   {% endfor %}{% endif %}
+  {# Checks the model service did not answer (web/states.py, `unchecked`): the file is whole. #}
+  {% if state.unchecked %}{% set said, compare_them, place = state.unchecked %}
+  <p class="gap-note">{{ said }}{% if job.can_review and not (job.page and job.page.finish.read_on) %} <a href="/jobs/{{ job.id }}/review?{{ place }}">{{ compare_them }}</a>.{% endif %}</p>
+  {% endif %}
   {# Parts nobody has read yet: converting them is the main action, before any decision. #}
   {% if state.key == "not_finished" and job.is_owner %}{% include "_job_retry.html" %}{% endif %}
   {% if paused_sentence|default("") %}

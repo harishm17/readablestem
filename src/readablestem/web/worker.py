@@ -2032,7 +2032,7 @@ class Worker:
             if old_pdf is None or new_pdf is None or not all(pages):
                 return {}
             self._beat(attempt)
-            beaten = time.monotonic()
+            began = beaten = time.monotonic()
             until = beaten + self.lease_s / 2
             drawn = (
                 zip(asked, carry_snapshot.looks_of(pdf, [(p, None) for p in asked]), strict=True)
@@ -2049,6 +2049,13 @@ class Worker:
         except Exception as exc:
             log_exception(logger, "carry_pages_failed", exc, job_id=attempt.claim.job_id)
             return {}
+        log_event(
+            logger,
+            "carry_pages_drawn",
+            job_id=attempt.claim.job_id,
+            pages=sum(map(len, pages)),
+            ms=round((time.monotonic() - began) * 1000),
+        )
         return carry_places.same_pages(*looks)
 
     def _unchanged(

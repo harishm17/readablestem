@@ -53,7 +53,7 @@ PDF = make_pdf(4)
 
 class Flaky:
     """The offline client, except that it can stop answering: for every request
-    (`down`), after `reads` whole pages, or by raising a
+    (`down`), after `reads` whole pages, for the steps in `lost`, or by raising a
     configuration error after `fatal_after` requests (a run that dies half way)."""
 
     def __init__(self, inner, state: dict) -> None:
@@ -65,7 +65,8 @@ class Flaky:
         state["asked"].append(request.step)
         if state["fatal_after"] is not None and len(state["asked"]) > state["fatal_after"]:
             raise ConfigError("the model is not set up")
-        if state["down"] or state["asked"].count(request.step) > state["reads"]:
+        lost = state["down"] or request.step in state["lost"]
+        if lost or state["asked"].count(request.step) > state["reads"]:
             call = ModelCall(
                 step=request.step,
                 model=request.model,
@@ -83,6 +84,7 @@ class Flaky:
 class Site:
     def __init__(self, tmp_path: Path, **settings) -> None:
         self.state: dict = {"down": False, "fatal_after": None, "asked": [], "reads": 1000}
+        self.state["lost"] = set()
         self.pages: dict = {}  # what the offline client answers for a page, when not its own
         values = {"max_pages_per_job": 30, "model_concurrency": 1}
         values |= settings
@@ -502,6 +504,41 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     assert "page_reader" not in site.state["asked"]
     assert (after.status, after.error_code, after.unfinished_code) == ("done", None, None)
     assert after.cost_usd == whole.cost_usd
+
+
+@pytest.mark.parametrize("site", [{"feature_second_look": True}], indirect=True)
+def test_checks_the_service_did_not_answer_are_said_and_the_file_is_whole(site):
+    """The service answers for every page, but not for the second look or the closer look at a
+    figure. The page, the record and its CSV say what did not run and what to do; the file can be
+    downloaded and nothing is offered. A figure a person decided about is no longer named."""
+    figure = (
+        '<figure data-role="diagram" data-src="box:40,60,300,260">'
+        '<p class="summary">A block on a slope.</p></figure>'
+    )
+    site.pages["page_reader"] = lambda r: (
+        f"<page_html><p>The block slides down the slope to the wall.</p>{figure}</page_html>"
+    )
+    site.state["lost"] = {"second_look", "page_reader_figure"}
+    job_id = job_id_from(upload(site.browser, make_pdf(1), filename="figure.pdf"))
+    page = f"/jobs/{job_id}"
+    assert site.run_worker() == job_id
+    shown = site.browser.get(page).text
+    said = "the last check of page 1 and a closer look at 1 figure did not run. Compare these"
+    for text in (shown, *(site.browser.get(page + at).text for at in ("/record", "/record.csv"))):
+        assert said in text_of(text)
+    assert 'id="retry-form"' not in shown
+    assert states.state_of(states.Facts.of(site.job(job_id))).key in states.READY_KEYS
+    assert site.browser.get(f"{page}/download").status_code == 200
+
+    (fix,) = (f for f in site.result(job_id).fixes if f.figure is not None)
+    review = site.browser.get(f"{page}/review?item={fix.element_id}").text
+    held = re.search(r'name="version" value="([^"]+)"', review)
+    assert held is not None
+    data = {"action": "accept", "version": held[1], "csrf_token": csrf_from(review)}
+    done = site.browser.post(f"{page}/review/{fix.element_id}", data=data)
+    assert done.status_code == 303
+    shown = text_of(site.browser.get(page).text)
+    assert "the last check of page 1 did not run. Compare this page with the original" in shown
 
 
 @pytest.mark.parametrize(
