@@ -2,6 +2,10 @@
 
 ## After pipeline 0.5.46
 
+- A LaTeX or Word file that cannot be converted gives its pages back the same day, so that the PDF the message asks for can
+  still be uploaded. A LaTeX project of 60 pages that stopped on an unsupported package used 60 pages of the day, and its
+  PDF used them again. A file that ran out of time or memory still counts, because the daily pages limit how often one
+  can be started.
 - A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
   file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
   nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.

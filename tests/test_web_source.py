@@ -240,6 +240,16 @@ def test_a_failed_source_conversion_fails_the_job_cleanly(web):
     assert "Try again" not in page.text and "splitting the PDF" not in page.text
     assert 'href="/help/latex"' in page.text
     assert job.result_json is None  # nothing half-made is kept
+    # One that used up its time stays counted; any other stop comes before a page is converted
+    # and gives its pages back, once: "Try again" is not offered.
+    counted = pages_used(web)
+    assert counted == job.page_count
+    job_id = queue_source(web)
+    assert pages_used(web) == 2 * counted
+    web.converter.raises = SourceFailed("source_unsupported_package")
+    web.run_worker()
+    assert web.job(job_id).status == JobStatus.FAILED and pages_used(web) == counted
+    assert "Try again" not in web.browser.get(f"/jobs/{job_id}").text
 
 
 # ------------------------------------------------------------------ a real conversion

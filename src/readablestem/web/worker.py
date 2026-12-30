@@ -1435,15 +1435,16 @@ class Worker:
         `detail`: the names that stopped a source (`Job.error_detail`). A file that is only scans
         or handwriting (`IMAGE_PAGE_REFUSALS`) gives its pages back in the same transaction,
         when they were counted today: the upload refuses the same file without counting it when
-        its probe can tell in its allowance (`web.quota`). One that has a file keeps its pages
-        counted: they paid for that file."""
+        its probe can tell in its allowance (`web.quota`). So does a LaTeX or Word file that
+        stopped before any model work (`outcome.SOURCE_STOPS_GIVEN_BACK`). One that has a file
+        keeps its pages counted: they paid for that file."""
         with session_scope(self.factory) as session:
             job = session.scalar(select(Job).where(*self._owned(attempt.claim)).with_for_update())
             if job is None:
                 return DISCARDED
             job.held_usd = 0.0  # nothing of a stopped job is in flight any more
             if retry_rules.stop(job, code, self.clock(), detail):
-                if code in IMAGE_PAGE_REFUSALS:
+                if code in IMAGE_PAGE_REFUSALS | outcome.SOURCE_STOPS_GIVEN_BACK:
                     self._give_back_pages(session, job)
                 self._end_snapshot(session, job, code)
         return JobStatus.FAILED
@@ -1464,7 +1465,7 @@ class Worker:
             carry_snapshot.drop(session, job.id)
 
     def _give_back_pages(self, session: Session, job: Job) -> None:
-        """The pages of a job the upload could not tell was only scans or handwriting, back on
+        """The pages of a job that stopped with nothing converted and no model work done, back on
         the day they were counted (`quota.give_back_pages`): the day of the upload, so a job
         that fails after midnight gives nothing back, as for a canceled one."""
         if utc_today(as_utc(job.created_at)) == utc_today(self.clock()):

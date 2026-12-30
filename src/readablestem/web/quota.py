@@ -5,17 +5,20 @@ UPDATE (`... WHERE pages + n <= quota`), so two uploads racing each other cannot
 squeeze under the limit: the database decides, not a read-then-write in Python.
 
 Pages are not refunded when a job fails or is deleted: the quota limits what a user can
-submit, and refunds would let a failing upload be retried without bound. There are two
-exceptions, both on the day the pages were counted (`give_back_pages`). A document canceled
+submit, and refunds would let a failing upload be retried without bound. There are three
+exceptions, all on the day the pages were counted (`give_back_pages`). A document canceled
 before a worker began it; converting it again counts its pages again (`routes.jobs.retry_job`).
-And a document the conversion fails because every page is scanned or handwritten
+A LaTeX or Word file that stopped before any model work (`outcome.SOURCE_STOPS_GIVEN_BACK`): no
+page of it was converted, and the message tells the person to upload the PDF, which counts its
+own pages. One that used up its time or memory stays counted, so that the quota still bounds
+those. And a document the conversion fails because every page is scanned or handwritten
 (`pdf_probe.IMAGE_PAGE_REFUSALS`, `worker.Worker._finish_failed`, in the transaction that marks
 the job failed): the upload refuses the same file without counting any page when its probe can
 tell inside its allowance of path items (`page_type.PROBE_MAX_ITEMS`), so what the person pays
-must not depend on whether it could. This gives no way to retry without bound: the file is an
-accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60 in 10
-minutes by tier; only a refusal in the request gives that count back), and such a file is not
-offered "Try again". Running the same job again counts nothing: "Try again", "Convert it again"
+must not depend on whether it could. Neither of the last two gives a way to retry without bound:
+the file is an accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60
+in 10 minutes by tier; only a refusal in the request gives that count back), and such a file is
+not offered "Try again". Running the same job again counts nothing: "Try again", "Convert it again"
 and "Convert the missing items" (`web.retry`) send no new file, and the file's pages were
 counted when it was uploaded; each is bounded by the job's own spend caps and by the tries or
 versions it is offered for.
@@ -51,11 +54,13 @@ logger = logging.getLogger(__name__)
 # The rule, in a few words for every page that shows an allowance; no page types it again. It
 # says what the code does and no more: a document canceled before a worker began it gives its
 # pages back on the day of the upload (`give_back_pages`, `routes.jobs.cancel_job`); a canceled
-# one a worker began, a deleted one and a failed one give nothing back. (Where scans are not read,
-# a file of only scans does: `worker.Worker._give_back_pages`.)
+# one a worker began, a deleted one and a failed one give nothing back, but for a LaTeX or Word
+# file that could not be read. (Where scans are not read, a file of only scans does as well:
+# `worker.Worker._give_back_pages`.)
 PAGES_RULE = (
     "Pages count when you upload. They are returned the same day if you cancel before the "
-    "conversion starts. Failed or deleted documents still count."
+    "conversion starts, or if a LaTeX or Word file cannot be read. Other failed documents and "
+    "deleted ones still count."
 )
 
 
@@ -139,9 +144,9 @@ def try_consume_pages(
 
 
 def give_back_pages(session: Session, user_id: str, pages: int, *, day: date) -> bool:
-    """Take `pages` off the user's count for `day`: the document was canceled before any worker
-    began it (`routes.jobs.cancel_job`). The one case where pages come back; never below zero,
-    so a day that was already reset gives nothing back."""
+    """Take `pages` off the user's count for `day`, in the cases the module's docstring lists
+    (`routes.jobs.cancel_job`, `worker.Worker._finish_failed`). Never below zero, so a day that
+    was already reset gives nothing back."""
     stmt = (
         update(QuotaDay)
         .where(QuotaDay.user_id == user_id, QuotaDay.day == day, QuotaDay.pages >= pages)
