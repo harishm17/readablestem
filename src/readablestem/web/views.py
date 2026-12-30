@@ -24,6 +24,7 @@ from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
 from readablestem.pipeline import page_type
 from readablestem.pipeline.checked import CheckedSummary
+from readablestem.source.report import CHARACTER
 from readablestem.web import carry as carry_rules
 from readablestem.web import combine as combine_rules
 from readablestem.web import (
@@ -135,6 +136,18 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
             "converted. Put each exponent or subscript inside $ signs, and write each "
             "character you mean as itself with a backslash: \\&, \\#, \\_ or \\^{}. Then upload "
             "it again, or upload the PDF."
+        )
+    if code == "source_timeout" and detail.get("limit") == "memory":
+        return (
+            "Reading this source took more memory than one conversion may use, so nothing was "
+            "converted. That is usually a long document with many formulas, or a macro that calls "
+            "itself. Trying again will not change that. Upload a shorter part of it, or the PDF."
+        )
+    if code == "source_syntax_error" and first.get("name") == CHARACTER:
+        return (
+            f"This source has letters in another encoding than UTF-8{at}. They would be missing "
+            "from the page, so nothing was converted. Save the file as UTF-8 in your editor and "
+            "upload it again, or upload the PDF."
         )
     if code == "source_syntax_error" and where:
         return (

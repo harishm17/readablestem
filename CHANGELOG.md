@@ -2,6 +2,14 @@
 
 ## After pipeline 0.5.46
 
+- A LaTeX file in another encoding than UTF-8 no longer loses its letters without a word (“Café” became “Caf”). The
+  conversion stops and names the file and the line. A bibliography file is checked too. A letter in a comment does not count.
+- A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
+  words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
+  said as memory, and a document class that cannot be read is named before the errors that follow from it.
+- Three more kinds of LaTeX project convert: one whose class options begin on their own line (REVTeX), one with
+  `\UseRawInputEncoding`, and one with a term that ends in an emphasised colon, which failed the whole document. Bold words
+  or a link that end a paragraph with a space inside keep their mark.
 - A LaTeX or Word file that cannot be converted gives its pages back the same day, so that the PDF the message asks for can
   still be uploaded. A LaTeX project of 60 pages that stopped on an unsupported package used 60 pages of the day, and its
   PDF used them again. A file that ran out of time or memory, or took over two minutes, still counts, because the daily

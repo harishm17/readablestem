@@ -250,6 +250,8 @@ def add_words(
     passages in a colour of their own there are."""
     before = f"{element.text} " if element.text and words else element.text or ""
     text = element.text = before + words
+    # a term loses its colon after its spans were made: a span ends where the words end
+    spans = [(kind, first, min(last, len(words)), extra) for kind, first, last, extra in spans]
     at, coloured = len(before), 0
     if not links_only:
         for run in style_runs(words, list(spans)):
@@ -903,12 +905,13 @@ class _Reader:
         inside(node, 0)
         raw = "".join(parts)
         text = _squash(raw)
-        # `_squash` may drop leading space: shift spans by what was removed from the front
+        # `_squash` may drop space at both ends: shift spans by what was removed from the front,
+        # and end those that reach into the space removed from the back where the text ends
         lead = len(raw) - len(raw.lstrip(" \u00a0\t\r\n"))
         shifted = []
         for kind, a, b, extra in spans:
-            a, b = max(0, a - lead), max(0, b - lead)
-            if b > a and b <= len(text):
+            a, b = max(0, a - lead), min(len(text), max(0, b - lead))
+            if b > a:
                 shifted.append((kind, a, b, extra))
         return text, shifted
 

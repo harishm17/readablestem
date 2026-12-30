@@ -12,6 +12,7 @@ from readablestem.models import make_vision_client
 from readablestem.source import envelope, latexml
 from readablestem.web import isolated_convert
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated
+from readablestem.web.views import source_stop_message
 from readablestem.web.worker import error_code_for
 from source_support import make_zip, needs_latexml
 
@@ -41,3 +42,12 @@ def test_a_refused_source_ends_the_child_with_a_plain_code_the_worker_stores():
     assert raised.value.code == "source_refused"
     assert error_code_for(raised.value) == "source_refused"
     assert "write18" not in str(raised.value)
+
+
+def test_the_page_says_the_reason_the_child_found():
+    settings, client = offline()
+    source = b"\\documentclass{article}\\begin{document}Then x^2 here.\\end{document}"
+    blob = envelope.wrap("tex", "p.tex", None, source)
+    with pytest.raises(ConversionFailed) as raised:
+        convert_isolated(blob, settings=settings, client=client, limit_s=120)
+    assert "the character ^" in source_stop_message(raised.value.code, raised.value.detail)

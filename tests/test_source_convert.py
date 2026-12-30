@@ -156,6 +156,9 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
         "listings_package",
         "cell_picture",
         "cell_formula",
+        "class_before_syntax",
+        "latin_1",
+        "options_below",
     ],
 )
 def test_the_report_names_what_latexml_said(name):
@@ -172,7 +175,8 @@ def test_the_report_names_what_latexml_said(name):
         assert raised.value.code == row.code and raised.value.detail
         items = raised.value.detail["items"]
         named = [item for item in items if item["name"] == row.shown]
-        assert named or raised.value.detail.get("package") == row.shown
+        detail = raised.value.detail
+        assert named or row.shown in (detail.get("package"), detail.get("class"))
         if name == "self_calling_macro":
             assert named and named[0]["file"] == "main.tex"
         return
@@ -414,6 +418,9 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     items = [e for e in result.elements if e.kind is Kind.LIST_ITEM]
     assert [(items[0].text or "")[r.start : r.end] for r in items[0].runs] == ["calculator"]
     assert items[1].runs == []  # a block set whole in one style makes no run
+    # a run that held the colon a term loses, or the space a paragraph loses, ends with the words
+    term = next(e for e in result.elements if (e.text or "").startswith("Mean rate"))
+    assert [(term.text or "")[r.start : r.end] for r in term.runs] == ["rate", "an end"]
     table = next(e for e in result.elements if e.table)
     assert [c.text[r.start : r.end] for c in table.table.cells for r in c.runs] == ["closed"]
     assert "<strong>closed</strong> book" in result.html
@@ -462,3 +469,5 @@ def test_a_full_machine_is_the_cause_only_if_latexml_did_not_start(monkeypatch, 
     with pytest.raises(SourceFailed) as raised:
         convert_source(blob, settings=get_settings(), client=FakeVisionClient())
     assert raised.value.code == code
+    out_of_memory = {"limit": "memory"} if "memory" in said else None
+    assert code == "source_loop" or raised.value.detail == out_of_memory

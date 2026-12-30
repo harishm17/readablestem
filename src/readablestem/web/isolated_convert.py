@@ -175,8 +175,9 @@ class ConversionFailed(Exception):
 
 def _source_detail(raw: object) -> dict[str, Any] | None:
     """The child's `detail` for a stopped source, rebuilt from what is expected only: at most
-    20 items of name, file and line, a count of the rest, and a class or package name. Every
-    string printable and at most 120 characters (`source.report.clean`)."""
+    20 items of name, file and line, a count of the rest, and the words `views` picks the
+    sentence by (`source.report.stop`, `source.convert`). Every string printable and at most 120
+    characters (`source.report.clean`)."""
     from readablestem.source.report import MAX_DETAIL_ITEMS, clean
 
     if not isinstance(raw, dict):
@@ -198,7 +199,7 @@ def _source_detail(raw: object) -> dict[str, Any] | None:
         "items": items[:MAX_DETAIL_ITEMS],
         "more": more if isinstance(more, int) and not isinstance(more, bool) and more > 0 else 0,
     }
-    for key in ("class", "package"):
+    for key in ("class", "package", "origin", "character", "limit", "kind"):
         value = raw.get(key)
         if isinstance(value, str):
             detail[key] = clean(value)

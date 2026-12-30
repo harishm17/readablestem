@@ -11,7 +11,12 @@
 % The `orcidlink` package has no binding: `\orcidlink{id}` is an icon that links to an ORCID
 % page, set beside an author's name, and the commands stopped every document that used it
 % although no word of the document hangs on it.
+%
+% `\UseRawInputEncoding` tells LaTeX to take the bytes of the file as they are. It prints nothing.
+% LaTeXML reads every file as UTF-8 with or without it, and bytes that are not UTF-8 stop the
+% job (`source/report.py`), so leaving it out hides no letter.
 \makeatletter
 \providecommand{\lstlanguagefiles}{}
 \providecommand{\orcidlink}[1]{}
+\providecommand{\UseRawInputEncoding}{}
 \makeatother
