@@ -16,6 +16,7 @@ a time), content-free by construction: no column can hold text from a document.
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from collections.abc import Callable, Generator, Iterator
@@ -46,6 +47,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -58,6 +60,9 @@ from sqlalchemy.orm import (
 from sqlalchemy.util import LRUCache
 
 from readablestem.core import structure_move
+from readablestem.web.logsafe import log_exception
+
+logger = logging.getLogger(__name__)
 
 
 def utcnow() -> datetime:
@@ -1078,9 +1083,11 @@ def write_through[T](
                 result = work(session, maybe_saved)
                 written = True
             return result
-        except (OperationalError, InterfaceError):
+        except (OperationalError, InterfaceError, SATimeoutError) as exc:
             if time.monotonic() > ends or (written and not repeat_unsure):
                 raise
+            if delay == 0.5:  # once for each write
+                log_exception(logger, "database_write_again", exc)
         maybe_saved = maybe_saved or written
         time.sleep(delay)
         delay = min(2 * delay, 8.0)
