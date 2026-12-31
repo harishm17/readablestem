@@ -221,6 +221,10 @@
   200 dpi are no longer turned into JPEG, so a file full of them stays larger than before.
 - Files with plots from matplotlib and other Type 3 fonts can be shrunk. Their check never came to an end, so after half
   a minute the part was refused as too slow, however often it was tried.
+- A large file cut into parts starts sooner. The parts were cut out and checked one after another; on a server with six
+  processors or more it is now up to five at once. Ten chapters of an 82 MB book take 4 seconds, where they took 12.
+  The files of one upload are checked the same way, so 28 files take 4 seconds, not 6. The parts and their order are the
+  same. A smaller server works as before, and so do parts with “Shrink large pictures first”.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

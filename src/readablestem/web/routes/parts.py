@@ -4,7 +4,9 @@ A PDF over the page or size limit is kept as a `PendingUpload` (`web.pending`) i
 being turned away. This page shows it, suggests parts that each fit, and starts the ones the
 person chooses: each part is cut out of the file in a child process (`web.pdf_probe
 extract`, which can also shrink heavy pictures), checked like any upload, and queued as a
-job of its own. Everything an upload is held to still holds:
+job of its own. On a machine with processors to spare the next parts are cut out and checked
+while one has its turn (`uploads.ChecksAhead`), unless their pictures are shrunk. Everything an
+upload is held to still holds:
 
 - the part is probed (`uploads.inspect_pdf_detail`) and must fit the size limit;
 - the pages of each part are counted against the daily quota, in the same transaction as its
@@ -64,7 +66,9 @@ from readablestem.web.routes.uploads import (
     upload_busy,
 )
 from readablestem.web.uploads import (
+    INSPECT_TIMEOUT_S,
     REJECTION_STATUS,
+    ChecksAhead,
     ExtractFailed,
     UploadRejected,
     extract_part_isolated,
@@ -275,6 +279,16 @@ class Outcome:
     retry_after: str = ""
 
 
+@dataclass(frozen=True)
+class _Cut:
+    """A part cut out of the file and checked; only its size where that is over the limit."""
+
+    size: int
+    data: bytes = b""
+    pages: int = 0
+    image_pages: bool = False
+
+
 def _why_not_started(item: Placed, ctx: AppContext, tier: str) -> str:
     """The sentence for a part that was refused: that of `web.refusals`, except where the person
     may try the same part again here, because the file is kept."""
@@ -347,6 +361,9 @@ def _start_parts(
         course, exam, mode = row.course_id, bool(row.exam_mode), row.retention_mode
         chosen_language = row.language
         office = dict(row.office_json) if row.office_json else None
+        left = pages_left(
+            session, user.id, quota=access.page_quota(s, user.access_tier), day=utc_today(utcnow())
+        )
     try:
         parts = ranges.parse_parts(text, total=total, limit=s.max_pages_per_job, taken=done)
     except ranges.PartsError as exc:
@@ -355,62 +372,86 @@ def _start_parts(
     enforce_each(len(parts))  # each part is an upload for the rate limits
     limit_bytes = s.max_upload_mb * 1024 * 1024
     sent: set[int] = set()
+
+    def cut_and_check(pages: tuple[int, ...], timeout_s: float) -> _Cut:
+        cut = extract_part_isolated(data, list(pages), shrink=shrink)
+        if len(cut) > limit_bytes:
+            return _Cut(len(cut))
+        count, found = inspect_pdf_detail(
+            cut,
+            max_pages=s.max_pages_per_job,
+            timeout_s=timeout_s,
+            allow_image_pages=s.feature_image_pages,
+        )
+        return _Cut(len(cut), cut, count, found.possible)
+
+    # Only the parts today's pages cover: the first beyond them ends the loop. None where the
+    # processors are few. None that are shrunk: 100 scanned pages need most of `EXTRACT_TIMEOUT_S`
+    # alone, so side by side they would run out of it, and so would another person's beside them.
+    side_by_side = ctx.uploads.checks > ctx.uploads.limit and not shrink
+    ahead, covered = [], 0
+    for part in parts if side_by_side else []:
+        covered += len(part.pages)
+        if left is None or covered <= left:
+            ahead.append(part.pages)
     deadline = time.monotonic() + INSPECT_BUDGET_S
-    for number, part in enumerate(parts, start=1):
-        named = f"Part {number} (pages {part.label})" if len(parts) > 1 else f"Pages {part.label}"
-        if out.started and time.monotonic() > deadline:
-            out.error = (
-                f"{named} was not started: checking the parts before it took long. Choose it "
-                "again here: this file is kept."
+    with ChecksAhead(ctx.uploads, ahead, cut_and_check) as checks:
+        for number, part in enumerate(parts, start=1):
+            named = (
+                f"Part {number} (pages {part.label})" if len(parts) > 1 else f"Pages {part.label}"
             )
-            out.status = REJECTION_STATUS["too_slow"]
-            break
-        try:
-            cut = extract_part_isolated(data, list(part.pages), shrink=shrink)
-            if len(cut) > limit_bytes:
+            if out.started and time.monotonic() > deadline:
                 out.error = (
-                    f"{named} is {pending.size_text(len(cut))}, over the {s.max_upload_mb} MB "
-                    "limit for one document. Check “Shrink large pictures first”, or split it into "
-                    "smaller parts."
+                    f"{named} was not started: checking the parts before it took long. Choose it "
+                    "again here: this file is kept."
                 )
-                out.status = 413
+                out.status = REJECTION_STATUS["too_slow"]
                 break
-            pages, found = inspect_pdf_detail(
-                cut, max_pages=s.max_pages_per_job, allow_image_pages=s.feature_image_pages
+            try:
+                cut = checks.take(part.pages, INSPECT_TIMEOUT_S)
+                if cut.size > limit_bytes:
+                    out.error = (
+                        f"{named} is {pending.size_text(cut.size)}, over the {s.max_upload_mb} MB "
+                        "limit for one document. Check “Shrink large pictures first”, or split it "
+                        "into smaller parts."
+                    )
+                    out.status = 413
+                    break
+                job_id = store_job(
+                    ctx.factory,
+                    s,
+                    user.id,
+                    part_filename(name, part.label),
+                    cut.data,
+                    cut.pages,
+                    mode,
+                    course_id=course,
+                    exam=exam,
+                    language=chosen_language,
+                    image_pages=cut.image_pages,
+                    part_group=upload_id,
+                    part_label=part.label,
+                    office=office,
+                )
+            except ExtractFailed:
+                out.error = (
+                    f"{named} could not be cut out of the file. It may be damaged. Nothing was "
+                    "converted for it."
+                )
+                out.status = 422
+                break
+            except UploadRejected as exc:
+                item = refused(named, exc)
+                out.error = _why_not_started(item, ctx, user.access_tier)
+                out.status, out.retry_after = item.status, item.retry_after
+                break
+            ctx.wake_worker()
+            out.started.append({"id": job_id, "label": part.label})
+            sent.update(part.pages)
+            events.record_upload(
+                ctx.factory, s, user_id=user.id, job_id=job_id, data=cut.data, pages=cut.pages
             )
-            job_id = store_job(
-                ctx.factory,
-                s,
-                user.id,
-                part_filename(name, part.label),
-                cut,
-                pages,
-                mode,
-                course_id=course,
-                exam=exam,
-                language=chosen_language,
-                image_pages=found.possible,
-                part_group=upload_id,
-                part_label=part.label,
-                office=office,
-            )
-        except ExtractFailed:
-            out.error = (
-                f"{named} could not be cut out of the file. It may be damaged. Nothing was "
-                "converted for it."
-            )
-            out.status = 422
-            break
-        except UploadRejected as exc:
-            item = refused(named, exc)
-            out.error = _why_not_started(item, ctx, user.access_tier)
-            out.status, out.retry_after = item.status, item.retry_after
-            break
-        ctx.wake_worker()
-        out.started.append({"id": job_id, "label": part.label})
-        sent.update(part.pages)
-        events.record_upload(ctx.factory, s, user_id=user.id, job_id=job_id, data=cut, pages=pages)
-        log_event(logger, "part_started", job_id=job_id, pages=pages, shrink=shrink)
+            log_event(logger, "part_started", job_id=job_id, pages=cut.pages, shrink=shrink)
     if sent:
         _remember(ctx, upload_id, sent)
     return out

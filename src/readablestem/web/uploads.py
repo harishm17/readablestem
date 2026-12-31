@@ -25,9 +25,10 @@ Uploads are untrusted bytes from the internet, so:
   about 925 MB when all three are as large as allowed, and near 100 MB for ordinary 5 to 10 MB
   files, however many requests arrive at once; see docs/deploy-railway.md, "Memory, CPU and
   request size", for the memory to allow. Over the limit the user gets a short "try again in a
-  moment" page before any of the body is read. The next PDFs of an upload are checked in the
-  places no upload uses, all but one (`ChecksAhead`). No more than
-  `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
+  moment" page before any of the body is read. The next PDFs of an upload, and the next parts of a
+  large file, are checked in the places no upload uses, all but one (`ChecksAhead`). No more than
+  `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`), or
+  up to twice as many where processors and memory are free for them (`checks_at_once`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
@@ -45,10 +46,10 @@ import sys
 import threading
 import time
 import unicodedata
-from collections.abc import AsyncGenerator, Callable, Generator, Iterable
+from collections.abc import AsyncGenerator, Callable, Generator, Hashable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import anyio
 from starlette.datastructures import UploadFile
@@ -59,8 +60,10 @@ from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
 from readablestem.web import archive_intake, office_convert, probe_child
+from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes, processors
 from readablestem.web.pdf_probe import (
     EXIT_OUT_OF_MEMORY,
+    MEMORY_LIMIT_BYTES,
     looks_like_pdf,
 )
 
@@ -254,6 +257,12 @@ class Body:
         return behind and lately * (BODY_WHOLE_S - passed) < self.declared - self.received
 
 
+def checks_at_once(limit: int) -> int:
+    """How many files may be checked at once where `limit` uploads are: up to twice as many, all
+    but two of the processors. Those two are for the pages people open and a conversion."""
+    return max(limit, min(2 * limit, int(processors()) - 2))
+
+
 @dataclass
 class UploadGate:
     """Bounds uploads in progress: one per user, the bytes of all together, and `limit` being
@@ -273,24 +282,29 @@ class UploadGate:
 
     A place no upload uses may be lent to a file that is checked before its turn
     (`ChecksAhead`): `lend()` says whether one was free, `give_back()` returns it. Lending never
-    keeps an upload out, and leaves one place free for the next person's: at most `limit - 2`
+    keeps an upload out, and leaves one place free for the next person's: at most `checks - 2`
     files are checked ahead in the whole process.
 
-    A check runs inside `checking()`: at most `limit` children at once, as many as with no file
-    ahead, so the memory hostile files can fill is the same. An upload that comes when the free
-    place is taken too may wait for a check to end.
+    A check runs inside `checking()`: at most `checks` children at once. `checks` is `limit`, or
+    more on a machine with processors to spare (`checks_at_once`). A place beyond `limit` is lent
+    only while its child's `MEMORY_LIMIT_BYTES` are free on top of `ROOM_BESIDE_BYTES`, which has
+    room for `limit` checks beside the conversions. An upload that comes when the free place is
+    taken too may wait for a check to end.
     """
 
     limit: int
+    checks: int = 0  # `limit` when not given
     largest: int = 100 * 1024 * 1024 + FORM_OVERHEAD_BYTES  # the most one body may bring
     bodies: dict[str, Body] = field(default_factory=dict)
+    free_memory: Callable[[], int | None] = free_bytes
     _asking: dict[str, int] = field(default_factory=dict)  # the sizes that wait for room
     _lent: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _checks: threading.Semaphore = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self._checks = threading.BoundedSemaphore(self.limit)
+        self.checks = max(self.checks, self.limit)
+        self._checks = threading.BoundedSemaphore(self.checks)
 
     @contextlib.contextmanager
     def checking(self) -> Generator[None]:
@@ -352,8 +366,13 @@ class UploadGate:
 
     def lend(self) -> bool:
         with self._lock:
-            if self._placed() + self._lent >= self.limit - 1:  # one place stays free
+            taken = self._placed() + self._lent + 1
+            if taken >= self.checks:  # one place stays free
                 return False
+            if (further := taken - (self.limit - 1)) > 0:
+                free = self.free_memory()
+                if free is None or free < ROOM_BESIDE_BYTES + further * MEMORY_LIMIT_BYTES:
+                    return False
             self._lent += 1
             return True
 
@@ -543,26 +562,27 @@ def inspect_upload(
 type Checked = tuple[int, ImagePageCount, bytes]  # what `inspect_upload` gives
 
 
-class ChecksAhead:
+class ChecksAhead[File: Hashable, Answer]:
     """The PDFs of one upload, the next ones checked while one has its turn: each in its own
-    child as ever (`check`, `inspect_upload` with its bytes and seconds), as many as the gate
+    child as ever (`check`, `inspect_upload` with its bytes and seconds; for the parts of a large
+    file, `routes.parts`, a part's pages are cut out and checked), as many as the gate
     has free places for (`UploadGate.lend`). `take` gives a file's answer in its turn, so what is
     done with the answers, and in which order, does not change. A place is lent until its file's
     turn, so the moved bytes that wait are bounded with the children. Leaving the `with` waits
     for the children that still run."""
 
     def __init__(
-        self, gate: UploadGate, files: Iterable[bytes], check: Callable[[bytes, float], Checked]
+        self, gate: UploadGate, files: Iterable[File], check: Callable[[File, float], Answer]
     ) -> None:
         self._gate = gate
         self._check = check
         self._waiting = dict.fromkeys(files)  # in order; a file sent twice is checked once
-        self._ahead: dict[bytes, Future[Checked]] = {}
-        self._pool = ThreadPoolExecutor(gate.limit, thread_name_prefix="check-ahead")
+        self._ahead: dict[File, Future[Answer]] = {}
+        self._pool = ThreadPoolExecutor(gate.checks, thread_name_prefix="check-ahead")
         # Spent on a check that was run again, or on waiting for a place: not the files' own time.
         self.lost_s = 0.0
 
-    def __enter__(self) -> ChecksAhead:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -572,13 +592,13 @@ class ChecksAhead:
         self._ahead.clear()
 
     def take(
-        self, data: bytes, timeout_s: float, check: Callable[[bytes, float], Checked] | None = None
-    ) -> Checked:
+        self, data: File, timeout_s: float, check: Callable[[File, float], Answer] | None = None
+    ) -> Answer:
         """`check(data, timeout_s)`, begun before if there was a place (`check`: another one than
         the upload's, for a file that is checked a second time). Files checked side by side
-        slow each other where the processors are few, and share the memory, so a "too_slow" or a
-        `CheckKilled` among them is not believed: the file is checked again with nothing of this
-        upload beside it, and the rest one after another."""
+        slow each other where the processors are few, and share the memory, so a "too_slow", a
+        `CheckKilled` or an `ExtractFailed` among them is not believed: the file is checked again
+        with nothing of this upload beside it, and the rest one after another."""
         started, lost_s = time.monotonic(), self.lost_s
         check = check or self._check
         self._waiting.pop(data, None)
@@ -598,8 +618,9 @@ class ChecksAhead:
         beside = begun is not None or not all(ahead.done() for ahead in self._ahead.values())
         try:
             return self._run(check, data, timeout_s, own=True) if begun is None else begun.result()
-        except UploadRejected as exc:
-            if not beside or not (exc.code == "too_slow" or isinstance(exc, CheckKilled)):
+        except (UploadRejected, ExtractFailed) as exc:
+            of_the_file = isinstance(exc, UploadRejected) and exc.code != "too_slow"
+            if not beside or (of_the_file and not isinstance(exc, CheckKilled)):
                 raise
         self._waiting.clear()
         wait(self._ahead.values())
@@ -608,12 +629,12 @@ class ChecksAhead:
 
     def _run(
         self,
-        check: Callable[[bytes, float], Checked],
-        data: bytes,
+        check: Callable[[File, float], Answer],
+        data: File,
         timeout_s: float,
         *,
         own: bool = False,
-    ) -> Checked:
+    ) -> Answer:
         """`check` once there is a place for its child. `own`: the file whose turn it is, so the
         wait is the upload's."""
         asked = time.monotonic()
@@ -636,6 +657,8 @@ def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
         raise UploadRejected("too_slow") from None
     except OSError:
         raise UploadRejected("unreadable") from None
+    if status == -signal.SIGKILL:
+        raise CheckKilled("too_large")
     if _out_of_memory(status):
         raise UploadRejected("too_large")
     return out
