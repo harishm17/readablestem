@@ -77,6 +77,7 @@ from readablestem.web.db import (
     read_scope,
     session_scope,
     utcnow,
+    write_through,
 )
 
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under the cap.
@@ -270,7 +271,10 @@ class DbSpendGuard:
                 <= self.open_cap_usd + _EPSILON
             )
         reservation = Reservation(uuid.uuid4().hex, amount_usd)
-        with session_scope(self.factory) as session:
+
+        def hold(session: Session, maybe_saved: bool) -> None:
+            if maybe_saved and session.get(SpendHold, reservation.id) is not None:
+                return
             held = rowcount(session.execute(stmt)) == 1
             if not held:
                 self._ensure_day(session, day)
@@ -296,6 +300,8 @@ class DbSpendGuard:
                     created_at=self._clock(),
                 )
             )
+
+        write_through(self.factory, hold)
         with self._lock:
             self._holds[reservation.id] = (day, in_pool, user_id)
         return reservation
@@ -359,12 +365,15 @@ class DbSpendGuard:
         spent = max(0.0, actual_usd)
         with self._lock:
             hint = self._holds.pop(reservation.id, None)
-        with session_scope(self.factory) as session:
+
+        def replace(session: Session, maybe_saved: bool) -> None:
             row = session.execute(
                 select(
                     SpendHold.day, SpendHold.in_pool, SpendHold.amount_usd, SpendHold.user_id
                 ).where(SpendHold.id == reservation.id)
             ).first()
+            if row is None and maybe_saved:
+                return
             won = row is not None and (
                 rowcount(
                     session.execute(
@@ -403,6 +412,8 @@ class DbSpendGuard:
                 session.execute(stmt)
             if user_id is not None and spent > 0:
                 self._add_to_user(session, user_id, day, spent)
+
+        write_through(self.factory, replace)
 
     @staticmethod
     def _add_to_user(session: Session, user_id: str, day: date, spent: float) -> None:

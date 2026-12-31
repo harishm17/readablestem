@@ -64,7 +64,7 @@ from readablestem.core.types import (
 from readablestem.models.base import T, VisionClient, VisionRequest
 from readablestem.web import access, notation, strings
 from readablestem.web.database import rowcount, utc_today
-from readablestem.web.db import Job, JobStatus, session_scope
+from readablestem.web.db import Job, JobStatus, session_scope, write_through
 from readablestem.web.deps import get_ctx
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.quota import (
@@ -176,7 +176,8 @@ class ReadBudget(JobBudget):
             Job.cost_usd + amount_usd <= self.job_max_usd + _EPSILON,
             Job.model_calls + 1 <= self.job_max_calls,
         ]
-        with session_scope(self.factory) as session:
+
+        def hold(session: Session, _: bool) -> tuple[bool, int | None]:
             won = rowcount(
                 session.execute(
                     update(Job)
@@ -185,18 +186,16 @@ class ReadBudget(JobBudget):
                     .execution_options(synchronize_session=False)
                 )
             )
-            used = (
-                None
-                if won
-                else session.execute(
-                    select(Job.model_calls).where(Job.id == self.job_id)
-                ).one_or_none()
-            )
+            if won:
+                return True, None
+            return False, session.scalar(select(Job.model_calls).where(Job.id == self.job_id))
+
+        won, used = write_through(self.factory, hold)
         if won:
             return
         if used is None:
             raise BudgetExceeded("cancelled", "the document is gone")
-        if int(used.model_calls or 0) + 1 > self.job_max_calls:
+        if used + 1 > self.job_max_calls:
             raise BudgetExceeded("job_calls", f"document call cap {self.job_max_calls} reached")
         raise BudgetExceeded("job_usd", f"document spend cap ${self.job_max_usd:.2f} reached")
 
@@ -204,17 +203,20 @@ class ReadBudget(JobBudget):
         if not cost_delta and not calls_delta:
             return
         assert self.factory is not None
-        try:
-            with session_scope(self.factory) as session:
-                session.execute(
-                    update(Job)
-                    .where(Job.id == self.job_id)
-                    .values(
-                        cost_usd=Job.cost_usd + cost_delta,
-                        model_calls=Job.model_calls + calls_delta,
-                    )
-                    .execution_options(synchronize_session=False)
+
+        def adjust(session: Session, _: bool) -> None:
+            session.execute(
+                update(Job)
+                .where(Job.id == self.job_id)
+                .values(
+                    cost_usd=Job.cost_usd + cost_delta,
+                    model_calls=Job.model_calls + calls_delta,
                 )
+                .execution_options(synchronize_session=False)
+            )
+
+        try:
+            write_through(self.factory, adjust, repeat_unsure=False)
         except Exception as exc:  # the hold stays counted: errs on the side of less spend
             log_exception(logger, "job_spend_update_failed", exc, job_id=self.job_id)
 

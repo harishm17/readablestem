@@ -12,7 +12,7 @@ from datetime import timedelta
 
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 
 from fixtures.web.support import (
@@ -432,6 +432,34 @@ def test_job_caps_cover_every_attempt_not_each_one(env):
     assert job.status == "done" and job.attempts == 2
     assert job.model_calls == 3 + 3  # earlier attempt + this one (fake result: 3 calls)
     assert job.cost_usd == pytest.approx(spent["usd"] + 0.012)
+
+
+def test_a_connection_lost_around_a_model_call_costs_neither_the_page_nor_its_answer(env):
+    """The database went away for a moment while a call's cost was held or settled: the call
+    failed, so its page was left "not converted", and an answer that was paid for was dropped."""
+    lost = ["UPDATE jobs SET cost_usd", "INSERT INTO spend_holds", "DELETE FROM spend_holds"]
+
+    def lose(_conn, _cursor, statement, *_):
+        if lost and lost[0] in statement:
+            raise OperationalError(lost.pop(0), {}, Exception("the connection is lost"))
+
+    def convert(pdf_bytes, /, *, settings, client, progress=None) -> ConversionOutput:
+        client.defaults["equation"] = {"latex": "x"}
+        request = VisionRequest(
+            step="equation", model=settings.main_model, prompt_version="v", instructions="i"
+        )
+        answers.extend(client.run(request, Out)[0] for _ in range(2))
+        return env.converter(pdf_bytes, settings=settings, client=client, progress=progress)
+
+    answers: list[Out | None] = []
+    worker, job_id = env.worker(), queue_job(env)
+    worker.converter = convert
+    event.listen(env.ctx.factory.kw["bind"], "before_cursor_execute", lose)
+    assert worker.run_once() == job_id and not lost
+    assert answers == [Out(latex="x")] * 2
+    books = env.ctx.guard.snapshot()
+    assert env.job(job_id).status == "done" and books.held_usd == 0
+    assert 0 < books.spent_usd < 0.1  # both calls, and no hold
 
 
 def operational_error() -> OperationalError:

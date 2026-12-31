@@ -173,6 +173,7 @@ from readablestem.web.db import (
     stored_crops,
     upload_of,
     utcnow,
+    write_through,
 )
 from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
 from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
@@ -950,7 +951,8 @@ class Worker:
             Job.cancel_requested_at.is_(None),  # "Cancel" pressed: no more model calls
             Job.model_calls + 1 <= attempt.max_calls,
         ]
-        with session_scope(self.factory) as session:
+
+        def hold(session: Session, _: bool) -> tuple[bool, Row[int, datetime | None] | None]:
             won = rowcount(
                 session.execute(
                     update(Job)
@@ -964,12 +966,14 @@ class Worker:
                 )
             )
             if won == 1:
-                return
-            row = session.execute(
-                select(Job.cost_usd, Job.model_calls, Job.cancel_requested_at).where(
-                    *self._owned(attempt.claim)
-                )
-            ).one_or_none()
+                return True, None
+            books = select(Job.model_calls, Job.cancel_requested_at)
+            return False, session.execute(books.where(*self._owned(attempt.claim))).one_or_none()
+
+        # (a commit that was lost on its way back is made again: counted twice, not left out)
+        won, row = write_through(self.factory, hold)
+        if won:
+            return
         if row is None:
             self._cancel(attempt, "not_owned")
             raise JobCancelled()
@@ -990,22 +994,25 @@ class Worker:
         attempt's: the next one sets it to 0 and holds its own there (`process`). Never raises."""
         if not cost_delta and not calls_delta and not held_delta:
             return
-        try:
-            with session_scope(self.factory) as session:
-                session.execute(
-                    update(Job)
-                    .where(Job.id == attempt.claim.job_id)
-                    .values(
-                        cost_usd=Job.cost_usd + cost_delta,
-                        held_usd=case(
-                            (Job.attempts != attempt.claim.attempt, Job.held_usd),
-                            (Job.held_usd + held_delta < 0, 0.0),
-                            else_=Job.held_usd + held_delta,
-                        ),
-                        model_calls=Job.model_calls + calls_delta,
-                    )
-                    .execution_options(synchronize_session=False)
+
+        def adjust(session: Session, _: bool) -> None:
+            session.execute(
+                update(Job)
+                .where(Job.id == attempt.claim.job_id)
+                .values(
+                    cost_usd=Job.cost_usd + cost_delta,
+                    held_usd=case(
+                        (Job.attempts != attempt.claim.attempt, Job.held_usd),
+                        (Job.held_usd + held_delta < 0, 0.0),
+                        else_=Job.held_usd + held_delta,
+                    ),
+                    model_calls=Job.model_calls + calls_delta,
                 )
+                .execution_options(synchronize_session=False)
+            )
+
+        try:
+            write_through(self.factory, adjust, repeat_unsure=False)
         except Exception as exc:  # the hold stays counted: errs on the side of less spend
             log_exception(logger, "job_spend_update_failed", exc, job_id=attempt.claim.job_id)
 
