@@ -337,7 +337,12 @@ because a file that kills its worker would do it for ever.
 
 `web/fair_queue.py` decides which job is next: people take turns, so a person with twenty files does
 not hold up a person with one. Two long documents (over 20 pages) never run together, and a job
-starts beside another only while there is memory and money for all (`web/free_memory.py`).
+starts beside another only while there is memory (`web/free_memory.py`) and money for all.
+
+The money is what the pages of each running job and of the new one may cost, at twice the planning
+rate, and one call more for each (`ops.limits.set_aside_usd`, `DbSpendGuard.short_of`), under every
+limit they share. It does not cover all that their calls reserve at one moment, which is two to four times
+what they cost.
 
 Up to four jobs run at once (`CONVERSIONS_AT_ONCE`). A third and a fourth start only while all of them
 together read at most 32 pages at the same time (a job reads at most 16). The model requests of all
@@ -375,6 +380,11 @@ workers through at once. The same way of counting holds four limits:
 - the day for all open accounts, and for one open account;
 - one job, in dollars and in calls;
 - one page, inside the job.
+
+A call that does not fit only because calls in flight hold the rest waits until some of them settle,
+whichever job they are of, for six minutes at most (`core.budget.JobBudget.reserve`). It does not wait
+when the money is spent, or when its job is over or canceled. A re-read of one element, which somebody
+waits for, is refused at once.
 
 Each reservation is a row, so one left behind by a process that died is released when the job's
 lease ends or at the next start. The day begins at midnight UTC. When the day's money runs out,

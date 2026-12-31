@@ -39,6 +39,9 @@ SETTLE_WAIT_S = 120.0
 # still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily", "daily_share"})
+# How often a reservation asks again while only the holds of other documents are in its way
+# (`JobBudget.waits_for_others`): nothing here tells it that one of those settled.
+OTHERS_POLL_S = 0.5
 # A model call is not begun with less than this left of the job's time (`JobBudget.calls_until`):
 # it would be stopped before its answer is whole, and paid for.
 LEAST_CALL_S = 30.0
@@ -46,11 +49,13 @@ LEAST_CALL_S = 30.0
 
 class BudgetExceeded(RuntimeError):
     """A cap would be exceeded. `scope` is "daily", "daily_share" (the web app's share of the day
-    for one new account), "job_usd" or "job_calls"."""
+    for one new account), "job_usd" or "job_calls". `held`: what is spent leaves room, and only
+    what calls in flight hold is in the way, whichever document they are of."""
 
-    def __init__(self, scope: str, message: str) -> None:
+    def __init__(self, scope: str, message: str, *, held: bool = False) -> None:
         super().__init__(message)
         self.scope = scope
+        self.held = held
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,9 @@ class JobBudget:
     calls_until: float = math.inf
     # True once the job was stopped: a request waiting to be sent again does not wait on.
     stopped: Callable[[], bool] = field(default=lambda: False, repr=False)
+    # A document that converts beside others waits for their holds as it does for its own. Not a
+    # reading somebody waits for: it is refused, and the person is told.
+    waits_for_others: bool = False
     _held: float = 0.0
     # Reservations made and not yet settled, and how many have been settled: what a refused
     # reservation waits on (`reserve`).
@@ -152,7 +160,9 @@ class JobBudget:
         it was being refused. Otherwise it waits for a settlement (one that came during the refusal
         counts) and asks again, until the hold fits, the refusal is final, or
         `SETTLE_WAIT_ROUNDS` x `SETTLE_WAIT_S` have passed (a hold that never settles cannot
-        stop a job from ending).
+        stop a job from ending). With `waits_for_others` it waits in the same way, and as long at
+        most, while the holds of other jobs alone are in its way (`BudgetExceeded.held`), but not
+        once the job is over.
 
         Reservations are served in the order they ask: while a refused one waits, the others of
         the job queue behind it instead of taking the room that settles, so a large hold is not
@@ -178,14 +188,15 @@ class JobBudget:
                 except BudgetExceeded as exc:
                     if exc.scope not in _SETTLING_HELPS:
                         raise
+                    others = self.waits_for_others and exc.held and not self.over()
                     with self._lock:
                         left = deadline - time.monotonic()
-                        may_fit = self._open or self._settled > settled_before
+                        may_fit = self._open or self._settled > settled_before or others
                         if not may_fit or left <= 0:
                             raise
                         self._lock.wait_for(
                             lambda before=settled_before: self._settled > before,
-                            min(SETTLE_WAIT_S, left),
+                            min(OTHERS_POLL_S if others else SETTLE_WAIT_S, left),
                         )
         finally:
             with self._lock:

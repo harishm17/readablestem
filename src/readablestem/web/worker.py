@@ -11,7 +11,8 @@ workers or instances:
 - While other jobs are running, one starts beside them only if the money all may still need is
   free under every limit they share, only one of them is long and only one is a LaTeX source,
   a short one (`fair_queue.beside`, `DbSpendGuard.short_of`): none is cut short by what the others
-  spend or hold. And only while there is memory for it (`web.free_memory`).
+  spend, and a call that does not fit for what they hold waits (`JobBudget.waits_for_others`).
+  And only while there is memory for it (`web.free_memory`).
 - Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
   then oldest: `web.fair_queue`), so one person's ten documents never keep another
@@ -175,13 +176,7 @@ from readablestem.web.db import (
     utcnow,
     write_through,
 )
-from readablestem.web.fair_queue import (
-    beside,
-    claim_order_by,
-    from_source,
-    reads,
-    word_source,
-)
+from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
 from readablestem.web.free_memory import ROOM_BESIDE_BYTES, ROOM_FURTHER_BYTES, free_bytes
 from readablestem.web.isolated_convert import (
     ConversionFailed,
@@ -845,11 +840,7 @@ class Worker:
             if books is None or not isinstance(guard, DbSpendGuard):  # tests, CLI
                 return None
             needs = [self._need(other) for other in others]
-            # The calls in flight of those that convert (one of each is in its need already) and
-            # a re-read's.
-            calls = max(self.settings.model_concurrency, sum(map(reads, running)))
-            burst_usd = calls * self._largest_usd
-            return guard.short_of(session, books, self._need(job), needs, burst_usd)
+            return guard.short_of(session, books, self._need(job), needs)
 
         queued: Sequence[Row[Any]] = session.execute(
             select(*_CLAIM_COLUMNS)
@@ -1110,6 +1101,7 @@ class Worker:
                 attempt, actual - held, -calls, -held
             ),
             stopped=attempt.cancelled.is_set,
+            waits_for_others=True,
         )
         return attempt
 

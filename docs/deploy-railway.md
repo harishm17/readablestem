@@ -131,10 +131,11 @@ measured together. When a model declines a request, it goes once to the other on
 
 ## Spend limits
 
-Each call reserves the most it can cost before it is sent, and pays what it did cost afterwards.
-Reservations count against every limit, so a limit cannot be passed by calls sent together. A call that does not fit waits
-for another of the same document to finish, and only then stops the document's model work. The document
-then keeps every page, with the PDF's own text where the model did not get to, and can be continued later.
+Each call reserves the most it can cost before it is sent, and pays what it did cost afterwards. Reservations
+count against every limit, so a limit cannot be passed by calls sent together. A call that does not fit waits
+for others to finish, also those of other documents. If it cannot fit even then, because the money is spent,
+the document's model work stops. The document then keeps every page, with the PDF's own text where the model
+did not get to, and can be continued later.
 
 A typed page costs about $0.057 on average, half of them under $0.035 and one in ten over $0.11 (125
 pages of course files at list price), and the second look adds $0.013. At $0.07:

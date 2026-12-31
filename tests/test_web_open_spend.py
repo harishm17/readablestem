@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import re
 import threading
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -27,7 +28,7 @@ from fixtures.web.support import (
     token,
     upload,
 )
-from readablestem.core.budget import BudgetExceeded
+from readablestem.core.budget import BudgetExceeded, JobBudget
 from readablestem.models.fake import FakeVisionClient
 from readablestem.ops.retention import purge_expired
 from readablestem.web import db, reread, retention
@@ -151,6 +152,42 @@ def test_one_new_account_cannot_use_more_than_its_share_of_the_pool(factory):
     ann.reserve(0.4)
     guard.scoped(OPEN, "job", "ben").reserve(0.5)
     guard.scoped(None, "job", "ann").reserve(3.0)
+
+
+@pytest.mark.parametrize(
+    "spent, owner",
+    [
+        pytest.param(9.7, None, id="the day"),
+        pytest.param(3.7, "ben", id="the pool"),
+        pytest.param(0.7, "ann", id="one account's share"),
+    ],
+)
+def test_a_call_waits_for_what_another_document_holds_but_not_for_money_that_is_spent(
+    factory, spent, owner
+):
+    """$0.30 is left under each limit. The other document's call holds $0.25 of it and costs
+    $0.05, so a second one that may cost $0.20 fits as soon as that is known, and a third, with
+    $0.05 left, never does."""
+    with session_scope(factory) as session:
+        session.add_all(User(id=name, email=f"{name}@example.org") for name in ("ann", "ben"))
+    guard = DbSpendGuard(factory, 10.0, open_cap_usd=4.0, open_user_cap_usd=1.0)
+    pool = OPEN if owner else None
+    if owner == "ann":
+        guard.settle(guard.reserve(spent, pool=OPEN, user_id="ann"), spent)
+    else:
+        guard.settle(guard.reserve(spent, pool=pool), spent)
+    other = guard.reserve(0.25, pool=pool, user_id="ann")
+    document = JobBudget(
+        guard.scoped(pool, "job", owner), max_usd=6.0, max_calls=100, waits_for_others=True
+    )
+    threading.Timer(0.2, guard.settle, (other, 0.05)).start()
+    document.settle(document.reserve(0.2), 0.2)
+
+    guard.reserve(0.04, pool=pool, user_id="ann")
+    asked = time.monotonic()
+    with pytest.raises(BudgetExceeded):
+        document.reserve(0.2)
+    assert time.monotonic() - asked < 5  # nothing that settles can help
 
 
 # --------------------------------------------------------------------------- the app
@@ -319,13 +356,14 @@ def test_a_document_keeps_its_hours_while_it_waits_from_the_day_the_privacy_page
     "limits, email, spent, starts",
     [
         pytest.param({}, BOB, 0.0, True, id="room for both"),
-        pytest.param({}, BOB, 9.0, False, id="the day"),
+        pytest.param({}, BOB, 9.4, True, id="late in the day"),
+        pytest.param({}, BOB, 9.6, False, id="the day"),
         # The document's own cap, not a dear page, bounds what it can need.
-        pytest.param({"max_usd_per_page": 0.3}, BOB, 9.2, True, id="the day, a low job cap"),
-        pytest.param({}, "carol@example.org", 3.0, False, id="the pool"),
-        pytest.param({}, ALICE, 0.0, False, id="one account's share"),
+        pytest.param({"max_usd_per_page": 0.15}, BOB, 9.6, True, id="the day, a low job cap"),
+        pytest.param({}, "carol@example.org", 3.6, False, id="the pool"),
+        pytest.param({}, ALICE, 0.0, True, id="one account's own files"),
         pytest.param(
-            {"open_tier_user_daily_spend_cap_usd": 3.0}, ALICE, 0.0, True, id="a larger share"
+            {"open_tier_user_daily_spend_cap_usd": 0.4}, ALICE, 0.0, False, id="its share"
         ),
     ],
 )
