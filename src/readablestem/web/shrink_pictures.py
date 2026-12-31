@@ -1,5 +1,7 @@
-"""“Shrink large pictures first”: the pictures of a part that are drawn sharper than `ABOVE_DPI`
-are replaced by smaller ones at `TO_DPI` (`web.pdf_probe.extract`).
+"""“Shrink large pictures first”: the pictures of a part that are drawn sharper than `DPI` are
+replaced by smaller ones of that sharpness (`web.pdf_probe.extract`). It is what the page reader
+draws a page at. At 150 a scan is a third smaller still, but print of 4 points, a subscript's
+subscript, can no longer be read: tesseract finds half of such words, at 200 as many as before.
 
 Only the picture objects change: no content stream, form or font. `Document.rewrite_images`, which
 did this before, writes every one of them anew: plot markers that take their colour from the page
@@ -36,8 +38,7 @@ from pymupdf import mupdf
 
 from readablestem.core.images import within_budget
 
-ABOVE_DPI = 200
-TO_DPI = 150
+DPI = 200
 QUALITY = 80  # of the JPEG
 QUALITY_UNSCALED = 90  # of one that keeps its size in pixels
 
@@ -112,8 +113,8 @@ def _large(doc: pymupdf.Document) -> list[tuple[Any, Any, tuple[int, int]]]:
             if not (across and down):
                 continue
             dpi = 72 * min(width / across, height / down)
-            if dpi > ABOVE_DPI:
-                size = max(1, int(width * TO_DPI / dpi)), max(1, int(height * TO_DPI / dpi))
+            if dpi > DPI:
+                size = max(1, int(width * DPI / dpi)), max(1, int(height * DPI / dpi))
                 large.append((obj, image, size))
             elif not _is_jpeg(image):
                 large.append((obj, image, (width, height)))
@@ -213,7 +214,8 @@ def _smaller(image: Any, size: tuple[int, int]) -> bytes | None:
     # Pillow writes the numbers of a CMYK JPEG turned round: so are these
     raw = "CMYK;I" if mode == "CMYK" else mode
     small = Image.frombytes(mode, whole, data[:need], "raw", raw)
-    small = small.resize(size, Image.Resampling.LANCZOS, box=(0, 0, *box))
+    # HAMMING takes half the time of LANCZOS, and small print stays as readable
+    small = small.resize(size, Image.Resampling.HAMMING, box=(0, 0, *box))
     out = io.BytesIO()
     small.save(
         out,
