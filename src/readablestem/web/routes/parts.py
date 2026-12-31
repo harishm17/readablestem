@@ -81,7 +81,7 @@ NOT_FOUND = (
     "There is no file at this address. It may have been deleted, or the link may be incomplete.",
 )
 # Pictures sharper than this many dots per inch are saved at the second number when the
-# person ticks "Shrink large pictures first" (web.pdf_probe.SHRINK_*).
+# person ticks "Shrink large pictures first" (web.shrink_pictures).
 SHRINK_FROM_DPI = 200
 SHRINK_TO_DPI = 150
 

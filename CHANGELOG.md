@@ -215,8 +215,12 @@
   after the other, and a Word file read directly still converts alone.
 - A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
   it. It used to fail.
-- “Shrink large pictures first” works for files with plots from matplotlib and other Type 3 fonts. Their check never came
-  to an end, so after half a minute the part was refused as too slow, however often it was tried.
+- “Shrink large pictures first” replaces only the pictures sharper than 200 dpi and leaves the rest of the file alone.
+  A hundred scanned pages at 300 dpi take 9 seconds, where they took 53, and get smaller, which they did not. Plot
+  markers keep their colour, no text is lost, and a picture used several times stays sharp. Lossless pictures below
+  200 dpi are no longer turned into JPEG, so a file full of them stays larger than before.
+- Files with plots from matplotlib and other Type 3 fonts can be shrunk. Their check never came to an end, so after half
+  a minute the part was refused as too slow, however often it was tried.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

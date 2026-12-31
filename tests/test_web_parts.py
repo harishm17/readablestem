@@ -49,10 +49,10 @@ def web(tmp_path):
 
 
 def heavy_pdf(pages: int = 3, megabytes: float = 1.5) -> bytes:
-    """A few pages, each with a picture of random noise that does not compress, and a letter in a
-    Type 3 font, which is how matplotlib labels a plot."""
+    """A few pages, each with a picture of random noise that does not compress, and what matplotlib
+    draws a plot with: a letter in a Type 3 font, and a marker that takes the page's colour, red."""
     doc = pymupdf.open()
-    glyph, font, label = (doc.get_new_xref() for _ in range(3))
+    glyph, font, marker, label = (doc.get_new_xref() for _ in range(4))
     doc.update_object(glyph, "<<>>")
     doc.update_stream(glyph, b"600 0 0 0 500 700 d1 0 0 500 700 re f")
     doc.update_object(
@@ -61,16 +61,19 @@ def heavy_pdf(pages: int = 3, megabytes: float = 1.5) -> bytes:
         " /FirstChar 97 /LastChar 97 /Widths [600] /Encoding << /Differences [97 /a] >>"
         f" /CharProcs << /a {glyph} 0 R >> >>",
     )
+    doc.update_object(marker, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] >>")
+    doc.update_stream(marker, b"0 0 100 100 re f")
     doc.update_object(label, "<<>>")
-    doc.update_stream(label, b"BT /T3 12 Tf 72 100 Td (a) Tj ET")
+    doc.update_stream(label, b"BT /T3 12 Tf 72 100 Td (a) Tj ET q 1 0 0 rg /M Do Q")
     side = int((megabytes * 1_000_000 / pages / 3) ** 0.5)
     for n in range(pages):
         page = doc.new_page()
         page.insert_text((72, 72), f"Heavy page {n + 1}")
         pix = pymupdf.Pixmap(pymupdf.csRGB, side, side, os.urandom(side * side * 3), False)
-        page.insert_image(pymupdf.Rect(72, 100, 540, 500), pixmap=pix)
+        page.insert_image(pymupdf.Rect(72, 100, 272, 300), pixmap=pix)
         resources = int(doc.xref_get_key(page.xref, "Resources")[1].split()[0])
         doc.xref_set_key(resources, "Font/T3", f"{font} 0 R")
+        doc.xref_set_key(resources, "XObject/M", f"{marker} 0 R")
         contents = " ".join(f"{x} 0 R" for x in [*page.get_contents(), label])
         doc.xref_set_key(page.xref, "Contents", f"[{contents}]")
     data = doc.tobytes(deflate=True)
@@ -190,7 +193,7 @@ def test_a_press_that_takes_too_long_starts_what_it_checked_and_keeps_the_rest(w
 # --------------------------------------------------------------------------- shrinking
 
 
-def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
+def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text_and_colours(web):
     data = heavy_pdf(3, 3.0)  # 3 MB over a 1 MB limit: two of its pages are 2 MB
     upload_id = post_file(web.alice, "scans.pdf", data).headers["location"].rsplit("/", 1)[-1]
     plain = choose(web, upload_id, "1-2")
@@ -208,6 +211,7 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
     assert len(stored) < 1_000_000 < len(data)
     doc = pymupdf.open(stream=stored, filetype="pdf")
     assert [p.get_text().split() for p in doc] == [["Heavy", "page", n, "a"] for n in "12"]
+    assert doc[0].get_pixmap().pixel(10, 780) == (255, 0, 0)
 
 
 # --------------------------------------------------------------------------- access, retention

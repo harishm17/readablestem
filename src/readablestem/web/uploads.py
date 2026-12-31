@@ -798,8 +798,8 @@ def extract_part_isolated(
     data: bytes, pages: list[int], *, shrink: bool = False, timeout_s: float = EXTRACT_TIMEOUT_S
 ) -> bytes:
     """A new PDF of just the 0-based `pages` of `data` (in that order), cut out in a child
-    process like the probe, with the pictures sharper than `pdf_probe.SHRINK_ABOVE_DPI`
-    saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`, or `UploadRejected("too_slow")`
+    process like the probe, with its large pictures made smaller when `shrink`
+    (`web.shrink_pictures`). Raises `ExtractFailed`, or `UploadRejected("too_slow")`
     where it took over `timeout_s`. Call it from a worker thread, not the event loop."""
     args = ["extract", ",".join(str(p) for p in pages), "1" if shrink else "0"]
     try:

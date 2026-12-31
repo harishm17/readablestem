@@ -61,9 +61,9 @@ The review screen uses the same child, with the same memory cap, for more things
   status 2: the caller starts another for the regions after the last line.
 - `python -m readablestem.web.pdf_probe extract PAGES SHRINK` writes a new PDF of the listed
   0-based pages (comma-separated, in that order) to stdout, for converting a large file in
-  parts (`web.routes.parts`); with SHRINK `1` the pictures sharper than `SHRINK_ABOVE_DPI`
-  are saved at `SHRINK_TO_DPI` first (`Document.rewrite_images`), which is what makes a part
-  of a heavy file small enough to convert. A page's own label ("iv", "12") is kept on its
+  parts (`web.routes.parts`); with SHRINK `1` its large pictures are made smaller
+  first (`web.shrink_pictures`), which is what makes a part of a heavy file small enough to
+  convert. A page's own label ("iv", "12") is kept on its
   page of the part, so the output's page markers can say it. Unused objects of the pages
   left out are dropped, so the part is smaller than the file in proportion. A tagged file's
   structure tree is cut to the part's pages (`tagged_cut`); a part whose tree cannot be cut
@@ -589,15 +589,6 @@ def render(
         doc.close()
 
 
-# "Shrink large pictures first": pictures sharper than this are saved at the second number,
-# as JPEG at this quality. Text and vector drawings (equations set as text, charts drawn as
-# lines) are not pictures and are not touched. 150 dpi is what the conversion reads figures
-# at, so it loses nothing the model or the review screen would have used.
-SHRINK_ABOVE_DPI = 200
-SHRINK_TO_DPI = 150
-SHRINK_QUALITY = 80
-
-
 def _catalog_keys(doc: pymupdf.Document) -> dict[str, str]:
     """The catalog keys of the source that the part keeps (`Document.select` drops them):
     `/Lang`, a fact about the document that the conversion reads (the language of the text, of
@@ -808,9 +799,9 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
                 ]
             )
         if shrink:
-            doc.rewrite_images(
-                dpi_threshold=SHRINK_ABOVE_DPI, dpi_target=SHRINK_TO_DPI, quality=SHRINK_QUALITY
-            )
+            from readablestem.web import shrink_pictures
+
+            shrink_pictures.shrink(doc)
         # garbage=2 drops the objects nothing reaches; 3 also merges equal objects, which
         # took 3 s for 8,000 links on a page and 24 s for 20,000, to save 0.02% of a part's
         # size (the median of 100 course parts)
