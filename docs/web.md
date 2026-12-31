@@ -341,7 +341,7 @@ starts beside another only while there is memory (`web/free_memory.py`) and mone
 
 The money is what the pages of each running job and of the new one may cost, at twice the planning
 rate, and one call more for each (`ops.limits.set_aside_usd`, `DbSpendGuard.short_of`), under every
-limit they share. It does not cover all that their calls reserve at one moment, which is several times
+limit they share. It does not cover all that their calls reserve at one moment, which is two to four times
 what they cost.
 
 Up to four jobs run at once (`CONVERSIONS_AT_ONCE`). A third and a fourth start only while all of them
