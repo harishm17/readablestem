@@ -215,6 +215,10 @@
   after the other, and a Word file read directly still converts alone.
 - A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
   it. It used to fail.
+- A large file cut into parts starts sooner. The parts were cut out and checked one after another; on a server with six
+  processors or more it is now up to five at once. Ten chapters of an 82 MB book take 4 seconds, where they took 12.
+  The files of one upload are checked the same way, so 28 files take 4 seconds, not 6. The parts and their order are the
+  same. A smaller server works as before, and so do parts with “Shrink large pictures first”.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
