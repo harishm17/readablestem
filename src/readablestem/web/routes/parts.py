@@ -5,7 +5,8 @@ being turned away. This page shows it, suggests parts that each fit, and starts 
 person chooses: each part is cut out of the file in a child process (`web.pdf_probe
 extract`, which can also shrink heavy pictures), checked like any upload, and queued as a
 job of its own. On a machine with processors to spare the next parts are cut out and checked
-while one has its turn (`uploads.ChecksAhead`). Everything an upload is held to still holds:
+while one has its turn (`uploads.ChecksAhead`), unless their pictures are shrunk. Everything an
+upload is held to still holds:
 
 - the part is probed (`uploads.inspect_pdf_detail`) and must fit the size limit;
 - the pages of each part are counted against the daily quota, in the same transaction as its
@@ -385,9 +386,11 @@ def _start_parts(
         return _Cut(len(cut), cut, count, found.possible)
 
     # Only the parts today's pages cover: the first beyond them ends the loop. None where the
-    # processors are few, because two parts being shrunk would then slow each other down.
+    # processors are few. None that are shrunk: 100 scanned pages need most of `EXTRACT_TIMEOUT_S`
+    # alone, so side by side they would run out of it, and so would another person's beside them.
+    side_by_side = ctx.uploads.checks > ctx.uploads.limit and not shrink
     ahead, covered = [], 0
-    for part in parts if ctx.uploads.checks > ctx.uploads.limit else []:
+    for part in parts if side_by_side else []:
         covered += len(part.pages)
         if left is None or covered <= left:
             ahead.append(part.pages)

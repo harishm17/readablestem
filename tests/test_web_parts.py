@@ -155,13 +155,15 @@ def test_the_suggested_parts_become_documents_that_hold_the_right_pages(web):
 
 
 @pytest.mark.parametrize(
-    ("checks", "free", "at_once"), [(6, 10**12, 5), (6, 5_000_000_000, 2), (3, 10**12, 1)]
+    ("checks", "free", "shrink", "at_once"),
+    [(6, 10**12, "", 5), (6, 5_000_000_000, "", 2), (3, 10**12, "", 1), (6, 10**12, "on", 1)],
 )
 def test_parts_are_cut_side_by_side_where_processors_and_memory_are_free(
-    web, monkeypatch, checks, free, at_once
+    web, monkeypatch, checks, free, shrink, at_once
 ):
     """They start in order all the same, a part that failed only beside others is cut again
-    alone, and nothing is cut that today's pages (40) do not cover."""
+    alone, and nothing is cut that today's pages (40) do not cover. Parts whose pictures are
+    shrunk take most of their time alone, so they are cut one after another."""
     web.ctx.uploads = UploadGate(limit=3, checks=checks, free_memory=lambda: free)
     running, most, patience, cut, lock = 0, 0, 20.0, [], threading.Condition()
 
@@ -184,7 +186,8 @@ def test_parts_are_cut_side_by_side_where_processors_and_memory_are_free(
     monkeypatch.setattr(parts_routes, "extract_part_isolated", extract)
     for name in ("one.pdf", "two.pdf"):
         post_file(web.alice, name, make_pdf(5))
-    response = choose(web, keep_big(web, 40), "\n".join(f"{n}-{n + 4}" for n in range(1, 40, 5)))
+    ranges = "\n".join(f"{n}-{n + 4}" for n in range(1, 40, 5))
+    response = choose(web, keep_big(web, 40), ranges, shrink=shrink)
     assert "Part 7 (pages 31-35) has 5 pages, but you have 0" in text_of(response.text)
     labels = ["1-5", "6-10", "11-15", "16-20", "21-25", "26-30"]
     assert [j.part_label for j in jobs_of(web)[2:]] == labels

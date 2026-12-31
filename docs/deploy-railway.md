@@ -185,7 +185,7 @@ limit. If you set one, 5 GB is the least, and below about 5.5 GB documents conve
 | Two documents at once, with uploads arriving | 3.6 GB at the most measured |
 | 100 photographed pages with three short files beside them | No more than with one of 20 pages |
 | Three uploads of 100 MB (`MAX_CONCURRENT_UPLOADS`) | About 900 MB, and their checks up to 0.5 GB each |
-| Up to three more checks, with eight processors | 0.5 GB each (0.6 GB while large pictures are shrunk), only while 5.8 GB is free for the first, 6.6 for the second and 7.4 for the third |
+| Up to three more checks, with eight processors | 0.25 GB each while a typed file of 82 MB is cut, 1.2 GB each for a hostile one of 99 MB; only while 5.8 GB is free for the first, 6.6 for the second and 7.4 for the third |
 | Two more of 100 MB that arrive in pieces (`web/pieces.py`) | 200 MB |
 
 A second document starts only while 5 GB is free (`web/free_memory.py`), a third while 5.5 GB is and a fourth
