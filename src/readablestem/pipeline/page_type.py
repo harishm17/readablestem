@@ -354,12 +354,14 @@ def sideways_turn(page: pymupdf.Page) -> int:
     """How far to turn the page clockwise to read it: 90 or 270 when it was saved sideways
     with no /Rotate (a landscape page printed to PDF, `sidewaystable`), else 0. Only visible
     text votes (`span_hidden`)."""
-    if page.rotation % 360:
+    if page.rotation % 360 or glyph_boxes.textless(page):
         return 0
     # Glyph by glyph (below) costs ten times this look, which settles nearly every page.
     plain = glyph_boxes.read_text(page, "dict", flags=0)["blocks"]
     lines = [line for block in plain for line in block.get("lines", ())]
     if lines and not any(abs(line["dir"][0]) < 0.02 for line in lines):
+        return 0
+    if not lines and not glyph_boxes.look_for_text(page):
         return 0
     up = down = total = 0
     for block in glyph_boxes.dict_blocks(page, flags=0):
@@ -1891,6 +1893,7 @@ def _ink_candidates(
     drawings already (MuPDF traces them), so they are not added again. The pieces each path
     is cut into are counted against the `budget` (`InkOverrun` when it is spent)."""
     frame = page.cropbox  # the visible page: text, images and drawings are read in its frame
+    sheet = page.rect  # asked for once: a page of handwriting has some 25,000 pen samples
     display = _Display(page)
     cands: list[_Candidate] = []
     # Stroked ink: Xournal++ writes one segment per path object, so open subpaths that
@@ -1936,7 +1939,7 @@ def _ink_candidates(
                 pts = _flatten(sub)[0]
                 if budget is not None:
                     budget.cut(len(pts))
-                prim = _sample_prim(pts, d, index, page, tones) if filled else None
+                prim = _sample_prim(pts, d, index, sheet, tones) if filled else None
                 if prim is None:
                     other()
                 else:
@@ -1989,7 +1992,7 @@ def _ink_candidates(
             c = _candidate(pts, curves, lines, True, filled, width, display, colour)
             if c:
                 cands.append(c)
-            prim = _sample_prim(pts, d, index, page, tones) if filled else None
+            prim = _sample_prim(pts, d, index, sheet, tones) if filled else None
             if prim is None:
                 other()
             else:
@@ -2003,7 +2006,7 @@ def _sample_prim(
     pts: list[tuple[float, float]],
     d: dict[str, Any],
     index: int,
-    page: pymupdf.Page,
+    sheet: pymupdf.Rect,
     tones: dict[str, tuple],
 ) -> ink_strokes.Prim | None:
     """The filled subpath as `ink_strokes` reads it, when that is a short pen-sample shape."""
@@ -2020,7 +2023,7 @@ def _sample_prim(
     key = repr(colour)
     tones[key] = colour
     prim = ink_strokes.filled_prim(
-        pts, key, 1.0 if opacity is None else float(opacity), index, index, page.rect, Counter()
+        pts, key, 1.0 if opacity is None else float(opacity), index, index, sheet, Counter()
     )
     return prim if prim is not None and prim.kind == "short" else None
 

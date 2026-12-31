@@ -10,7 +10,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import glyph_boxes
+from readablestem.pipeline import glyph_boxes, page_type
 from readablestem.pipeline.pdf_pages import (
     PdfRefused,
     access,
@@ -182,3 +182,27 @@ def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
 
     whole = cropped(lambda page: page.get_text("dict"))
     assert cropped(lambda page: glyph_boxes.read_text(page, "dict")) == whole
+
+
+def test_a_page_with_no_words_in_one_reading_still_gives_them_in_the_other():
+    """A page found to hold no text is not read again, in any document opened from the same bytes.
+    ActualText can say that the letters drawn stand for nothing: that page holds text."""
+    with pymupdf.open() as doc:
+        for content in (b"0 0 m 90 90 l S", b"/Span <</ActualText ()>> BDC %s EMC"):
+            page = doc.new_page()
+            page.insert_text((72, 100), "Label")
+            drawn = page.read_contents()
+            doc.update_stream(page.get_contents()[0], content.replace(b"%s", drawn))
+        data = doc.tobytes()
+
+    def words(page, flags):
+        blocks = glyph_boxes.dict_blocks(page, flags=flags)
+        return [s["text"] for b in blocks for line in b["lines"] for s in line["spans"]]
+
+    for _ in range(2):
+        with pymupdf.open(stream=data) as doc:
+            assert [page_type.turn_page(page) for page in doc] == [0, 0]  # looks for text
+            assert [words(page, 0) for page in doc] == [[], []]
+            plain = [words(page, pymupdf.TEXT_IGNORE_ACTUALTEXT) for page in doc]
+            assert plain == [[], ["Label"]]
+            assert [glyph_boxes.textless(page) for page in doc] == [True, False]

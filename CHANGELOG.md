@@ -300,6 +300,8 @@
 - The first look at a document after an update that changed how pages are written is quicker. Its pictures are taken from
   the file that is stored, not prepared again: on our test machine a document of 10 pages opens in 0.2 seconds, where it
   took 1.7, and one of 30 pages with many pictures in 0.9, where it took 5. The page is the same as before.
+- A document of handwritten pages takes about a fifth less processor time to convert, with the same result. The text of a
+  page that holds none was read some 40 times, and each time the page's thousands of pen strokes were gone through.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
