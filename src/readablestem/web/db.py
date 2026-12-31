@@ -981,7 +981,7 @@ def make_engine(database_url: str) -> Engine:
     # query. Railway's Postgres allows 100 connections (default `max_connections`); the one
     # web replica, the cron service for a few seconds an hour and the backup's `psql` stay far
     # under that.
-    return create_engine(
+    engine = create_engine(
         database_url,
         pool_pre_ping=True,
         pool_size=5,
@@ -989,6 +989,18 @@ def make_engine(database_url: str) -> Engine:
         connect_args=POSTGRES_BOUNDS,
         execution_options={"compiled_cache": StatementCache(500)},
     )
+
+    from psycopg.pq import Format  # loaded with the engine: a server on SQLite does without it
+
+    # The driver asks for every result as text, and Postgres writes a file as text in hex: twice
+    # its size, and three times the time to read it. A query that returns a file asks for bytes.
+    @event.listens_for(engine, "before_cursor_execute")
+    def _files_as_bytes(_conn, cursor, _statement, _params, context, _many) -> None:
+        columns = getattr(getattr(context, "compiled", None), "_result_columns", None) or ()
+        if any(isinstance(column.type, LargeBinary) for column in columns):
+            cursor.format = Format.BINARY
+
+    return engine
 
 
 # Every wait on Postgres has an end, so a lost connection or a held lock fails the one request

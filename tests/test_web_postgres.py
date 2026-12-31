@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, func, select, text, update
+from sqlalchemy import create_engine, event, func, select, text, update
 from sqlalchemy.engine import make_url
 
 from fixtures.web.support import (
@@ -234,6 +234,33 @@ def test_worker_stores_a_result_whose_text_contains_nul(factory, tmp_path):
         assert job.result_json is not None
         assert job.result_json["elements"][1]["text"] == "paragraph"
     assert len(converter.calls) == 1
+
+
+def test_files_come_from_postgres_as_bytes_not_as_hex_text(factory):
+    """As hex text a file is sent at twice its size and takes three times as long to read."""
+    [job_id] = queue_jobs(factory, 1)
+    every_byte = bytes(range(256)) * 40
+    with db.session_scope(factory) as session:
+        session.add(
+            db.Blob(
+                job_id=job_id,
+                kind="crop",
+                element_id="e1",
+                media_type="image/png",
+                content=every_byte,
+            )
+        )
+    sent = []
+    event.listen(
+        factory.kw["bind"],
+        "after_cursor_execute",
+        lambda _conn, cursor, *_: sent.append(cursor.pgresult.get_value(0, 0)),
+    )
+    with db.session_scope(factory) as session:
+        picture = session.scalar(select(db.Blob.content).where(db.Blob.kind == "crop"))
+        assert picture == sent[0] == every_byte
+        assert db.upload_of(session, job_id) == sent[1]
+        assert list(db.stored_crops(session, job_id)) == [("e1", every_byte)]
 
 
 def test_initial_migration_matches_the_models_on_postgres(pg_url):
