@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from datetime import timedelta
 from pathlib import Path
 
@@ -288,7 +289,8 @@ def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned
     sends = (
         "import socket, sys\n"
         "from readablestem.web import conversion_child as protocol\n"
-        "result = {'pipeline_version': 'x', 'elements': [{}] * int(sys.argv[2]), 'stats':\n"
+        "result = {'pipeline_version': 'x', 'elements': [{}] * int(sys.argv[2]),\n"
+        "          'title': ',' * int(sys.argv[4]), 'stats':\n"
         "          {'pages': 1, 'cost_usd': 0, 'latency_ms': 0, 'model_calls': 0}}\n"
         "facts = {'calls': [{}] * int(sys.argv[3])}\n"
         "last = {'op': 'done', 'crops': 0, 'result': result, 'facts': facts}\n"
@@ -301,21 +303,22 @@ def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned
         status = Path("/proc/self/status").read_text()
         return int(re.search(rf"{field}:\s+(\d+) kB", status)[1]) // 1024  # type: ignore[index]
 
-    many = isolated_convert.MAX_JSON_VALUES
-    for elements, calls, error in (
-        (350_000, 0, ConversionCrashed),
-        (0, 350_000, ConversionCrashed),
-        (many // 2, 0, ConversionTooLarge),
+    many = isolated_convert.MAX_JSON_CONTAINERS
+    for elements, calls, commas, error in (
+        (350_000, 0, 0, ConversionCrashed),
+        (0, 350_000, 0, ConversionCrashed),
+        (many, 0, 0, ConversionTooLarge),
+        (0, 0, 4 * many, None),  # a long text is no reason to refuse a result
     ):
         command = [sys.executable, "-c", sends]
         monkeypatch.setattr(
             isolated_convert,
             "child_command",
-            lambda fd, *_, n=(elements, calls): [*command, str(fd), *map(str, n)],  # noqa: B023
+            lambda fd, *_, n=(elements, calls, commas): [*command, str(fd), *map(str, n)],  # noqa: B023
         )
         Path("/proc/self/clear_refs").write_text("5")  # the highest use counts from here
         before = memory("VmRSS")
-        with pytest.raises(error):
+        with pytest.raises(error) if error else nullcontext():
             convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
         assert memory("VmHWM") - before < 100
     assert spawned.all_gone()
@@ -820,6 +823,7 @@ def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
         b'{"op": "format_disk"}',
         b'{"op": "progress", "id": 1, "done": "1", "total": 2}',
         b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
+        b'{"op": "stage", "id": 1, "event": {"stage": "pages"}}' + b" " * 2**22,  # kept, so small
         b'{"op": "done", "result": {}, "crops": 0}',
         b'{"op": "done", "result": {}, "crops": 1}',
         b'{"op": "crops", "ids": ["a"]}',
