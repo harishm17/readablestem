@@ -107,6 +107,9 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
     monkeypatch.setattr(finished_page, "QUICK_S", 0)
     monkeypatch.setattr(finished_page, "make_isolated", then_titled)
     job_id = convert_again(site)
+    with monkeypatch.context() as broken:  # a page that cannot be drawn is still shown
+        broken.setattr(assemble, "render_html", lambda **kwargs: 1 / 0)
+        assert site.browser.get(f"/jobs/{job_id}/view").status_code == 200
     assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
     assert "<title>Set at the last moment</title>" in (site.job(job_id).html or "")
 

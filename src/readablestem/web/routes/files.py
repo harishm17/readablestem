@@ -105,8 +105,10 @@ def _can_wait(job: Job) -> bool:
     """Only a review write left the student file out of date, so a draft can be made without it: a
     draft is drawn from the stored result, and its pictures come from the file as it was. Another
     renderer's file, or one with no record of its pictures, is made again first, once, or each
-    draft would encode every picture."""
-    return bool(job.html_stale and job.pictures and job.html_version == assemble.RENDER_VERSION)
+    draft would encode every picture. So is one that nobody has decided anything since
+    (`Job.file_current`): when it cannot be made again it is served as it is (`_made_again`)."""
+    current_renderer = job.html_version == assemble.RENDER_VERSION
+    return bool(not job.file_current and job.pictures and current_renderer)
 
 
 # A render that finds the document changed under it (a review write, a new title, a new

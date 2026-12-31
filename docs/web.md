@@ -658,7 +658,8 @@ nothing it was made from has changed; the third try holds the row, so it always 
 
 A draft is drawn from the stored result and is not the student file. While questions are open, the
 routes that show or hand out a draft leave the student file out of date (`draft_alone`). It is made
-for the job page, which lists its checks, and once the last question is answered.
+for the job page and the review record, which list its checks, for Listen, and once the last
+question is answered.
 
 `RENDER_VERSION` (`pipeline/assemble.py`) is raised with any change to the markup, the styles, the
 words or the speech rules. A file made by an older version is out of date. Idle workers make those
