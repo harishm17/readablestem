@@ -158,6 +158,19 @@ def test_changing_the_words_keeps_the_equation_where_it_is(edits):
     assert "<math" in html.split("moves a point r quickly")[0].split("angular velocity")[-1]
 
 
+def test_words_typed_in_another_language_lose_the_mark_of_the_old_ones(edits):
+    with session_scope(edits.ctx.factory) as session:
+        job = session.get(Job, edits.job_id)
+        elements = [
+            e | {"lang": "fr"} if e["id"] == PLAIN else e for e in job.result_json["elements"]
+        ]
+        job.result_json = {**job.result_json, "elements": elements}
+    english = "The velocity of a particle is the rate of change of its position with time."
+    for typed, lang in [("La vitesse.", "fr"), (english, None)]:
+        assert edit_post(edits, PLAIN, action="text", text=typed).status_code == 303
+        assert element(edits, PLAIN).lang == lang
+
+
 def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits):
     """The question's link leads to the field of the words, and saving them to the question
     again, which still waits; a save from the list of the page's lines stays at the page's tools."""

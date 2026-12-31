@@ -710,7 +710,8 @@ The document's language (`DocumentResult.lang`, `lang_source`):
 No language holding 60 % of the letters adds `lang_mixed`. `lang_assumed` and
 `lang_mixed` are required checks (`web.states`): the job says it is a thing to look at until the
 owner confirms or changes the language on the job page
-(`text_pass.set_document_language`, source "user"). `lang_detected` asks nothing: the job page
+(`text_pass.set_document_language`, source "user"). A passage the page reader marked keeps its
+language then, as in the conversion, unless it is the one chosen. `lang_detected` asks nothing: the job page
 names the language and where it came from.
 
 Detection (`pipeline/language.py`) counts letters by script (Chinese, Japanese and Korean

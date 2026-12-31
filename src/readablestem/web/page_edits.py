@@ -48,6 +48,7 @@ from readablestem.pipeline import not_equation
 from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words, notes_words
 from readablestem.pipeline.pdf_pages.headings import heading_number
 from readablestem.pipeline.pdf_pages.lists import marker_readings
+from readablestem.pipeline.text_pass import passages
 from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
     STRUCTURE_KEY,
@@ -533,6 +534,10 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
     update, dropped = remap_spans(old, stored, element)
     if element.printed and _numbered(stored, element.printed) and not heading_number(old):
         update["printed"] = None  # the number the person typed stands for LaTeX's
+    typed_words = [element.model_copy(update={"text": stored})]
+    if element.lang and passages(typed_words, element.lang).get(element_id):
+        # The new words are surely not in the language the old ones were marked with.
+        update["lang"] = passages(typed_words, result.lang).get(element_id)
     for index, current in enumerate(result.elements):
         if current.id == element_id:
             result.elements[index] = current.model_copy(update={"text": stored, **update})
