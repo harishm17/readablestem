@@ -225,14 +225,19 @@ def job_page_context(
         again = time_tag(next_day_start(utcnow()))
         context["part_read"] = part_read_today(job.page_count, covered, again)
     # When "Keep for 7 days" would delete it (None: the button is not offered). Only a state
-    # with something to keep offers it (F-316).
-    keeps = job.state is not None and job.state.keeps
+    # with something to keep offers it (F-316), and a document that may wait longer than it is kept:
+    # not one whose pages today's money covers in part, which starts in its turn (`part_read`).
+    waits = job.status == JobStatus.QUEUED
+    long_wait = waits and context["provider_down"]
+    keeps = job.state is not None and (job.state.keeps or long_wait)
     keep_until = retention.keep_offer(job.retention_mode, job.retain_until) if keeps else None
     context |= retention.keep_words(keep_until)
     context["retention_soon"] = retention.soon(job.retain_until)
     context["retention_line"] = retention.kept_line(
         get_ctx(request).settings, job.retention_mode, job.retain_until
     )
+    if waits:
+        context["retention_line"] = retention.waiting_line(job.retain_until) if keeps else ""
     return context
 
 

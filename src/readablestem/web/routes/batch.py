@@ -11,6 +11,8 @@ per file in the order they were sent:
 - a summary line in a polite live region (`#batch-summary`, `role="status"`), which says the
   counts again whenever they change, so a screen reader hears "3 of 5 ready to download" without
   moving;
+- when the documents may wait longer than they are kept, the time they are deleted and "Keep for 7
+  days" for all of them (`POST /app/batch/{id}/keep`);
 - "Download all" (`/app/batch/{id}/download`): one zip of this batch's finished documents with no
   decision still open, offered once nothing is waiting or converting.
 
@@ -26,14 +28,16 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import logging
+from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from readablestem.web import documents, states, upload_result
+from readablestem.web import documents, retention, states, upload_result
 from readablestem.web.database import as_utc
 from readablestem.web.dates import time_tag
 from readablestem.web.db import Job, session_scope, utcnow
@@ -42,16 +46,21 @@ from readablestem.web.deps import (
     PageError,
     UserDep,
     conversions_closed,
+    flash,
     get_ctx,
     pages_covered,
     render,
+    require_csrf,
 )
 from readablestem.web.documents import plural
+from readablestem.web.forms import submit_once
 from readablestem.web.job_page import elapsed_words
+from readablestem.web.logsafe import log_event
 from readablestem.web.quota import next_day_start, part_read_today
 from readablestem.web.refusals import Placed, message
 from readablestem.web.routes.bundle import _zip_response
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 UPLOAD_RESULT_GONE = (
@@ -141,7 +150,9 @@ def _elapsed(minutes: int) -> str:
     return elapsed_words(minutes * 60)
 
 
-def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict[str, str]:
+def _next_step(
+    rows: list[dict[str, Any]], choose: list[dict[str, Any]], long_wait: bool
+) -> dict[str, str]:
     """What to do next to finish the batch: choose the pages of a large file (nothing of it
     converts before that), wait (nothing yet), review the documents that need decisions (the
     first one), or download; the stopped ones have a line of their own (`_stopped`). `href` and
@@ -157,6 +168,8 @@ def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict
     decide = [r for r in rows if r["state"] == "decide"]
     if going and "stopped" in states and not decide:
         return {"text": "You can leave: the other documents keep converting."}
+    if going and long_wait and not decide:  # they can be kept longer: something to do
+        return {"text": "You can leave: the documents keep converting."}
     if going and not decide:
         return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
     if decide:
@@ -181,6 +194,14 @@ def _stopped(rows: list[dict[str, Any]]) -> dict[str, str]:
     if len(stopped) > 1:
         text = f"{len(stopped)} documents stopped. The first is {name}."
     return {"text": text, "name": name, "href": f"/jobs/{stopped[0]['id']}"}
+
+
+def _keep(rows: list[documents.DocumentRow], now: datetime) -> dict[str, Any]:
+    """When the first of `rows` is deleted, and "Keep for 7 days" for all of them."""
+    until = min(row.retain_until for row in rows if row.retain_until is not None)
+    # ("day": of one kept for the developer's 30 days the time itself says that nothing changes)
+    offer = retention.keep_offer("day", until, now)
+    return {"line": retention.waiting_line(until, len(rows)), **retention.keep_words(offer)}
 
 
 def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
@@ -236,10 +257,13 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
     # (of a document read before, or being read, some pages cost nothing more)
     waiting = [r for r in listing.rows if r.state is not None and r.state.key == "waiting"]
     unread = sum(r.pages for r in waiting if not r.begun)
+    part_read = part_read_today(unread, covered, time_tag(next_day_start(now)))
+    tomorrow = any(r.state is not None and r.state.key == "waiting_reset" for r in listing.rows)
+    long_wait = tomorrow or bool(part_read or (waiting and ctx.provider_health().is_down()))
     waiting = [{"id": i.pending_id, "filename": i.filename, "pages": i.pages} for i in choose]
     return {
         "elapsed": _elapsed(minutes) if began else "",
-        "next_step": {"text": "", "href": "", "label": "", **_next_step(rows, waiting)},
+        "next_step": {"text": "", "href": "", "label": "", **_next_step(rows, waiting, long_wait)},
         "stopped": _stopped(rows),
         "result_id": result_id,
         "rows": rows,
@@ -250,7 +274,8 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
         "summary": summary(rows, len(choose), len(refused)),
         "unfinished": unfinished,
         # A new account's money does not cover the pages still to read: said before it runs out.
-        "part_read": part_read_today(unread, covered, time_tag(next_day_start(now))),
+        "part_read": part_read,
+        "keep": _keep(listing.rows, now) if long_wait else None,
         "ready": ready,
         "held_back": sum(r["state"] == "decide" for r in rows),
         "version": version,
@@ -266,6 +291,24 @@ def batch_page(request: Request, result_id: str, user: UserDep) -> Response:
     if request.headers.get("HX-Request") == "true":
         return render(request, "_batch_rows.html", {**context, "oob": True})
     return render(request, "batch.html", context)
+
+
+@router.post("/app/batch/{result_id}/keep", dependencies=[Depends(require_csrf)])
+@submit_once("batch.keep")
+def keep_batch(request: Request, result_id: str, user: UserDep) -> Response:
+    """ "Keep for 7 days" for every document of this upload that is still here, as
+    `job_settings.keep_longer` does for one. All of them count among the documents the person
+    keeps already, so no limit is asked again."""
+    _, ids = _batch(request, result_id, user)
+    now = utcnow()
+    with session_scope(get_ctx(request).factory) as session:
+        mine = (Job.id.in_(ids), Job.user_id == user.id, Job.retain_until > now)
+        jobs = session.scalars(select(Job).where(*mine).order_by(Job.id).with_for_update())
+        kept = sum(retention.keep_seven_more_days(job, now) for job in jobs)
+    if kept:
+        log_event(logger, "batch_kept_longer", documents=kept)
+        flash(request, retention.keep_done(kept), undo=False, kind="success")
+    return RedirectResponse(f"/app/batch/{result_id}", status_code=303)
 
 
 @router.get("/app/batch/{result_id}/download")

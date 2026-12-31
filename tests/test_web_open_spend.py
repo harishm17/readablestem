@@ -11,9 +11,10 @@ from __future__ import annotations
 import contextlib
 import re
 import threading
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import (
@@ -28,6 +29,7 @@ from fixtures.web.support import (
 )
 from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
+from readablestem.ops.retention import purge_expired
 from readablestem.web import db, reread
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, QuotaDay, SpendDay, User, session_scope
@@ -237,6 +239,37 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
         assert worker.run_once() == waiting
 
 
+def test_documents_that_wait_for_the_next_day_can_be_kept_until_they_are_converted(tmp_path):
+    """Their 24 hours run while they wait, so what the money of two days does not cover was
+    deleted unconverted, and no page said that this could come first or offered to keep them."""
+    env = make_env(tmp_path)
+    with env.running() as client:
+        login(client, ALICE)
+        files = [("pdf", (f"{n}.pdf", make_pdf(1, n), "application/pdf")) for n in ("a", "b")]
+        batch = client.post("/jobs", data={"csrf_token": token(client)}, files=files)
+        url = batch.headers["location"]
+        assert f'action="{url}/keep"' not in client.get(url).text  # today's money covers them
+        with session_scope(env.ctx.factory) as session:
+            ids = list(session.scalars(select(Job.id)))
+            session.get(QuotaDay, (env.job(ids[0]).user_id, utc_today())).spent_usd = 1.0
+        page = client.get(url).text
+        assert f'action="{url}/keep"' in page and "even if they are still waiting" in page
+        page = client.get(f"/jobs/{ids[0]}").text
+        assert f'action="/jobs/{ids[0]}/keep"' in page and "even if it is still waiting" in page
+        other = env.client()
+        login(other, BOB)
+        assert other.post(f"{url}/keep", data={"csrf_token": token(other)}).status_code == 404
+        kept = client.post(f"{url}/keep", data={"csrf_token": token(client)})
+        assert kept.headers["location"] == url
+        assert "2 documents will be kept for 7 days" in client.get(url).text
+        two_days = db.utcnow() + timedelta(days=2)
+        assert purge_expired(env.ctx.factory, two_days).jobs_deleted == 0
+        worker = env.worker(clock=lambda: two_days)
+        with session_scope(env.ctx.factory) as session:
+            session.query(QuotaDay).delete()
+        assert {worker.run_once(), worker.run_once()} == set(ids)
+
+
 @pytest.mark.parametrize(
     "limits, email, spent, starts",
     [
@@ -303,7 +336,9 @@ def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(t
             session.get(QuotaDay, (env.job(fits).user_id, utc_today())).spent_usd = 0.5
         assert covered(client, "/app") < whole
         long = job_id_from(upload(client, make_pdf(whole)))
-        assert 'id="part-read-note"' in client.get(f"/jobs/{long}").text
+        page = client.get(f"/jobs/{long}").text
+        assert 'id="part-read-note"' in page
+        assert "even if it is still waiting" not in page  # it starts in its turn, today
         with session_scope(env.ctx.factory) as session:  # waiting again, some of it read before
             session.get(Job, long).model_calls = 3
         assert 'id="part-read-note"' not in client.get(f"/jobs/{long}").text
