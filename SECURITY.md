@@ -71,6 +71,8 @@ These are design statements that the tests exercise; they are not guarantees.
 - **Uploads are short-lived.** They are stored in the database, not in files (some steps write a temporary copy to a private
   folder, removed when the step ends), and are deleted
   24 hours after the last activity (7 days if the user keeps it, 30 days from upload if they also let the developer look).
+  For documents uploaded from January 8, 2027 (UTC), the 24 hours do not run while a document waits to be converted; one that
+  still waits is deleted 7 days after its upload.
 - **Spend is capped** per job and per day, and every model request reserves its worst-case
   cost before it is sent. Anthropic's retention is described in `docs/security.md`.
 - **Secrets stay out of the repository.** `.env` is git-ignored, CI scans the full history

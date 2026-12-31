@@ -82,6 +82,7 @@ from readablestem.web.db import (
     session_scope,
 )
 from readablestem.web.events import EVENT_RETENTION_DAYS
+from readablestem.web.retention import keep_waiting
 
 BATCH_SIZE = 200
 
@@ -97,6 +98,7 @@ class PurgeStats:
     tombstones_deleted: int = 0  # deleted-account records of earlier days (web.tombstones)
     tokens_deleted: int = 0  # request tokens older than a session lives (web.forms)
     reports_deleted: int = 0  # problem reports past their closed or their longest clock
+    waiting_kept: int = 0  # documents still waiting whose time was moved on (web.retention)
 
 
 def purge_expired(
@@ -112,6 +114,9 @@ def purge_expired(
     the next run instead of blocking it. `source` (a code: "cron", "worker", "cli") is
     logged with `purge_done`, so the hourly scheduler run and the worker's backstop can
     be told apart.
+
+    After the deletions, the documents that still wait to be converted get their time moved on
+    (`web.retention.keep_waiting`): last, so that nothing in it can hold a deletion up.
     """
     now = _as_utc(now or datetime.now(UTC))
     stats = PurgeStats(jobs_deleted=0, blobs_deleted=0, unaggregated_deleted=0)
@@ -130,6 +135,8 @@ def purge_expired(
         stats.tombstones_deleted = purge_tombstones(session, now)
         stats.tokens_deleted = forms.purge(session, now)
         stats.reports_deleted = purge_closed_reports(session, now) + purge_old_reports(session, now)
+    with session_scope(factory) as session:
+        stats.waiting_kept = keep_waiting(session, now)
     get_logger(__name__).info(
         "purge_done",
         source=source,
@@ -142,6 +149,7 @@ def purge_expired(
         tombstones_deleted=stats.tombstones_deleted,
         tokens_deleted=stats.tokens_deleted,
         reports_deleted=stats.reports_deleted,
+        waiting_kept=stats.waiting_kept,
     )
     return stats
 

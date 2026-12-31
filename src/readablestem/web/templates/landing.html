@@ -79,7 +79,7 @@
       or a Canvas page.{% else %}as EPUB or a Canvas page.{% endif %}
       <a href="/limits">What it cannot do yet</a></dd></div>
     {# Links from elsewhere point at these two ids. #}
-    <div id="documents"><dt>Your files</dt><dd>They stay private to you, and they’re deleted {{ retention_hours }} hours after you last work on
+    <div id="documents"><dt>Your files</dt><dd>They stay private to you, and they’re deleted {{ retention_hours }} hours after {% if waiting_kept %}they are converted or {% endif %}you last work on
       them. You can also delete them at any time. {% include "_vendor_line.html" %}</dd></div>
     <div id="who"><dt>Cost</dt><dd>
       {%- if signup_open %}It’s free during the beta. You sign in with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}

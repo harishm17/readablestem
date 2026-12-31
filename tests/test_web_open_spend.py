@@ -30,9 +30,10 @@ from fixtures.web.support import (
 from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
 from readablestem.ops.retention import purge_expired
-from readablestem.web import db, reread
+from readablestem.web import db, reread, retention
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, QuotaDay, SpendDay, User, session_scope
+from readablestem.web.recipients import html_text
 from readablestem.web.spend import DbSpendGuard, PersonExhausted, PoolExhausted
 
 OPEN = "open"
@@ -239,9 +240,13 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
         assert worker.run_once() == waiting
 
 
-def test_documents_that_wait_for_the_next_day_can_be_kept_until_they_are_converted(tmp_path):
+def test_documents_that_wait_for_the_next_day_can_be_kept_until_they_are_converted(
+    tmp_path, monkeypatch
+):
     """Their 24 hours run while they wait, so what the money of two days does not cover was
-    deleted unconverted, and no page said that this could come first or offered to keep them."""
+    deleted unconverted, and no page said that this could come first or offered to keep them.
+    So it is for a document uploaded before the day that the privacy page gives."""
+    monkeypatch.setattr(retention, "WAITING_KEPT_FROM", utc_today() + timedelta(days=1))
     env = make_env(tmp_path)
     with env.running() as client:
         login(client, ALICE)
@@ -268,6 +273,40 @@ def test_documents_that_wait_for_the_next_day_can_be_kept_until_they_are_convert
         with session_scope(env.ctx.factory) as session:
             session.query(QuotaDay).delete()
         assert {worker.run_once(), worker.run_once()} == set(ids)
+
+
+def test_a_document_keeps_its_hours_while_it_waits_from_the_day_the_privacy_page_gives(
+    tmp_path, monkeypatch
+):
+    """It is there until it is converted and 24 hours from then, or is deleted 7 days after its
+    upload when it still waits. One uploaded before the day has 24 hours from the upload."""
+    env = make_env(tmp_path)
+    hour = timedelta(hours=1)
+    with env.running() as client:
+        login(client, ALICE)
+        monkeypatch.setattr(retention, "WAITING_KEPT_FROM", utc_today() + timedelta(days=1))
+        assert "do not run while it waits" in html_text(client.get("/privacy").text)  # announced
+        before = job_id_from(upload(client, make_pdf(1, "before")))
+        start = db.utcnow()
+        purge_expired(env.ctx.factory, start + 23 * hour)
+        assert purge_expired(env.ctx.factory, start + 25 * hour).jobs_deleted == 1
+        assert client.get(f"/jobs/{before}").status_code == 404
+
+        monkeypatch.setattr(retention, "WAITING_KEPT_FROM", utc_today())
+        assert "do not run while the document waits" in html_text(client.get("/privacy").text)
+        first, second = (job_id_from(upload(client, make_pdf(1, n))) for n in ("1", "2"))
+        start = db.utcnow()
+        assert "if it is still waiting" in client.get(f"/jobs/{first}").text
+        for hours in range(20, 81, 20):
+            assert purge_expired(env.ctx.factory, start + hours * hour).jobs_deleted == 0
+        assert env.worker(clock=lambda: start + 90 * hour).run_once() == first
+        for hours in (100, 113):
+            assert purge_expired(env.ctx.factory, start + hours * hour).jobs_deleted == 0
+        assert purge_expired(env.ctx.factory, start + 115 * hour).jobs_deleted == 1
+        for hours in (130, 150, 167):
+            assert purge_expired(env.ctx.factory, start + hours * hour).jobs_deleted == 0
+            assert env.job(second).status == "queued"
+        assert purge_expired(env.ctx.factory, start + 169 * hour).jobs_deleted == 1
 
 
 @pytest.mark.parametrize(

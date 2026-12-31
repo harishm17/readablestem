@@ -257,7 +257,10 @@ def job_page_context(
         get_ctx(request).settings, job.retention_mode, job.retain_until
     )
     if waits:
-        context["retention_line"] = retention.waiting_line(job.retain_until) if keeps else ""
+        line = retention.waiting_line(job.retain_until)
+        if job.waits_until is not None:
+            line = retention.waiting_kept_line(get_ctx(request).settings, job.waits_until)
+        context["retention_line"] = line if keeps else ""
     return context
 
 
@@ -618,6 +621,7 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
         if job.status == JobStatus.QUEUED:
             at_once = True
             kept_file = not retry_rules.stop(job, states.CANCELED, now)
+            retention.after_waiting(job, ctx.settings, now)
             if not job.attempts and utc_today(as_utc(job.created_at)) == utc_today(now):
                 gave_back = give_back_pages(session, user.id, job.page_count, day=utc_today(now))
             stopped = True

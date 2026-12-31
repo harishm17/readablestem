@@ -173,6 +173,10 @@
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such
   document now says so and offers “Keep for 7 days”, on the upload's page for all of them at once.
+- From January 8, 2027 (UTC) a document uploaded from that day on keeps its 24 hours while it waits for its turn or for the
+  next day's money. It has them from the moment it is converted, or its conversion stops. One that still waits 7 days after
+  its upload is deleted. A time that a person chose does not change, and neither do documents uploaded before. The
+  privacy page states the change until then, and the pages that say “24 hours” say it from that day.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

@@ -5,7 +5,7 @@
 {% block content %}
 {% from "_recipients.html" import retention %}
 <h1>Privacy</h1>
-<p class="lede">Your PDF is deleted {{ retention_hours }} hours after you last worked on it, unless you choose
+<p class="lede">Your PDF is deleted {{ retention_hours }} hours after {% if waiting_kept %}it was converted or {% endif %}you last worked on it, unless you choose
   to keep it longer. {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }} reads
   pictures of its pages to convert them. We do not train models on it or sell it, and it goes to
   nobody but <a href="#who-else-sees">the services listed below</a> and the people you share it with.</p>
@@ -61,11 +61,16 @@
   {# What the code does (T1-8): the
      24-hour and 7-day clocks restart on every review decision, language, title or contact
      change, and download; "Keep for 7 days" on the job page makes a 24-hour document a
-     7-day one, counted from that moment; the "let ReadableSTEM look" choice is 30 days from upload and does not restart. #}
+     7-day one, counted from that moment; the "let ReadableSTEM look" choice is 30 days from upload and does not restart.
+     From `retention.WAITING_KEPT_FROM` a 24-hour document keeps its hours while it waits. #}
   <li>If neither box is checked on the upload form (the default, unless you saved {{ week_days }} days in
     <a href="/account#account-keep">Account</a>), all of it is deleted automatically
     <strong>{{ retention_hours }} hours</strong> after you last worked on it: after your
-    last review decision or download, or the upload if there is none. From that moment it
+    last review decision or download, or the upload if there is none.
+    {%- if waiting_kept %} These hours do not run while the document waits for its turn to be converted
+    or for the next day's limit: it has all of them from the moment it is converted, or its conversion
+    stops for another reason. A document that is still waiting {{ week_days }} days after its upload is deleted then.
+    This applies to documents uploaded from {{ waiting_kept_from }} (UTC) on.{% endif %} From that moment it
     can no longer be opened or downloaded; an hourly clean-up then removes it from the
     database, normally within the hour.</li>
   <li>If you check "Keep for {{ week_days }} days", it is deleted
@@ -78,7 +83,8 @@
     are unchecked unless you check them; “Keep for {{ week_days }} days” can be made the default for new
     uploads in <a href="/account">Account</a>.</li>
   <li>Only your own work restarts these times: a review decision, a download, or a change of the
-    document's language, title or contact. A person you share with does not keep it longer.</li>
+    document's language, title or contact.{% if waiting_kept %} The end of a conversion does so for a document kept
+    {{ retention_hours }} hours.{% endif %} A person you share with does not keep it longer.</li>
   <li>You can delete a document and everything made from it at any time with
     “Delete this document”. It asks you to confirm, then removes it from the database straight away.{% if answers_kept %}
     Answers copied to another document stay with that document.{% endif %}</li>
@@ -292,7 +298,7 @@
   on the beta list{% endif %}.</p>
 {# One line per kind of material sent, with the day it was first stated here
    (web/recipients.py `Material.stated`). #}
-{% if coming_material or not answers_kept %}
+{% if coming_material or not answers_kept or not waiting_kept %}
 <p><strong>Coming changes,</strong> stated here before they take effect:</p>
 <ul>
   {% for m in coming_material %}
@@ -308,6 +314,14 @@
     its pages, equations, figures or tables are the same as in another document you still have here, a
     corrected version for example, the answers about those are copied to it. The copies stay until it is
     deleted, also when the other one is deleted sooner. Stated here on {{ answers_stated }} (UTC).</li>
+  {% endif %}
+  {% if not waiting_kept %}
+  <li>From {{ waiting_kept_from }} (UTC), for documents uploaded from that day on: the {{ retention_hours }} hours after which a
+    document is deleted do not run while it waits for its turn to be converted or for the next day's limit.
+    It has all of them from the moment it is converted, or its conversion stops for another reason. A document
+    that is still waiting {{ week_days }} days after its upload is deleted then. Until that day the hours run from the
+    upload, also while a document waits. A longer time that you chose, and “Delete this document”, stay as they
+    are. Stated here on {{ waiting_stated }} (UTC).</li>
   {% endif %}
 </ul>
 {% endif %}

@@ -188,9 +188,12 @@ open, the review says the time under each one to the owner of a document kept fo
 and every sentence about them are in `web/retention.py`; the deletion itself is in operations.md,
 "Retention".
 
-The time runs from the upload while a document waits, so one that waits for the next day's money can
-be deleted before it is converted. Its page then says when, and offers "Keep for 7 days", as does
-the page of its upload for all its documents.
+The day of a document uploaded before January 8, 2027 (UTC) runs from the upload while it waits, so one
+that waits for the next day's money can be deleted before it is converted. One uploaded from then on
+keeps its day while it waits, for 7 days from the upload at most, and has all of it from the end of its
+conversion ("Retention" in operations.md). A time the owner chose is not moved. The page of a document
+that waits says when it is deleted, and offers "Keep for 7 days" when the wait may be long, as does the
+page of its upload for all its documents.
 
 ### Scanned and handwritten pages
 

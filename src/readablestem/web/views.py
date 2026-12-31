@@ -34,6 +34,7 @@ from readablestem.web import (
     notation,
     office_census,
     output,
+    retention,
     states,
     strings,
 )
@@ -278,6 +279,8 @@ class JobView:
     created_at: datetime | None
     finished_at: datetime | None
     retain_until: datetime | None
+    # When a waiting document goes that keeps its hours meanwhile (`retention.waits_until`).
+    waits_until: datetime | None
     error_code: str | None
     model_calls: int
     queue_ahead: int = 0
@@ -747,6 +750,7 @@ def job_view(
         created_at=as_utc(job.created_at),
         finished_at=as_utc(job.finished_at),
         retain_until=as_utc(job.retain_until),
+        waits_until=retention.waits_until(job),
         error_code=job.error_code,
         error_detail=job.error_detail if job.status == JobStatus.FAILED else None,
         model_calls=job.model_calls,

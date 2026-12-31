@@ -6,7 +6,7 @@
 <h3>ReadableSTEM, hosted by Railway in the United States</h3>
 <dl class="limits-list">
   <div><dt>Documents, results and review decisions</dt><dd>Deleted <strong>{{ retention_hours }}
-    hours</strong> after the instructor last worked on them, or after <strong>{{ week_days }} days</strong> if the
+    hours</strong> after {% if waiting_kept %}they were converted or {% endif %}the instructor last worked on them{% if waiting_kept %} ({{ week_days }} days after upload if they are still waiting to be converted){% endif %}, or after <strong>{{ week_days }} days</strong> if the
     instructor chooses to keep them. Documents shared to improve ReadableSTEM are kept
     <strong>{{ opt_in_days }} days</strong>. “Delete this document” removes them at once.</dd></div>
   <div><dt>Account</dt><dd>Email address, name, sign-in id and each course’s notation list, until the instructor

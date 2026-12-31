@@ -122,7 +122,7 @@ SENTENCES = {
     "storage_user": "You are storing {pages} MB of the {left} MB you can keep, and {name} would "
     "go over it. Delete documents you no longer need (My documents, then Delete), then upload "
     "{name} again. Nothing was uploaded.",
-    "storage_full": "The service holds as much uploaded material as it can for now. Documents "
+    "storage_full": "The service holds as much uploaded material as it can for now. Most documents "
     "are deleted {hours} hours after their owners last work on them, so room frees up through "
     "the day. Try again {wait}. Nothing was uploaded.",
     # Word and PowerPoint files.

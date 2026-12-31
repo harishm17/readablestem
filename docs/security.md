@@ -272,7 +272,8 @@ asked about it. It reaches no other document or account.
   exception's message, which can quote the text. Log through `logsafe.log_event`.
   `tests/test_audit_privacy.py` sends marked documents through the whole app and looks for the marks.
 - **Retention** is 24 hours after the last work, 7 days if the owner chooses, or 30 days with their
-  agreement. The table of everything that is stored and when it goes is in
+  agreement. From January 8, 2027 (UTC) a document that waits to be converted keeps its 24 hours, for 7 days
+  from its upload at most. The table of everything that is stored and when it goes is in
   [operations.md](operations.md), "Retention". What is kept in memory goes with the document, or within
   minutes when another process deleted it.
 - **Erasure** (`ops.retention.erase_user`, the same for "Delete my account" and `users delete`) removes every

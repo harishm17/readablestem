@@ -39,6 +39,12 @@ A document's `retain_until` is set at upload: `RETENTION_HOURS` (24) later, 7 da
 results. Work by its owner moves the first two on; the 30 days run from the upload. Past that time every address of the document answers 404,
 whether or not the purge has run yet.
 
+A document kept for 24 hours and uploaded from January 8, 2027 (UTC; `retention.WAITING_KEPT_FROM`) does not lose them while it
+waits to be converted. Each run of the purge ends by moving the `retain_until` of the documents still queued to 24 hours from
+then, at most to 7 days after the upload (6 for a part of a larger file, which may have waited a day for its pages to be
+chosen), and logs how many (`waiting_kept`). The end of a conversion, with a result or without, sets 24 hours from that moment.
+When no purge runs for a day, the documents that wait are deleted as those uploaded before that day are.
+
 The purge deletes the upload, crops, result, HTML, kept exports, file name, review edits and step facts.
 **Every deletion of a document goes through `ops.retention.delete_jobs`**, the "Delete now" button
 included. It counts the content-free statistics of a finished document in the same transaction; a row
@@ -47,7 +53,7 @@ fails, the document is deleted anyway and added to `unaggregated_deleted`.
 
 | What | Kept for | Defined in |
 |---|---|---|
-| Documents and everything made from them | 24 hours, 7 days or 30 days, as above | `config.py` |
+| Documents and everything made from them | 24 hours, 7 days or 30 days, as above | `config.py`, `web/retention.py` |
 | A large file waiting for its owner to choose pages | `RETENTION_HOURS`; "Discard this file" deletes it at once | `web/pending.py` |
 | The page that answers an upload of several files (names and numbers) | 1 hour | `web/upload_result.py` |
 | Usage events | 400 days: an academic year and the start of the next | `events.EVENT_RETENTION_DAYS` |

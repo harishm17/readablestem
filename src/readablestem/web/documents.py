@@ -72,6 +72,7 @@ class DocumentRow:
     open_decisions: int = 0
     # "Deleted in under 5 hours" for a document in its last hours (`retention.LAST_HOURS`).
     ending: str = ""
+    waits_until: datetime | None = None  # `retention.waits_until`
     kept_longer: bool = False  # past the usual time, so the row gives its date
     # In its last hours, with "Keep for 7 days" on its page (`_job_retention.html`).
     can_keep: bool = False
@@ -221,6 +222,11 @@ class DocumentList:
     def undated(self) -> bool:
         """Some row does not say when its document is deleted: the list says it for them."""
         return any(not row.dated for row in self.rows)
+
+    @property
+    def waits_kept(self) -> bool:
+        """Some row waits and keeps its hours meanwhile: the list says for how long."""
+        return any(row.waits_until is not None for row in self.rows)
 
     @property
     def unfinished(self) -> int:
@@ -382,6 +388,7 @@ def documents(
             Job.retain_until,
             Job.result_version,
             Job.part_label,
+            Job.part_group,
             Job.is_sample,
             Job.exam_mode,
             Job.opened_at,
@@ -421,6 +428,7 @@ def documents(
             created_at=as_utc(job.created_at),
             retain_until=as_utc(job.retain_until),
             ending=ending,
+            waits_until=retention.waits_until(job),
             can_keep=keeps
             and retention.keep_offer(job.retention_mode, job.retain_until, now) is not None,
             kept_longer=job.retention_mode != "day",

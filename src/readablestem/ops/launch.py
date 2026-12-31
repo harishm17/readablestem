@@ -172,6 +172,11 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         (True, f"{settings.retention_hours} hours after you last worked on it", "RETENTION_HOURS"),
         (True, f"{retention.WEEK_DAYS} days after you last worked on it", "web.retention"),
         (True, f"{settings.opt_in_retention_days} days after upload", "OPT_IN_RETENTION_DAYS"),
+        (
+            True,
+            f"still waiting {retention.WEEK_DAYS} days after its upload",
+            "retention.longest_wait",
+        ),
         (True, f"kept for about {offices.BACKUP_DAYS} days", "web.offices.BACKUP_DAYS"),
         (True, "who made each review decision and when", "web.db.ReviewEdit (web.record)"),
         (
