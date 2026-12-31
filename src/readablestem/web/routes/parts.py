@@ -386,7 +386,7 @@ def _start_parts(
         return _Cut(len(cut), cut, count, found.possible)
 
     # Only the parts today's pages cover: the first beyond them ends the loop. None where the
-    # processors are few. None that are shrunk: 100 scanned pages hold a place for about 10 s,
+    # processors are few. None that are shrunk: 100 scanned pages hold a place for about 13 s,
     # where a typed part takes one, so other people's uploads would wait for the places.
     side_by_side = ctx.uploads.checks > ctx.uploads.limit and not shrink
     ahead, covered = [], 0

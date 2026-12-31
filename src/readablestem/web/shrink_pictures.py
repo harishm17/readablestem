@@ -7,15 +7,21 @@ turned black, a line of text disappeared, a picture used in several places was s
 each, and one file never came to an end.
 
 A picture is as sharp as where it is drawn largest, anywhere in the part: MuPDF runs the pages and
-says how large (`_large`), whatever turns, forms, patterns or `UserUnit` it goes through. Its
-numbers are averaged as the file has them, so what else its dictionary says of them (`ColorSpace`,
-`Decode`, `Mask`, `SMask`) stays true. Left as they are: a picture whose numbers cannot be averaged
-or written as JPEG (1-bit scans, stencils, 16 bits, `Indexed`, `Lab`, `Separation`, a colour key, a
-`Matte`), JPEG 2000, a picture written into a content stream, one that is never drawn, a damaged
-one, one over the pixel budget (`core.images`), and one that would not get smaller.
+says how large (`_large`), whatever turns, forms, patterns or `UserUnit` it goes through. MuPDF
+also reads its numbers, so they are the ones it draws, whatever a JPEG says of its colours. They
+are averaged as the file has them, so what else the picture's dictionary says of them
+(`ColorSpace`, `Decode`, `Mask`, `SMask`) stays true. Left as they are: a picture whose numbers
+cannot be averaged or written as JPEG (1-bit scans, stencils, 16 bits, `Indexed`, `Lab`,
+`Separation`, a colour key, a `Matte`), JPEG 2000, a picture written into a content stream, one
+that is never drawn, one whose size in some place is not known (`_pictures`), a damaged one, a
+JPEG of another size than the file says, one over the pixel budget (`core.images`), and one that
+would not get smaller.
 
-One picture after another, on one processor: 100 scanned pages take 9 s. With three threads they
-take 3, but when three people did it at once, others waited longer for their pages.
+A picture stored without loss that is not too sharp keeps its size in pixels, and becomes a better
+JPEG where that takes less than half the bytes: a photograph does, text and line drawings do not.
+
+One picture after another, on one processor: with three threads 100 scanned pages take a third of
+the time, but when three people did it at once, others waited longer for their pages.
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ from readablestem.core.images import within_budget
 ABOVE_DPI = 200
 TO_DPI = 150
 QUALITY = 80  # of the JPEG
+QUALITY_UNSCALED = 90  # of one that keeps its size in pixels
 
 _MODES = {
     "L": mupdf.fz_colorspace_is_gray,
@@ -42,20 +49,22 @@ _MODES = {
 
 
 def shrink(doc: pymupdf.Document) -> None:
-    pdf = pymupdf._as_pdf_document(doc)
-    for number, size in _large(doc).items():
+    for obj, image, size in _large(doc):
         try:
-            image = _read(pdf, number)
-        except mupdf.FzErrorBase:  # damaged
+            data = _smaller(image, size)
+        except (mupdf.FzErrorBase, OSError):  # damaged, or too long for a JPEG
             continue
-        data = _smaller(image, size) if image is not None else None
-        obj = mupdf.pdf_new_indirect(pdf, number, 0)
-        if data is None or len(data) >= mupdf.pdf_dict_get_int(obj, mupdf.PDF_ENUM_NAME_Length):
+        most = mupdf.pdf_dict_get_int(obj, mupdf.PDF_ENUM_NAME_Length)
+        if size == (image.w(), image.h()):
+            most //= 2
+        if data is None or len(data) >= most:
             continue
+        number = mupdf.pdf_to_num(obj)
         doc.update_stream(number, data, compress=False)
+        for key in ("DecodeParms", "DP"):  # of the old data
+            mupdf.pdf_dict_dels(obj, key)
         for key, value in {
             "Filter": "/DCTDecode",
-            "DecodeParms": "null",
             "BitsPerComponent": "8",
             "Width": str(size[0]),
             "Height": str(size[1]),
@@ -64,66 +73,91 @@ def shrink(doc: pymupdf.Document) -> None:
 
 
 class _Drawn(mupdf.FzDevice2):  # type: ignore[misc]
-    """Runs a page: each picture it draws, with the most points it is drawn across and down."""
+    """Runs pages: each picture they draw, with the most points it is drawn across and down."""
 
-    def __init__(self) -> None:
+    def __init__(self, sizes: Any) -> None:
         super().__init__()
         self.use_virtual_fill_image()
+        self.sizes = sizes  # in pixels, of the pictures that are looked for
         self.seen: dict[int, tuple[Any, float, float]] = {}
 
     def fill_image(self, _ctx: Any, image: Any, ctm: Any, *_a: Any) -> None:
+        if (image.w, image.h) not in self.sizes or not mupdf.ll_fz_compressed_image_buffer(image):
+            return  # the second: JPEG 2000, held as all its pixels
         key = int(image.this)
         # held: MuPDF then gives the same one for the same object, which is how `_large` knows it
         held, w, h = self.seen.get(key) or (mupdf.FzImage(mupdf.ll_fz_keep_image(image)), 0.0, 0.0)
         self.seen[key] = held, max(w, math.hypot(ctm.a, ctm.b)), max(h, math.hypot(ctm.c, ctm.d))
 
 
-def _large(doc: pymupdf.Document) -> dict[int, tuple[int, int]]:
-    """The size in pixels to give each picture (object number) that is drawn too sharp."""
+def _large(doc: pymupdf.Document) -> list[tuple[Any, Any, tuple[int, int]]]:
+    """Each picture that is drawn too sharp or stored without loss: its object, MuPDF's picture of
+    it and the size in pixels to give it."""
     pdf = pymupdf._as_pdf_document(doc)
-    drawn: dict[int, tuple[tuple[int, int], float, float]] = {}
+    listed = _pictures(pdf)
+    if not listed:
+        return []
+    device = _Drawn(listed)
     for index in range(doc.page_count):
         page = mupdf.pdf_load_page(pdf, index)
-        listed = _pictures(page.obj())
-        if not listed:
-            continue
-        device = _Drawn()
         mupdf.fz_run_page(page.super(), device, mupdf.FzMatrix(), mupdf.FzCookie())
-        sizes = {
-            (image.w(), image.h())
-            for image, _, _ in device.seen.values()
-            if _mode(image) is not None and within_budget(image.w(), image.h())
-        }
-        for size in sizes:
-            for obj in listed.get(size, []):
-                try:
-                    key = int(mupdf.pdf_load_image(pdf, obj).m_internal.this)
-                except mupdf.FzErrorBase:  # damaged: it was not drawn either
-                    continue
-                if key in device.seen:
-                    number = mupdf.pdf_to_num(obj)
-                    _, across, down = device.seen[key]
-                    _, w, h = drawn.get(number, (size, 0.0, 0.0))
-                    drawn[number] = size, max(w, across), max(h, down)
-    large = {}
-    for number, ((width, height), across, down) in drawn.items():
-        dpi = 72 * min(width / across, height / down) if across and down else 0
-        if dpi > ABOVE_DPI:
-            large[number] = (
-                max(1, int(width * TO_DPI / dpi)),
-                max(1, int(height * TO_DPI / dpi)),
-            )
+    large = []
+    for width, height in {(image.w(), image.h()) for image, _, _ in device.seen.values()}:
+        for obj in listed[width, height]:
+            try:
+                key = int(mupdf.pdf_load_image(pdf, obj).m_internal.this)
+            except mupdf.FzErrorBase:  # damaged: it was not drawn either
+                continue
+            image, across, down = device.seen.get(key, (None, 0.0, 0.0))
+            if not (across and down):
+                continue
+            dpi = 72 * min(width / across, height / down)
+            if dpi > ABOVE_DPI:
+                size = max(1, int(width * TO_DPI / dpi)), max(1, int(height * TO_DPI / dpi))
+                large.append((obj, image, size))
+            elif not _is_jpeg(image):
+                large.append((obj, image, (width, height)))
     return large
 
 
-def _pictures(page: Any) -> dict[tuple[int, int], list[Any]]:
-    """The picture objects a page can draw, by their size in pixels: all that its resources and
-    its annotations' appearances lead to."""
-    todo = [mupdf.pdf_dict_get_inheritable(page, mupdf.PDF_ENUM_NAME_Resources)]
-    annots = mupdf.pdf_dict_get(page, mupdf.PDF_ENUM_NAME_Annots)
-    for i in range(mupdf.pdf_array_len(annots)):
-        todo.append(mupdf.pdf_dict_get(mupdf.pdf_array_get(annots, i), mupdf.PDF_ENUM_NAME_AP))
+def _pictures(pdf: Any) -> dict[tuple[int, int], list[Any]]:
+    """The picture objects the pages can draw, by their size in pixels. Not those that are another
+    picture's mask too, or in a glyph of a Type 3 font: MuPDF does not say how large it draws
+    them there."""
+    pages = [mupdf.pdf_lookup_page_obj(pdf, i) for i in range(mupdf.pdf_count_pages(pdf))]
+    todo = [mupdf.pdf_dict_get_inheritable(p, mupdf.PDF_ENUM_NAME_Resources) for p in pages]
+    for page in pages:
+        annots = mupdf.pdf_dict_get(page, mupdf.PDF_ENUM_NAME_Annots)
+        for i in range(mupdf.pdf_array_len(annots)):
+            todo.append(mupdf.pdf_dict_get(mupdf.pdf_array_get(annots, i), mupdf.PDF_ENUM_NAME_AP))
+    pictures, fonts = _reached(todo)
+    in_fonts, _ = _reached(
+        [
+            mupdf.pdf_dict_get(mupdf.pdf_dict_get_val(font, i), mupdf.PDF_ENUM_NAME_Resources)
+            for font in fonts
+            for i in range(mupdf.pdf_dict_len(font))
+        ]
+    )
+    left = {mupdf.pdf_to_num(picture) for picture in in_fonts}
+    for picture in pictures:
+        for key in (mupdf.PDF_ENUM_NAME_SMask, mupdf.PDF_ENUM_NAME_Mask):
+            left.add(mupdf.pdf_to_num(mupdf.pdf_dict_get(picture, key)))
+        if mupdf.pdf_dict_getp(picture, "SMask/Matte").m_internal:
+            left.add(mupdf.pdf_to_num(picture))
     found: dict[tuple[int, int], list[Any]] = {}
+    for picture in pictures:
+        size = (
+            mupdf.pdf_dict_get_int(picture, mupdf.PDF_ENUM_NAME_Width),
+            mupdf.pdf_dict_get_int(picture, mupdf.PDF_ENUM_NAME_Height),
+        )
+        if mupdf.pdf_to_num(picture) not in left and within_budget(*size):
+            found.setdefault(size, []).append(picture)
+    return found
+
+
+def _reached(todo: list[Any]) -> tuple[list[Any], list[Any]]:
+    """The picture objects and the lists of fonts that these resources lead to, each once."""
+    pictures, fonts = [], []
     seen: set[int] = set()
     while todo:
         obj = todo.pop()
@@ -137,64 +171,55 @@ def _pictures(page: Any) -> dict[tuple[int, int], list[Any]]:
         elif mupdf.pdf_name_eq(
             mupdf.pdf_dict_get(obj, mupdf.PDF_ENUM_NAME_Subtype), mupdf.PDF_ENUM_NAME_Image
         ):
-            size = (
-                mupdf.pdf_dict_get_int(obj, mupdf.PDF_ENUM_NAME_Width),
-                mupdf.pdf_dict_get_int(obj, mupdf.PDF_ENUM_NAME_Height),
-            )
-            found.setdefault(size, []).append(obj)
+            pictures.append(obj)
         elif mupdf.pdf_is_dict(obj):
             for i in range(mupdf.pdf_dict_len(obj)):
                 key = mupdf.pdf_to_name(mupdf.pdf_dict_get_key(obj, i))
-                if key not in ("Font", "Parent"):  # no pictures there, or the way back up
-                    todo.append(mupdf.pdf_dict_get_val(obj, i))
-    return found
+                if key != "Parent":  # the way back up
+                    to = fonts if key == "Font" else todo
+                    to.append(mupdf.pdf_dict_get_val(obj, i))
+    return pictures, fonts
 
 
-def _mode(image: Any) -> str | None:
-    """Pillow's name for numbers like this picture's; None where they are not to be averaged."""
+def _is_jpeg(image: Any) -> bool:
+    kept = mupdf.ll_fz_compressed_image_buffer(image.m_internal)
+    return kept.params.type == mupdf.FZ_IMAGE_JPEG
+
+
+def _smaller(image: Any, size: tuple[int, int]) -> bytes | None:
+    """The picture as a JPEG file of `size`; None: leave it."""
     if image.bpc() != 8 or image.imagemask() or image.use_colorkey():
         return None
     space = image.colorspace()
-    return next((mode for mode, matches in _MODES.items() if matches(space)), None)
-
-
-def _read(pdf: Any, number: int) -> Image.Image | None:
-    """The picture with its numbers, or a JPEG file still to be decoded; None: leave it."""
-    obj = mupdf.pdf_new_indirect(pdf, number, 0)
-    known = mupdf.pdf_load_image(pdf, obj)
-    mode, size = _mode(known), (known.w(), known.h())
-    kept = mupdf.ll_fz_compressed_image_buffer(known.m_internal)
-    if (
-        mode is None
-        or kept is None  # JPEG 2000
-        or mupdf.pdf_dict_getp(obj, "SMask/Matte").m_internal
-        or mupdf.pdf_dict_getp(obj, "DecodeParms/ColorTransform").m_internal
-    ):
+    mode = next((mode for mode, matches in _MODES.items() if matches(space)), None)
+    if mode is None:
         return None
-    if kept.params.type == mupdf.FZ_IMAGE_JPEG:
-        data = pymupdf.JM_BinFromBuffer(mupdf.FzBuffer(mupdf.ll_fz_keep_buffer(kept.buffer)))
-        try:
-            image = Image.open(io.BytesIO(data), formats=["JPEG"])
-        except (OSError, Image.DecompressionBombError):
-            return None
-        return image if (image.mode, image.size) == (mode, size) else None
-    need = math.prod(size) * len(mode)  # no more is read, whatever the stream inflates to
-    stream = mupdf.fz_open_null_filter(mupdf.pdf_open_stream_number(pdf, number), need, 0)
-    data = pymupdf.JM_BinFromBuffer(mupdf.fz_read_all(stream, need))
-    # Pillow reads and writes the numbers of a CMYK JPEG turned round: so are these
+    kept = mupdf.ll_fz_compressed_image_buffer(image.m_internal)
+    # a JPEG is decoded at a half, a quarter or an eighth where that is still large enough
+    asked = mupdf.ll_fz_open_image_decomp_stream_from_buffer_outparams()
+    asked.l2factor = halved = max(0, min(3, int(math.log2(image.w() / size[0]))))
+    stream = mupdf.FzStream(
+        mupdf.ll_fz_open_image_decomp_stream_from_buffer_outparams_fn(kept, asked)
+    )
+    scale = 2 ** (halved - asked.l2factor)  # what it did not do is left there
+    box = image.w() / scale, image.h() / scale
+    whole = math.ceil(box[0]), math.ceil(box[1])
+    need = math.prod(whole) * len(mode)  # one more is read, whatever the stream inflates to
+    data = pymupdf.JM_BinFromBuffer(
+        mupdf.fz_read_all(mupdf.fz_open_null_filter(stream, need + 1, 0), need + 1)
+    )
+    if len(data) < need or (len(data) > need and _is_jpeg(image)):
+        return None  # damaged, or a JPEG of another size than the file says
+    # Pillow writes the numbers of a CMYK JPEG turned round: so are these
     raw = "CMYK;I" if mode == "CMYK" else mode
-    return Image.frombytes(mode, size, data, "raw", raw) if len(data) == need else None
-
-
-def _smaller(image: Image.Image, size: tuple[int, int]) -> bytes | None:
-    """The picture as a JPEG file of `size`; None where it is damaged."""
-    jpeg = image.format == "JPEG"
-    try:
-        image.draft(None, size)  # a JPEG is decoded at a half, a quarter or an eighth where it can
-        small = image.resize(size, Image.Resampling.LANCZOS)
-    except OSError:
-        return None
+    small = Image.frombytes(mode, whole, data[:need], "raw", raw)
+    small = small.resize(size, Image.Resampling.LANCZOS, box=(0, 0, *box))
     out = io.BytesIO()
-    # a drawing or a screenshot keeps the edges of its colours
-    small.save(out, "JPEG", quality=QUALITY, subsampling="4:2:0" if jpeg else "4:4:4")
+    small.save(
+        out,
+        "JPEG",
+        quality=QUALITY_UNSCALED if size == (image.w(), image.h()) else QUALITY,
+        # a drawing or a screenshot keeps the edges of its colours
+        subsampling="4:2:0" if _is_jpeg(image) else "4:4:4",
+    )
     return out.getvalue()

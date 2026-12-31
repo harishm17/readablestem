@@ -287,7 +287,7 @@ starts where the PDF has them.
 Each part is cut out in a child process and becomes a document of its own, counted in the same
 transaction as its pages. With six processors or more the next parts are cut out and checked beside the
 one whose turn it is, in the places for checking files; they start in order all the same. Parts whose pictures are
-shrunk are cut one after another: 100 scanned pages hold a place for about 10 seconds, and other people's uploads would
+shrunk are cut one after another: 100 scanned pages hold a place for about 13 seconds, and other people's uploads would
 wait for it. The file remembers which pages were started, so choosing the rest the next day cannot convert a page twice. "Combine the parts" joins the finished ones into one file
 (`web/combine.py`).
 
