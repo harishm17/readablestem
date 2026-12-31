@@ -56,8 +56,8 @@
 - A LaTeX project whose commands or theorems are in a class or style file of its own converts when LaTeXML can read that
   file. Such a file was never read, so the first of its commands in the text stopped the conversion. A project that
   converts without its file comes out as before. One that still stops names the command or package that is the cause, also
-  when it is in the project's own file. A project with a `\maketitle` of its own still stops, because the page would lack
-  what only that command prints.
+  when it is in the project's own file. A project that uses a `\maketitle`, `\author`, `abstract` or the like of its own
+  still stops, because the page would lack what only its version prints.
 - A LaTeX document that loads `hyperref` through `bookmark` converts. `\hypersetup` or `\href` stopped it.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are

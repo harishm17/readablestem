@@ -65,6 +65,7 @@ CLOCKS = {
     ("pipeline/page_reader_layer_check.py", "check_pages"): TIMING,
     ("source/convert.py", "_convert"): TIMING,
     ("source/convert.py", "_finish"): TIMING,
+    ("source/convert.py", "_read_project"): ENDS_JOB,
     ("source/latexml.py", "convert"): ENDS_JOB,
 }
 _CLOCK_NAMES = {

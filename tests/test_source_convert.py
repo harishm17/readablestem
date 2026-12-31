@@ -437,11 +437,29 @@ OWN_STYLE = (
             },
             "read",
         ),
+        (  # a heading that only sets its spaces and fonts loses nothing
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "\\section{Notes for \\course.}\n"
+                "\\begin{claim}Light bends.\\end{claim}\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n\\renewcommand\\section{\\@startsection"
+                "{section}{1}{\\z@}{-3ex}{1ex}{\\normalfont\\large}}\n" + OWN_STYLE,
+            },
+            "read",
+        ),
         (  # a command that only a formula uses stays the question it always was
             {
                 "main.tex": "\\documentclass{article}\n\\usepackage{header}\n\\begin{document}\n"
                 "The speed is $\\speed$.\n\\end{document}\n",
                 "header.sty": OWN_STYLE,
+            },
+            "asked",
+        ),
+        (  # so does the first one of a row, which LaTeXML reads before it begins the formula
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{amsmath,header}\n"
+                "\\begin{document}\n\\begin{align}\\speed &= 1\\end{align}\n\\end{document}\n",
+                "header.sty": OWN_STYLE + "\\fancylayout\n",
             },
             "asked",
         ),
@@ -458,14 +476,30 @@ OWN_STYLE = (
                 "main.tex": "\\documentclass{lecture}\n\\title{Waves}\n"
                 "\\affiliation{Harbour College}\n\\begin{document}\n\\maketitle\n"
                 "Notes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\newcommand{\\affiliation}[1]{\\gdef\\@aff{#1}}\n"
+                "\\newcommand{\\maketitle}{\\@title\\par\\@aff}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # the same for an environment, a heading or an author line LaTeXML has its own of
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "Notes for \\course.\n\\begin{quote}Light bends.\\end{quote}\n\\end{document}\n",
                 "lecture.cls": "\\LoadClass{article}\n"
-                "\\newcommand{\\affiliation}[1]{\\gdef\\@aff{#1}}\n"
-                "\\renewcommand{\\maketitle}{\\@title\\par\\@aff}\n" + OWN_STYLE,
+                "\\renewenvironment{quote}{Not proved: }{}\n" + OWN_STYLE,
             },
             "source_unsupported_class",
         ),
     ],
-    ids=["commands_in_the_text", "a_command_in_a_formula", "slides", "a_title_page_of_its_own"],
+    ids=[
+        "commands_in_the_text",
+        "a_heading_of_its_own",
+        "a_command_in_a_formula",
+        "a_command_that_opens_a_row",
+        "slides",
+        "a_title_page_of_its_own",
+        "a_quote_of_its_own",
+    ],
 )
 def test_the_projects_own_style_file_is_read_when_the_job_would_stop_without_it(files, end):
     blob = envelope.wrap("zip", "p.zip", "main.tex", make_zip(files))

@@ -1,55 +1,63 @@
 # -*- mode: Perl -*-
 # The class and style files of the project itself (`header.sty`), which LaTeXML has no rules for and
-# leaves out. Read before the document (latexml --preload). Written for this project.
+# leaves out. Read before the document (latexml --preload), only in the run that `source/convert.py`
+# adds when the job would stop without them. Written for this project.
 #
-# `source/latexml.py` runs LaTeXML first without them, so that a document that needs none of them
-# comes out as it always did. That run ends here, with the exit code $AGAIN, at the first error
-# that stops the job (`source/report.py`), if such a file was left out before it. The next run has
-# the option `read`: LaTeXML reads them as TeX, like a file that `\input` names, in the same
-# sandbox. Two kinds of file end that run too. LaTeXML has no rules for slides: a class of the
-# project made from `beamer`. And it keeps its own `\maketitle`, which prints the title, author and
-# date it knows: what a `\maketitle` of the project prints beside them (`\affiliation{...}`) would
-# be missing from the page, and nothing would say so.
+# LaTeXML reads them as TeX, like a file that `\input` names, in the same sandbox. The run ends with
+# an error, and the job as it would have without it, in two cases. LaTeXML has no rules for slides: a
+# class of the project made from `beamer`. And it keeps its own `\maketitle`, `\section`, `\author`,
+# `abstract`, `quote` and others when a file defines them again: what only the project's prints
+# beside its text (`\affiliation{...}`) would be missing from the page, and nothing would say so.
+# That run ends where the document uses one.
 package LaTeXML::Package::Pool;
 use strict;
 use warnings;
 use LaTeXML::Package;
-use LaTeXML::Util::Pathname;
 use POSIX ();
 
-my $AGAIN = 77;
-my $read  = 0;
-DeclareOption('read', sub { $read = 1; return; });
-ProcessOptions();
+# Only files of the project: no other folder is searched.
+AssignValue(INCLUDE_STYLES  => 'searchpaths', 'global');
+AssignValue(INCLUDE_CLASSES => 'searchpaths', 'global');
 
-if ($read) {    # Only files of the project: no other folder is searched.
-  AssignValue(INCLUDE_STYLES  => 'searchpaths', 'global');
-  AssignValue(INCLUDE_CLASSES => 'searchpaths', 'global');
+# Whether a heading's new definition is `\@startsection` with a last argument, its style, of commands
+# alone (`{\large\bfseries}`): only spaces and fonts, so LaTeXML's heading lacks nothing.
+sub sets_type_only {
+  my ($definition) = @_;
+  my $body = $definition->getExpansion;
+  return unless ref $body eq 'LaTeXML::Core::Tokens';
+  my ($first, @rest) = $body->unlist;
+  my %kind  = (CC_CS, 'c', CC_BEGIN, '{', CC_END, '}', CC_SPACE, '');
+  my $shape = join('', map { $kind{ $_->getCatcode } // 'x' } @rest);
+  return $first && $first->toString eq '\@startsection' && $shape =~ /\{c*\}$/; }
+
+{
   no warnings 'redefine';
-  my $title   = 0;
   my $install = \&LaTeXML::Core::State::installDefinition;
   *LaTeXML::Core::State::installDefinition = sub {
-    my ($state, $definition) = @_;
-    $title = 1 if !$LaTeXML::Core::State::UNLOCKED && $definition->getCSName =~ /^\\\@?maketitle$/;
-    return &$install(@_); };
-  AtBeginDocument(sub {
-      POSIX::_exit($AGAIN) if LookupValue('beamer.cls.ltxml_loaded');
-      local $LaTeXML::Core::State::UNLOCKED = 1;
-      DefMacroI('\maketitle', undef, sub { POSIX::_exit($AGAIN); }, locked => 1) if $title;
-      return; }); }
-else {
-  no warnings 'redefine';
-  my $print = \&LaTeXML::Common::Error::_printline;
-  *LaTeXML::Common::Error::_printline = sub {
-    my ($message) = @_;
-    &$print($message);
-    return unless $message =~ /^\s*Error:(\w+):/;
-    # An unknown command in a formula is a question to the author, and a reference list that cannot be
-    # read is made again from its database: neither stops the job.
-    return if $1 eq 'undefined' && grep { $_ } @{ $STATE->{value}{IN_MATH} || [] };
-    return if $message =~ /\.bbl\b/;
-    my $paths = LookupValue('SEARCHPATHS') || [];
-    POSIX::_exit($AGAIN)
-      if grep { pathname_find($_, paths => $paths) } keys %{ $STATE->getStatus('missing') || {} };
-    return; }; }
+    my ($state, $definition, @scope) = @_;
+    &$install($state, $definition, @scope);
+    return
+      if $LaTeXML::Core::State::UNLOCKED || !$definition->isExpandable || sets_type_only($definition);
+    my $cs    = $definition->getCSName;
+    my $begin = '\begin{' . substr($cs, 1) . '}';
+    my @kept  = $state->lookupMeaning(T_CS($begin)) ? ($begin) : ();
+    push(@kept, $cs) if $state->lookupValue("$cs:locked") && $cs !~ /default$/;    # not fonts
+    push(@kept, '\maketitle') if $cs eq '\@maketitle';
+    local $LaTeXML::Core::State::UNLOCKED = 1;
+    DefMacroI(T_CS($_), undef, sub { POSIX::_exit(1); }) foreach @kept;
+    return; };
+}
+# LaTeXML's own two, but a name it keeps for itself goes on to `installDefinition`, as with `\def`.
+DefPrimitive('\newcommand OptionalMatch:* SkipSpaces DefToken [Number][]{}', sub {
+    my ($stomach, $star, $cs, $nargs, $opt, $body) = @_;
+    DefMacroI($cs, convertLaTeXArgs($nargs, $opt), $body)
+      if isDefinable($cs) || LookupValue(ToString($cs) . ':locked');
+    return; });
+DefPrimitive('\renewenvironment OptionalMatch:* {}[Number][]{}{}', sub {
+    my ($stomach, $star, $name, $nargs, $opt, $begin, $end) = @_;
+    $name = ToString(Expand($name));
+    DefMacroI(T_CS("\\$name"),    convertLaTeXArgs($nargs, $opt), $begin);
+    DefMacroI(T_CS("\\end$name"), undef,                          $end);
+    return; });
+AtBeginDocument(sub { POSIX::_exit(1) if LookupValue('beamer.cls.ltxml_loaded'); return; });
 1;

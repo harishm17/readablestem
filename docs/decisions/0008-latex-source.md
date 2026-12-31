@@ -93,14 +93,23 @@ ever converted with it, and a deck's PDF already converts. Beamer source is alwa
 ## Update 2026-12-30
 
 The class and style files of the project itself are read, as TeX and in the same sandbox, when the document would
-stop without them (`source/bindings/rstem-own-files.sty.ltxml`). LaTeXML first runs without them, so a document that
-converts without them comes out as before. That run ends at the first error that would stop the job, if a file of the
-project was left out before it, and a second run reads those files in the time that is left. Reading them always is
-worse: one project of the 162 tried converts only without its file.
+stop without them (`source/bindings/rstem-own-files.sty.ltxml`). The first run is the one there always was, and the
+stop rule (`source.report.stop`) reads it as before, so a document that converts without these files never gets to a
+second run. Only when the job would stop, and LaTeXML left out a file of the project, does it run again with those files,
+in the time that is left of the same limit. If that run does not get to its end, the job stops with the cause the first
+one found. Reading the files always is worse: one project of the 162 tried converts only without its file. Ending the
+first run early, at an error that would stop the job, needs a second list of such errors, and that list was wrong in two
+cases a review found.
 
 - A file that fails the scan (`source/lint.py`) is still left out. The rest gives a document nothing it could not do
   before: `\input{own.sty}` was always read.
-- A document that calls a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
+- A document that uses a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
   project's prints was missing from the page, and nothing said so (the affiliations or the title on 5 of 8 pages).
+  The same holds for the other commands and environments LaTeXML keeps when a file defines them again (`\section`,
+  `\author`, `\footnote`, `abstract`, `quote`), but not for a heading that only sets its spaces and fonts.
+  Not caught: words in `\@seccntformat`, `\@title` set without `\title`, `\thanks`, `\item`, the hooks of `titling`,
+  a `\@maketitle` changed by `\patchcmd`, and an environment LaTeXML knows that a class makes with `\newenvironment`.
+  Each would stop pages that lack nothing.
+- A file that a style file of the project reads with `\input` and that is not in the upload is not named. Most such
+  files belong to TeX itself and print nothing (`leqno.clo`, `glyphtounicode`).
 - A project class made from `beamer` is still refused.
-- When LaTeXML itself breaks on the file, the job stops with the cause it had before.

@@ -20,6 +20,7 @@ import os
 import shutil
 import time
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 
 from readablestem.core import sandbox
@@ -62,10 +63,6 @@ _NO_KPSEWHICH = {"LATEXML_KPSEWHICH": "no-kpsewhich"}
 _NO_PWD = r"-MCwd();BEGIN{no warnings; *Cwd::cwd=\&Cwd::getcwd}"
 _PERL = ["/usr/bin/perl", _NO_PWD]
 
-# The exit code of `bindings/rstem-own-files.sty.ltxml`: a class or style file of the project was
-# left out and the job would stop. LaTeXML itself ends with 0, or with 1 when it broke.
-_OWN_FILES = 77
-
 DOC_NAME = "doc.xhtml"
 XML_NAME = "doc.xml"
 # Where `convert` leaves them, relative to its `out` folder.
@@ -94,12 +91,6 @@ def ran_out_of_memory(out: Path) -> bool:
 def _list_unread(out: Path, project: Path) -> bool:
     """Whether LaTeXML reported an error in a compiled reference list."""
     return any(p.file.endswith(".bbl") for p in report.parse(out, project=project).problems)
-
-
-def _crashed(out: Path) -> bool:
-    """Whether LaTeXML's own program broke on a file (100 errors are no break: they are named)."""
-    said = (out / "latexml.out").read_bytes()
-    return any(not e.startswith(b"too_many_errors") for e in said.split(b"\nFatal:")[1:])
 
 
 def _dev_root() -> Path | None:
@@ -151,6 +142,9 @@ def convert(
     main: str,
     out: Path,
     databases: Mapping[str, bytes] | None = None,
+    *,
+    own_files: bool = False,
+    wall_s: int | None = None,
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
     the XHTML at `out/DOC_PATH`.
@@ -163,7 +157,11 @@ def convert(
     `databases`: the `.bib` files left out of `src` for the author's compiled reference list, by
     path. When LaTeXML reports an error in that list (commands of a bibliography package it has
     no code for, a `_` typed in a title), they are put back and the first step runs again, so
-    that LaTeXML makes the list itself. That is within the same budget: only while half is left."""
+    that LaTeXML makes the list itself. That is within the same budget: only while half is left.
+
+    `own_files`: also read the class and style files of the project that LaTeXML has no rules for
+    (`bindings/rstem-own-files.sty.ltxml`). `wall_s`: the budget, when it is not all of it."""
+    wall_s = LIMITS.wall_s if wall_s is None else wall_s
     xml_dir, html_dir = out / "xml", out / "html"
     xml_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
@@ -177,43 +175,32 @@ def convert(
     bindings = sandbox.where(BINDINGS, _BINDINGS_MOUNT)
     ro += ((COMPAT, _COMPAT_MOUNT), (BINDINGS, _BINDINGS_MOUNT))
 
-    def first_step(wall_s: int, own_files: str = "") -> sandbox.Outcome:
-        (xml_dir / XML_NAME).unlink(missing_ok=True)
-        return sandbox.run(
-            [
-                *prefix, "--nocomments", f"--path={work}", f"--path={bindings}",
-                f"--preload={compat_file}",  # what every source lacks (the file's header)
-                f"--preload={bindings}/rstem-equations.sty",
-                f"--preload={own_files}{bindings}/rstem-own-files.sty",
-                f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
-                f"{work}/{main}",
-            ],
-            ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work,
-            limits=dataclasses.replace(LIMITS, wall_s=wall_s), log=out / "latexml.out",
-        )  # fmt: skip
-
-    def left() -> int:
-        return LIMITS.wall_s - int(time.monotonic() - started)
-
-    own_files = ""
-    first = first_step(LIMITS.wall_s)
-    if first.returncode == _OWN_FILES and left() > 0:
-        said = (out / "latexml.out").read_bytes()
-        own_files = "[read]"
-        first = first_step(left(), own_files)
-        if first.returncode == _OWN_FILES or _crashed(out):  # the cause is the file, as before
-            (out / "latexml.out").write_bytes(said)
-            return sandbox.Outcome(1)
-    if databases and 2 * left() >= LIMITS.wall_s and _list_unread(out, src):
+    own = [f"--preload={bindings}/rstem-own-files.sty"] if own_files else []
+    first_step = partial(
+        sandbox.run,
+        [
+            *prefix, "--nocomments", f"--path={work}", f"--path={bindings}",
+            f"--preload={compat_file}",  # what every source lacks (the file's header)
+            f"--preload={bindings}/rstem-equations.sty", *own,
+            f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
+            f"{work}/{main}",
+        ],
+        ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work,
+        log=out / "latexml.out",
+    )  # fmt: skip
+    first = first_step(limits=dataclasses.replace(LIMITS, wall_s=wall_s))
+    left = wall_s - int(time.monotonic() - started)
+    if databases and 2 * left >= LIMITS.wall_s and _list_unread(out, src):
         for path, content in databases.items():
             (src / path).write_bytes(content)
-        first = first_step(left(), own_files)
+        (xml_dir / XML_NAME).unlink(missing_ok=True)
+        first = first_step(limits=dataclasses.replace(LIMITS, wall_s=left))
     # latexml exits 0 for "no obvious problems" and for warnings; 10 or more means fatal.
     if not first.ok or not (xml_dir / XML_NAME).is_file():
         return first if not first.ok else sandbox.Outcome(1)
 
     prefix, extra, tools = _program("latexmlpost")
-    remaining = max(5, LIMITS.wall_s - int(time.monotonic() - started))
+    remaining = max(5, wall_s - int(time.monotonic() - started))
     second_limits = dataclasses.replace(LIMITS, wall_s=remaining)
     html_out = sandbox.where(html_dir, "/out")
     xml_in = sandbox.where(xml_dir, "/xml")

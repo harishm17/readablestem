@@ -69,7 +69,7 @@ def convert(tmp_path: Path, body: str, *, preamble: str = "", limits=FAST, files
     out = tmp_path / "out"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(latexml, "LIMITS", limits)
-        outcome = latexml.convert(project, "main.tex", out)
+        outcome = latexml.convert(project, "main.tex", out, own_files=files is not None)
     text = ""
     for rel in (latexml.XML_PATH, latexml.DOC_PATH):
         path = out / rel
@@ -160,14 +160,10 @@ def test_the_network_is_not_reachable(tmp_path):
 # --------------------------------------------------------------------------- limits
 
 
-@pytest.mark.parametrize("own", [False, True], ids=["in the document", "in the project's own file"])
-def test_an_infinite_loop_hits_the_time_cap(tmp_path, own):
-    # The project's own file is read in a second run: the two share one cap.
+def test_an_infinite_loop_hits_the_time_cap(tmp_path):
     started = time.monotonic()
-    limits = sandbox.Limits(wall_s=6, cpu_s=60, memory_bytes=1_500_000_000)
-    loop = "\\def\\a{x\\a}"
-    files, preamble = ({"own.sty": loop}, "\\usepackage{own}") if own else ({}, loop)
-    outcome, _, _ = convert(tmp_path, "\\a", preamble=preamble, limits=limits, files=files)
+    limits = sandbox.Limits(wall_s=4, cpu_s=60, memory_bytes=1_500_000_000)
+    outcome, _, _ = convert(tmp_path, "\\def\\a{x\\a}\\a", limits=limits)
     assert outcome.timed_out and not outcome.ok
     assert time.monotonic() - started < 40
 
@@ -210,3 +206,13 @@ def failure(blob: bytes) -> str:
 def test_a_job_that_never_ends_fails_with_the_timeout_code(monkeypatch):
     monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=4, cpu_s=60))
     assert failure(job({"main.tex": document("\\def\\a{x\\a}\\a")})) == "source_timeout"
+
+
+def test_a_loop_in_the_projects_own_file_ends_in_time_with_the_cause_found_without_it(monkeypatch):
+    # The run without the file and the run with it share one time cap.
+    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=8, cpu_s=60))
+    started = time.monotonic()
+    main = document("It \\own.", "\\usepackage{own}")
+    own = "\\newcommand{\\own}{\\def\\a{x\\a}\\a}"
+    assert failure(job({"main.tex": main, "own.sty": own})) == "source_unsupported_package"
+    assert time.monotonic() - started < 40

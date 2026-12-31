@@ -185,6 +185,16 @@ def parse(
     return report
 
 
+def leaves_out_own_files(out: Path, project: Path, main: str) -> bool:
+    """Whether the run whose messages are in `out` found no rules for a class or package that is a
+    file of the project, and so left that file out."""
+    said = _read(out / "latexml.out")
+    names = {name for _, name in _BINDING.findall(said)} | set(_RAW.findall(said))
+    own = {p.relative_to(project) for x in ("cls", "sty") for p in project.rglob(f"*.{x}")}
+    folders = (Path(), Path(main).parent)  # where LaTeXML looks for them
+    return any(f / f"{n}.{x}" in own for n in names for x in ("cls", "sty") for f in folders)
+
+
 def _undecoded(lines: list[bytes], line: int, *, bib: bool) -> int | None:
     """The line of `lines` whose letters LaTeXML lost, or None when they stand in a comment. Where
     it reads whole lines (verbatim text, a listing, a `.bib` file) it names the line before; there
