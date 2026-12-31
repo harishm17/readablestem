@@ -9,7 +9,7 @@
 {% if state.key != "stopping" %}{% include "_job_progress.html" %}{% endif %}
 {% if part_read|default("") and state.key != "stopping" %}<p id="part-read-note">{{ part_read }}</p>{% endif %}
 {# It may wait longer than it is kept: when it is deleted, and the way to keep it. #}
-{% if job.status == "queued" %}{% include "_job_retention.html" %}{% endif %}
+{% if job.is_owner and job.status == "queued" %}{% include "_job_retention.html" %}{% endif %}
 {# How long it has been, outside the live region (`_wait_note.html`). #}
 {% if job.waiting_since and state.key != "stopping" %}
 {% with wait_lead = "Waiting for" if state.tone == "waiting" else "Converting for", wait_tail = "", wait_text = job.waited_text, wait_since = job.waiting_since.isoformat(), wait_slow_after = job.slow_after_s, wait_slow = job.slow, wait_live = true %}

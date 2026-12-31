@@ -188,6 +188,10 @@ open, the review says the time under each one to the owner of a document kept fo
 and every sentence about them are in `web/retention.py`; the deletion itself is in operations.md,
 "Retention".
 
+The time runs from the upload while a document waits, so one that waits for the next day's money can
+be deleted before it is converted. Its page then says when, and offers "Keep for 7 days", as does
+the page of its upload for all its documents.
+
 ### Scanned and handwritten pages
 
 With `FEATURE_IMAGE_PAGES` on, a page without text of its own is read from its picture. The upload
@@ -260,7 +264,9 @@ files share one time budget for the checks; the ones not reached are named and c
 `/app/batch/{id}` shows one row for each file of an upload, in the order sent, with its state as it
 is now. It polls while anything is unfinished, says the counts in a live region when they change,
 and offers "Download all" when nothing is waiting. Above the rows it names the first document that
-stopped, says how many did, and links to its page. The file names are document text, so the row
+stopped, says how many did, and links to its page. When documents may wait for the next day, it says
+when they are deleted and offers "Keep for 7 days" for all of them
+(`POST /app/batch/{id}/keep`). The file names are document text, so the row
 behind the page goes after an hour; the documents stay in My documents.
 
 ### Large files in parts
