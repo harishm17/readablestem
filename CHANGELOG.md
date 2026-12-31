@@ -157,6 +157,11 @@
   behind the LaTeX file for that: it converts beside the PDF. One LaTeX file converts at a time, and a longer one alone.
 - PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
   for their number, no longer as an upload that “did not arrive complete”.
+- The first look at a draft after an answer or a correction takes a third of the time (100 pages: 2.4 to 0.8 s on the
+  server). It also made the student file, which nobody sees while questions are open. That file is now made for the job
+  page, whose first view after such a draft takes longer instead, or once the last question is answered.
+- The next question of a long document appears a little sooner (100 pages: 320 to 235 ms on the server). The names of all
+  its items were made again for each line of the page that holds an equation.
 - Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
   page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
   headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels

@@ -1440,7 +1440,7 @@ class SplitBuilder:
     def first_words(self, element: Element, fix: Fix | None) -> str:
         """The first words of an item that has text (a line, a caption, an equation's own
         characters in the PDF), for the notes on a page."""
-        text = friendly_text(self.result, element, fix) or element.caption or ""
+        text = friendly_text(self.result, element, fix, self.labels) or element.caption or ""
         return _shorten(" ".join(text.split()))
 
     def page_texts(self, index: int) -> list[Element]:
@@ -1452,7 +1452,7 @@ class SplitBuilder:
 
     def text_line(self, element: Element, *, current: bool = False) -> TextLine:
         fix = self.first_fix.get(element.id)
-        text = friendly_text(self.result, element, fix)
+        text = friendly_text(self.result, element, fix, self.labels)
         shown = " ".join(text.split())
         if len(shown) > LINE_CHARS:
             shown = shown[:LINE_CHARS].rsplit(" ", 1)[0] + "…"
@@ -1477,7 +1477,7 @@ class SplitBuilder:
         editor = TextEditor(
             element_id=element.id,
             label=line.label,
-            text=friendly_text(self.result, element, fix),
+            text=friendly_text(self.result, element, fix, self.labels),
             code=element.preformatted,
             role=element.role,
             can_set_role=not page_edits.role_blocked(self.result, element),

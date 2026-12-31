@@ -32,6 +32,7 @@ from readablestem.core import uid
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import (
     assemble,
+    checked,
     export_canvas,
     export_cartridge,
     export_docx,
@@ -94,6 +95,20 @@ def _out_of_date(job: Job) -> bool:
     if job.html_stale:
         return True
     return job.has_html and (job.html_version or 0) < assemble.RENDER_VERSION
+
+
+class FileNeeded(Exception):
+    """A draft cannot be shown without the student file (`_can_wait`): make it after all."""
+
+
+def _can_wait(job: Job) -> bool:
+    """Only a review write left the student file out of date, so a draft can be made without it: a
+    draft is drawn from the stored result, and its pictures come from the file as it was. Another
+    renderer's file, or one with no record of its pictures, is made again first, once, or each
+    draft would encode every picture. So is one that nobody has decided anything since
+    (`Job.file_current`): when it cannot be made again it is served as it is (`_made_again`)."""
+    current_renderer = job.html_version == assemble.RENDER_VERSION
+    return bool(not job.file_current and job.pictures and current_renderer)
 
 
 # A render that finds the document changed under it (a review write, a new title, a new
@@ -212,6 +227,8 @@ def current_file[T](
     user: CurrentUser,
     allow: Callable[[Job, str], output.ExportState],
     read: Callable[[Job, output.ExportState], T],
+    *,
+    draft_alone: bool = False,
 ) -> CurrentFile[T]:
     """The one way a route takes a finished document: brought up to date, allowed, and read,
     all from one version of it.
@@ -222,6 +239,11 @@ def current_file[T](
     draft banner, the file's name, the open count, the confirm token and the person's right are
     all of the version served. `read(job, state)` takes what the route needs of it; it may
     render (`served_html`) but not write.
+
+    `draft_alone`: `read` takes nothing but the page (`served_html`, `served_page`). A draft's page
+    is not the student file, so the file is then left out of date while questions are open
+    (`_can_wait`), and made for the job page, which lists its checks, or when the last question is
+    answered: at 100 pages it is more than half of the wait for a draft.
 
     A review write changes the stored result and only marks the file out of date
     (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for the
@@ -255,11 +277,15 @@ def current_file[T](
         session.info[drawing.KEEPS_ROW] = last
         job, state = asked(lock=last)
         try:
-            if job.status == JobStatus.DONE and _out_of_date(job):
+            left = draft_alone and state.draft and not last and _can_wait(job)
+            if job.status == JobStatus.DONE and _out_of_date(job) and not left:
                 if not _remade(ctx, session, job, asked):
                     continue
                 state = allowed(job)
             taken = read(job, state)
+        except FileNeeded:  # never on the last try, which makes the file
+            draft_alone = False
+            continue
         except ObjectDeletedError:  # deleted while it waited to be drawn: `job_access` says so
             continue
         if last or _unchanged(session, job):
@@ -278,7 +304,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     the like), marked as a draft, and not stored: those sentences are written to the person
     who checks the file, so no stored page, student file or export of one holds them. If the
     page cannot be made again the stored one is served, marked, which has fewer notes and
-    no other difference.
+    no other difference; one that is out of date is made again for that (`FileNeeded`).
 
     A draft is made once for each version and kept in memory for a few minutes (`web.drafts`),
     by all it is made from: the row's versions (`output.moves`), the renderer's, the count in its
@@ -336,7 +362,12 @@ def _draft[T](
         checked_on = last_decision(session, job)
 
         def make() -> str:
-            return output.marked(_drawn(session, job, checked_on, CHECKER)[0], state)
+            html, result = _drawn(session, job, checked_on, CHECKER)
+            # The render can open or close a question (`decoration.settle`). The banner and the
+            # gate count those of the stored result, so that is stored first.
+            if _can_wait(job) and checked.open_required(result.fixes) != state.open_decisions:
+                raise FileNeeded
+            return output.marked(html, state)
 
         with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
@@ -351,9 +382,11 @@ def _draft[T](
             if session.info.get(drawing.KEEPS_ROW):
                 return whole(make())
             return kept(made_from, make)
-    except (SATimeoutError, ObjectDeletedError):
+    except (SATimeoutError, ObjectDeletedError, FileNeeded):
         raise
     except Exception as exc:
+        if _can_wait(job):  # the stored page is of an earlier version: never served
+            raise FileNeeded from exc
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
     return whole(output.marked(job.html or "", state))
 
@@ -438,7 +471,13 @@ def download(request: Request, job_id: str, user: UserDep) -> Response:
             name = output.file_name(download_filename(job.filename, title, job.id), state)
             return head_reply("text/html; charset=utf-8", name)
         job, state, html = current_file(
-            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+            ctx,
+            session,
+            job_id,
+            user,
+            allow,
+            lambda job, st: served_html(ctx, session, job, st),
+            draft_alone=True,
         )
         title = documents.document_title(job).text
         name = output.file_name(download_filename(job.filename, title, job.id), state)
@@ -698,7 +737,13 @@ def _canvas_source(
             base = download_filename(job.filename, title, job.id).removesuffix(".html")
             return "", title, job.id, base, state, 0
         job, state, html = current_file(
-            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+            ctx,
+            session,
+            job_id,
+            user,
+            allow,
+            lambda job, st: served_html(ctx, session, job, st),
+            draft_alone=True,
         )
         title = documents.document_title(job).text
         base = download_filename(job.filename, title, job.id).removesuffix(".html")
@@ -751,6 +796,7 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
             user,
             output.shown,
             lambda job, state: (_page_apart if where else served_html)(ctx, session, job, state),
+            draft_alone=True,
         )
         if output.may_take_draft(role_of(session, job, user) or VIEW):
             job.seen()
@@ -888,7 +934,7 @@ def preview(
         return served_page(ctx, session, job, state, page - 1)
 
     with session_scope(ctx.factory) as session:
-        html = current_file(ctx, session, job_id, user, output.shown, read).taken
+        html = current_file(ctx, session, job_id, user, output.shown, read, draft_alone=True).taken
     if isinstance(html, str):
         html = opening(html, PREVIEW_CHARACTERS)
     return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
