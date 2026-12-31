@@ -18,17 +18,20 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from datetime import timedelta
 from pathlib import Path
 
 import pymupdf
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import TagFacts
+from readablestem.core.types import StepFacts, TagFacts
+from readablestem.core.untrusted import validator
 from readablestem.models import make_vision_client
 from readablestem.models.base import VisionRequest
 from readablestem.models.question import question_key
@@ -40,6 +43,7 @@ from readablestem.web.isolated_convert import (
     ConversionCrashed,
     ConversionOom,
     ConversionTimeout,
+    ConversionTooLarge,
     ConversionUnavailable,
     _Conversion,
     _Protocol,
@@ -279,6 +283,53 @@ def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
             b"%PDF-1.4", settings=settings, client=client, progress=lambda *_: None, limit_s=60
         )
     assert spawned.all_gone()
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="reads /proc")
+def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned, monkeypatch):
+    """An error was kept for every wrong item, in the web process."""
+    sends = (
+        "import socket, sys\n"
+        "from readablestem.web import conversion_child as protocol\n"
+        "result = {'pipeline_version': 'x', 'elements': [{}] * int(sys.argv[2]),\n"
+        "          'title': ',' * int(sys.argv[4]), 'stats':\n"
+        "          {'pages': 1, 'cost_usd': 0, 'latency_ms': 0, 'model_calls': 0}}\n"
+        "facts = {'calls': [{}] * int(sys.argv[3])}\n"
+        "last = {'op': 'done', 'crops': 0, 'result': result, 'facts': facts}\n"
+        "protocol.write_frame(socket.socket(fileno=int(sys.argv[1])), protocol.encode(last))\n"
+    )
+    settings = offline_settings()
+    client, _ = offline_client(settings)
+
+    def most_memory() -> int:
+        status = Path("/proc/self/status").read_text()
+        return int(re.search(r"VmHWM:\s+(\d+) kB", status)[1]) // 1024  # type: ignore[index]
+
+    many = isolated_convert.MAX_JSON_CONTAINERS
+    for elements, calls, commas, error in (
+        (350_000, 0, 0, ConversionCrashed),
+        (0, 350_000, 0, ConversionCrashed),
+        (many, 0, 0, ConversionTooLarge),
+        (0, 0, 4 * many, None),  # a long text is no reason to refuse a result
+    ):
+        command = [sys.executable, "-c", sends]
+        monkeypatch.setattr(
+            isolated_convert,
+            "child_command",
+            lambda fd, *_, n=(elements, calls, commas): [*command, str(fd), *map(str, n)],  # noqa: B023
+        )
+        before = most_memory()
+        with pytest.raises(error) if error else nullcontext():
+            convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
+        assert most_memory() - before < 100
+    assert spawned.all_gone()
+
+    def errors(wrong: int) -> int:
+        with pytest.raises(ValidationError) as refused:
+            validator(StepFacts).validate_python({"calls": [{}] * wrong})
+        return refused.value.error_count()
+
+    assert errors(9) == errors(1)  # also where an earlier test took more memory
 
 
 def test_a_child_that_cannot_run_is_the_services_fault_and_not_the_files(spawned, monkeypatch):
@@ -780,6 +831,7 @@ def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
         b'{"op": "format_disk"}',
         b'{"op": "progress", "id": 1, "done": "1", "total": 2}',
         b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
+        b'{"op": "stage", "id": 1, "event": {"stage": "pages"}}' + b" " * 2**22,  # kept, so small
         b'{"op": "done", "result": {}, "crops": 0}',
         b'{"op": "done", "result": {}, "crops": 1}',
         b'{"op": "crops", "ids": ["a"]}',

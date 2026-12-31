@@ -149,8 +149,10 @@ without Landlock or seccomp starts these children unconfined, and `ops sandbox-p
 The conversion child has no key, no database address and no token. It asks the parent for model requests
 over a socket, and the parent checks each one: only configured models, only the steps' own answer formats,
 bounded sizes, all under the document's spend caps. The parent reads JSON and bytes and never unpickles
-what a child sent. So a file that takes over its child can spend that document's allowance and spoil that
-document's result. It cannot leave a false answer for a later document: the web process keeps the model's
+what a child sent. One message holds at most 64 MB of JSON and 1 million lists and objects (`MAX_JSON_BYTES`,
+`MAX_JSON_CONTAINERS`), counted before it is read, and its check ends at the first wrong item of a list
+(`core/untrusted.py`). Validate what a child sent with that module, not with `model_validate`. So a file
+that takes over its child can spend that document's allowance and spoil that document's result. It cannot leave a false answer for a later document: the web process keeps the model's
 own answer, under a key it works out itself from the request it sent (`isolated_convert._hold_answer`), and the
 child says only which question's answer to keep or to drop.
 

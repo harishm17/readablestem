@@ -97,6 +97,7 @@ from readablestem.core.types import (
     StepFacts,
     TagFacts,
 )
+from readablestem.core.untrusted import validator
 from readablestem.source import envelope as source_envelope
 from readablestem.web import conversion_child as protocol
 from readablestem.web.fair_queue import FULL_DOCUMENTS
@@ -147,10 +148,16 @@ HELD_BYTES = protocol.MAX_FRAME_BYTES
 # production's 8 GB with the other uses of this process (0.9 GB): docs/deploy-railway.md,
 # "Memory, CPU and request size".
 MAX_KEPT_BYTES = 400 * 1024 * 1024
-# The most the JSON of one message may be, where the page in it only names its pictures. Hostile
-# JSON takes about 27 times its size once read (nothing but brackets, measured), so this much
-# takes 1.7 GB, less than the largest honest result does (above).
+# The most the JSON of one message may be, where the page in it only names its pictures.
 MAX_JSON_BYTES = 64 * 1024 * 1024
+# The most lists and objects it may hold, counted by their opening brackets (`_containers`): these
+# are what JSON takes its memory for once read, up to 1,050 bytes each (small right objects,
+# measured). This many take 1.5 GB with the rest of the 64 MB in names and texts, and about twice
+# that while the result is stored. Results dense with formulas or tables have at most 0.85 million
+# in 64 MB, so an honest one meets the limit in bytes first.
+MAX_JSON_CONTAINERS = 1_000_000
+# The same for one progress event: the worker keeps the latest of each stage until the job ends.
+MAX_EVENT_JSON_BYTES = 4 * 1024 * 1024
 # The modules whose pydantic models are what a step asks a model for.
 _SCHEMA_MODULES = frozenset(
     f"readablestem.pipeline.{name}"
@@ -186,7 +193,7 @@ def _source_detail(raw: object) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     items = []
-    for item in raw.get("items") or []:
+    for item in (raw.get("items") or [])[:MAX_DETAIL_ITEMS]:
         if not isinstance(item, dict):
             continue
         line = item.get("line")
@@ -199,7 +206,7 @@ def _source_detail(raw: object) -> dict[str, Any] | None:
         )
     more = raw.get("more")
     detail: dict[str, Any] = {
-        "items": items[:MAX_DETAIL_ITEMS],
+        "items": items,
         "more": more if isinstance(more, int) and not isinstance(more, bool) and more > 0 else 0,
     }
     for key in ("class", "package", "origin", "character", "limit", "kind"):
@@ -304,9 +311,14 @@ def _number(value: Any) -> bool:
 
 def _valid[M: BaseModel](model: type[M], data: Any) -> M:
     try:
-        return model.model_validate(data)
+        return validator(model).validate_python(data)
     except ValueError:  # pydantic's ValidationError
         raise _Protocol(model.__name__) from None
+
+
+def _containers(data: bytearray) -> int:
+    """How many lists and objects this JSON holds, never fewer: a bracket in a text counts too."""
+    return data.count(b"[") + data.count(b"{")
 
 
 def _question_key(value: Any) -> str:
@@ -836,6 +848,8 @@ class _Conversion:
         """One frame of the child. Returns the output for the last one; raises what ended
         the conversion. Raises `_Protocol` for anything malformed: only the reading of the
         frame is covered by that, not what the callbacks do with it."""
+        if _containers(parts[0]) > MAX_JSON_CONTAINERS:
+            raise self._too_large()
         try:
             header = json.loads(parts[0])
             blobs = [bytes(p) for p in parts[1:]]
@@ -860,6 +874,8 @@ class _Conversion:
                 raise _Protocol("progress")
             return lambda: self._progressed(done, total, ident)
         if op == "stage":
+            if json_bytes > MAX_EVENT_JSON_BYTES:
+                raise _Protocol("stage")
             event, ident = _valid(ProgressEvent, header["event"]), header["id"]
             return lambda: self._staged(event, ident)
         if op == "cache_answer":
@@ -1115,9 +1131,13 @@ class _Conversion:
             raise _Protocol("crops")
         try:
             return ConversionOutput(
-                result=DocumentResult.model_validate(header["result"]),
+                result=validator(DocumentResult).validate_python(header["result"]),
                 crops=self.crops,
-                facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
+                facts=(
+                    validator(StepFacts).validate_python(facts)
+                    if (facts := header.get("facts"))
+                    else None
+                ),
                 turned_pdf=self.turned_pdf,
             )
         except ValueError:  # pydantic's ValidationError

@@ -294,7 +294,7 @@ on cancellation and at shutdown.
 | `conversion_unavailable`, with `conversion_child_unavailable` or `conversion_child_check_failed` | The child cannot run at all: an import, a library, the table models at `TABLE_MODEL_DIR`. Every document fails until it is fixed. Check the image, then redeploy |
 | `conversion_unavailable`, with `conversion_child_link_failed` | The worker and the child did not understand each other. If it repeats they run different code: redeploy |
 | `conversion_child_retry` | Killed once and run again. Many mean the service is short of memory: give the service more, not the child |
-| `result_too_large`, with `conversion_child_frame_refused` | The answer was over 400 MB, 128 MB in one message or 64 MB of JSON: usually very many full-page pictures. The owner is told to split the file |
+| `result_too_large`, with `conversion_child_frame_refused` | The answer was over 400 MB, 128 MB in one message, or 64 MB or 1 million lists and objects of JSON: usually very many full-page pictures. The owner is told to split the file |
 | `conversion_child_protocol` | The child sent something that is not the protocol, or did not read its answers. **Repeated on one account, treat it as an attack** ([security.md](security.md), "Every parser runs in a confined child") |
 | `conversion_child_read_failed` | The link broke. The next line says how the document ended |
 | `timeout`, `conversion_child_timeout` | The time limit. `conversion_child_died signal=24` is the limit on processor time |
