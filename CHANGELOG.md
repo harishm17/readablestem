@@ -183,6 +183,8 @@
   next day's money. It has them from the moment it is converted, or its conversion stops. One that still waits 7 days after
   its upload is deleted. A time that a person chose does not change, and neither do documents uploaded before. The
   privacy page states the change until then, and the pages that say “24 hours” say it from that day.
+- When the database restarts or drops a connection during a conversion, the pages being read at that moment are read all
+  the same, and answers that were paid for are kept and counted. A break of 5 seconds left 14 of 20 pages as pictures.
 - A form sent again after the server or the database stopped in the middle is answered in at most 40 seconds, with a
   notice to check whether it was saved. The person waited five minutes and was told that the first click was still being
   saved. An upload of several files that was cut off this way no longer stores its first files a second time.

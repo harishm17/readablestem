@@ -9,13 +9,15 @@ unaffected.
 from __future__ import annotations
 
 import os
+import socket
+import threading
 import uuid
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 
 from fixtures.ops.seed import (
@@ -29,6 +31,7 @@ from fixtures.ops.seed import (
 from readablestem.ops import retention
 from readablestem.ops.retention import PurgeStats, purge_expired
 from readablestem.web import db
+from readablestem.web.spend import DbSpendGuard
 
 pytestmark = pytest.mark.postgres
 
@@ -108,3 +111,50 @@ def test_purge_cascades_and_counts_reviews_on_postgres(factory, monkeypatch):
         assert s.query(db.Blob).count() == 1
         assert s.query(db.ReviewEdit).count() == 0
         assert aggregate_rows(s) == expected
+
+
+def test_a_settlement_whose_commit_outlives_its_connection_is_counted_once(factory):
+    """The connection is lost while the server still works on the commit: the second try begins
+    before the first is saved, and counted the call's cost again."""
+    engine = factory.kw["bind"]
+    guard = DbSpendGuard(factory, 1.0)
+    held = guard.reserve(0.2)
+    with engine.begin() as conn:  # a commit that takes a second and a half, once
+        for statement in (
+            "CREATE TABLE slow AS SELECT 1 AS x",
+            "CREATE FUNCTION wait_once() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+            "IF EXISTS (SELECT 1 FROM slow) THEN PERFORM pg_sleep(1.5); END IF; "
+            "RETURN NULL; END $$",
+            "CREATE CONSTRAINT TRIGGER slow_commit AFTER DELETE ON spend_holds "
+            "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION wait_once()",
+        ):
+            conn.execute(text(statement))
+    cuts: list[threading.Timer] = []
+
+    def cut(conn) -> None:
+        if cuts:
+            return
+        lost = socket.socket(fileno=os.dup(conn.connection.driver_connection.fileno()))
+
+        def later() -> None:
+            with lost, engine.connect() as other:
+                other.execution_options(isolation_level="AUTOCOMMIT").execute(
+                    text("DELETE FROM slow")
+                )
+                lost.shutdown(socket.SHUT_RDWR)
+
+        cuts.append(threading.Timer(0.3, later))
+        cuts[0].start()
+
+    event.listen(engine, "commit", cut)
+    try:
+        guard.settle(held, 0.05)
+    finally:
+        event.remove(engine, "commit", cut)
+        cuts[0].join()
+        with engine.begin() as conn:
+            conn.execute(text("DROP TRIGGER slow_commit ON spend_holds"))
+            conn.execute(text("DROP FUNCTION wait_once"))
+            conn.execute(text("DROP TABLE slow"))
+    books = guard.snapshot()
+    assert (books.spent_usd, books.held_usd) == (pytest.approx(0.05), 0)

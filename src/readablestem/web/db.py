@@ -16,6 +16,8 @@ a time), content-free by construction: no column can hold text from a document.
 
 from __future__ import annotations
 
+import logging
+import time
 import uuid
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
@@ -44,6 +46,8 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -56,6 +60,9 @@ from sqlalchemy.orm import (
 from sqlalchemy.util import LRUCache
 
 from readablestem.core import structure_move
+from readablestem.web.logsafe import log_exception
+
+logger = logging.getLogger(__name__)
 
 
 def utcnow() -> datetime:
@@ -1049,6 +1056,41 @@ def session_scope(factory: sessionmaker[Session]) -> Generator[Session]:
         raise
     finally:
         session.close()
+
+
+# How long `write_through` goes on trying: a restart of the database takes seconds.
+AWAY_S = 60.0
+
+
+def write_through[T](
+    factory: sessionmaker[Session],
+    work: Callable[[Session, bool], T],
+    *,
+    repeat_unsure: bool = True,
+) -> T:
+    """`work(session, maybe_saved)` in a transaction of its own, tried again for a minute while the
+    database cannot be reached. For what a conversion writes around a model call: a connection
+    lost for a second there cost the page, and an answer that was paid for.
+
+    A connection lost in the commit leaves open whether it was saved. The next try is then told
+    (`maybe_saved`); with `repeat_unsure=False` there is none, for a write that cannot tell and
+    must not be made twice."""
+    ends, delay, maybe_saved = time.monotonic() + AWAY_S, 0.5, False
+    while True:
+        written = False
+        try:
+            with session_scope(factory) as session:
+                result = work(session, maybe_saved)
+                written = True
+            return result
+        except (OperationalError, InterfaceError, SATimeoutError) as exc:
+            if time.monotonic() > ends or (written and not repeat_unsure):
+                raise
+            if delay == 0.5:  # once for each write
+                log_exception(logger, "database_write_again", exc)
+        maybe_saved = maybe_saved or written
+        time.sleep(delay)
+        delay = min(2 * delay, 8.0)
 
 
 @contextmanager
