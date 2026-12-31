@@ -929,7 +929,8 @@ class _Conversion:
         def run() -> None:
             try:
                 with _TURNS.one(self.number, max(1, self.concurrency)):
-                    self._model(ident, ask)
+                    if not self.closed.is_set():  # (the child ended while this one waited)
+                        self._model(ident, ask)
             finally:
                 with self.flight_lock:
                     self.in_flight -= 1

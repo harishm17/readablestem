@@ -726,10 +726,18 @@ def test_a_child_flooding_the_parent_with_requests_is_refused_and_leaves_the_oth
                 c._handle(frame)
             with pytest.raises(_Protocol, match="flood"):
                 c._handle(frame)
-        time.sleep(0.3)
-        assert out == [0, 1]
+        until = time.monotonic() + 10
+        while len(out) < 2 and time.monotonic() < until:
+            time.sleep(0.02)
+        time.sleep(0.3)  # whoever else may ask has
+        assert sorted(out) == [0, 1]
+        children[2].reap()  # what still waited for a turn is not asked for a child that is gone
     finally:
         release.set()
+    until = time.monotonic() + 10
+    while any(c.in_flight for c in children) and time.monotonic() < until:
+        time.sleep(0.02)
+    assert [out.count(number) for number in range(3)] == [4, 4, 0]
 
 
 def test_no_more_is_read_of_a_child_than_fits_beside_what_the_model_is_being_asked(monkeypatch):
