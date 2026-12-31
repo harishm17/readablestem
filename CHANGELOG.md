@@ -215,6 +215,8 @@
   after the other, and a Word file read directly still converts alone.
 - A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
   it. It used to fail.
+- “Shrink large pictures first” works for files with plots from matplotlib and other Type 3 fonts. Their check never came
+  to an end, so after half a minute the part was refused as too slow, however often it was tried.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

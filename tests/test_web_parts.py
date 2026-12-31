@@ -49,14 +49,30 @@ def web(tmp_path):
 
 
 def heavy_pdf(pages: int = 3, megabytes: float = 1.5) -> bytes:
-    """A few pages, each with a picture of random noise that does not compress."""
+    """A few pages, each with a picture of random noise that does not compress, and a letter in a
+    Type 3 font, which is how matplotlib labels a plot."""
     doc = pymupdf.open()
+    glyph, font, label = (doc.get_new_xref() for _ in range(3))
+    doc.update_object(glyph, "<<>>")
+    doc.update_stream(glyph, b"600 0 0 0 500 700 d1 0 0 500 700 re f")
+    doc.update_object(
+        font,
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 500 700]"
+        " /FirstChar 97 /LastChar 97 /Widths [600] /Encoding << /Differences [97 /a] >>"
+        f" /CharProcs << /a {glyph} 0 R >> >>",
+    )
+    doc.update_object(label, "<<>>")
+    doc.update_stream(label, b"BT /T3 12 Tf 72 100 Td (a) Tj ET")
     side = int((megabytes * 1_000_000 / pages / 3) ** 0.5)
     for n in range(pages):
         page = doc.new_page()
         page.insert_text((72, 72), f"Heavy page {n + 1}")
         pix = pymupdf.Pixmap(pymupdf.csRGB, side, side, os.urandom(side * side * 3), False)
         page.insert_image(pymupdf.Rect(72, 100, 540, 500), pixmap=pix)
+        resources = int(doc.xref_get_key(page.xref, "Resources")[1].split()[0])
+        doc.xref_set_key(resources, "Font/T3", f"{font} 0 R")
+        contents = " ".join(f"{x} 0 R" for x in [*page.get_contents(), label])
+        doc.xref_set_key(page.xref, "Contents", f"[{contents}]")
     data = doc.tobytes(deflate=True)
     doc.close()
     return data
@@ -191,7 +207,7 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
         )
     assert len(stored) < 1_000_000 < len(data)
     doc = pymupdf.open(stream=stored, filetype="pdf")
-    assert [p.get_text().strip() for p in doc] == ["Heavy page 1", "Heavy page 2"]
+    assert [p.get_text().split() for p in doc] == [["Heavy", "page", n, "a"] for n in "12"]
 
 
 # --------------------------------------------------------------------------- access, retention

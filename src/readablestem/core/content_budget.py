@@ -12,7 +12,8 @@ What is counted is what MuPDF interprets when it draws a page: the page's conten
 patterns, the glyph procedures of Type3 fonts and the appearance streams of annotations,
 followed through their own resources. A stream drawn twice on a page counts once for that
 page, and a stream shared by several pages counts once for the document. Forms that draw
-each other in a loop are followed once.
+each other in a loop are followed once, and so are fonts that name themselves: MuPDF gives a
+Type3 font that has no resources of its own such a list when it rewrites a file's pictures.
 
 Each stream is read through MuPDF's own decoders (`pdf_open_stream_number`: every filter
 MuPDF knows, chains of them, an encrypted file's decryption) and its output is skipped in
@@ -164,7 +165,20 @@ def _drawn(mu, page) -> Iterator[int]:
     """The object numbers of every stream drawing the page draws, each once: its content
     streams, its annotations' appearances, then what they draw (module docstring)."""
     seen: set[int] = set()
-    walked: set[int] = set()  # indirect resource dictionaries already followed
+    walked: set[int] = set()  # indirect dictionaries already followed
+
+    def new(dictionary) -> bool:
+        """Whether `dictionary` is one to follow. Every loop in a file goes through an indirect
+        object: a Type3 font may name itself among the fonts of its own resources."""
+        if not mu.pdf_is_dict(dictionary):
+            return False
+        number = mu.pdf_to_num(dictionary)  # 0: a direct one
+        if number in walked:
+            return False
+        if number:
+            walked.add(number)
+        return True
+
     todo: list = [mu.pdf_dict_get_inheritable(page, mu.PdfObj(mu.PDF_ENUM_NAME_Resources))]
     for number in _streams(mu, mu.pdf_dict_gets(page, "Contents")):
         if number not in seen:
@@ -191,18 +205,14 @@ def _drawn(mu, page) -> Iterator[int]:
         if not todo:
             break
         resources = todo.pop()
-        if not mu.pdf_is_dict(resources):
+        if not new(resources):
             continue
-        if mu.pdf_is_indirect(resources):
-            key = mu.pdf_to_num(resources)
-            if key in walked:
-                continue
-            walked.add(key)
         for item in _values(mu, mu.pdf_dict_gets(resources, "XObject")):
             if mu.pdf_to_name(mu.pdf_dict_gets(item, "Subtype")) == "Form":  # not an image
                 drawn.append(item)
         drawn.extend(_values(mu, mu.pdf_dict_gets(resources, "Pattern")))  # tiling ones
-        for font in _values(mu, mu.pdf_dict_gets(resources, "Font")):
+        fonts = mu.pdf_dict_gets(resources, "Font")
+        for font in filter(new, _values(mu, fonts) if new(fonts) else []):
             if mu.pdf_to_name(mu.pdf_dict_gets(font, "Subtype")) == "Type3":
                 drawn.extend(_values(mu, mu.pdf_dict_gets(font, "CharProcs")))
                 todo.append(mu.pdf_dict_gets(font, "Resources"))
