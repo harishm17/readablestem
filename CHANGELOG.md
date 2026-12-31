@@ -205,8 +205,9 @@
 - A short file waits less often for a long one when part of the day's money is spent. With $4 of $10 spent, one page
   behind a 30-page file is ready in 20 seconds, where it took 170. Files used to wait until all that their calls might
   reserve at one moment was free, which is several times what they cost. Now each needs what its pages may cost, and a
-  call that does not fit beside another file's waits for it. A new account's short files convert two at a time, not
-  one. No spending limit changed. Behind a file of 100 pages the wait is as long as before once $4 is spent.
+  call that does not fit beside another file's waits for it. Two files of one or two pages from one new account can
+  convert together while little of its money is spent; they never did. No spending limit changed. Behind a file of 100
+  pages the wait is as long as before once $4 is spent.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
