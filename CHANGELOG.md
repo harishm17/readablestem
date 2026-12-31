@@ -202,6 +202,11 @@
 - The web process checks what a conversion sends it in little memory. The check ends at the first wrong item, and a
   message with more than 1 million lists and objects is refused before it is read, as one over 64 MB was. Documents
   dense with formulas or tables stay under that.
+- A short file waits less often for a long one when part of the day's money is spent. With $4 of $10 spent, one page
+  behind a 30-page file is ready in 20 seconds, where it took 170. Files used to wait until all that their calls might
+  reserve at one moment was free, which is several times what they cost. Now each needs what its pages may cost, and a
+  call that does not fit beside another file's waits for it. A new account's short files convert two at a time, not
+  one. No spending limit changed. Behind a file of 100 pages the wait is as long as before once $4 is spent.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
