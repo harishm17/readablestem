@@ -3,10 +3,15 @@ that is converting (`worker.Worker.claim`). The first never asks: it starts as i
 
 Two conversions share one machine with the uploads of everybody else. What they will need cannot
 be seen when the second starts (the first may be on its first page), so the question is whether
-all of it would still fit: `ROOM_BESIDE_BYTES`."""
+all of it would still fit: `ROOM_BESIDE_BYTES`.
+
+And how many processors it has (`processors`), which decides what may convert beside a long LaTeX
+file (`fair_queue`)."""
 
 from __future__ import annotations
 
+import functools
+import os
 from pathlib import Path
 
 from readablestem.core import sandbox
@@ -42,6 +47,25 @@ def free_bytes(group: Path | None = None, machine: Path = Path("/proc/meminfo"))
     except (OSError, ValueError, KeyError):
         return None
     return available
+
+
+@functools.cache
+def processors(group: Path | None = None) -> float:
+    """How many processors this process may keep busy: those it may run on, or less when its
+    container (cgroup v2) or a group around it has a smaller share. 1 when that cannot be read."""
+    group = group or sandbox.cgroup_parent() or Path("/sys/fs/cgroup")
+    try:
+        least = float(len(os.sched_getaffinity(0)))
+        for folder in (group, *group.parents):
+            limit = folder / "cpu.max"
+            if not limit.exists():
+                continue
+            share, period = limit.read_text().split()
+            if share != "max":
+                least = min(least, int(share) / int(period))
+    except (AttributeError, OSError, ValueError):  # AttributeError: not Linux
+        return 1.0
+    return least
 
 
 def _numbers(file: Path) -> dict[str, int]:

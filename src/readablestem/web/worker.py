@@ -124,7 +124,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation, SpendGuard
@@ -176,8 +176,13 @@ from readablestem.web.db import (
     utcnow,
     write_through,
 )
-from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
-from readablestem.web.free_memory import ROOM_BESIDE_BYTES, ROOM_FURTHER_BYTES, free_bytes
+from readablestem.web.fair_queue import beside, claim_order_by, from_source, put_back, word_source
+from readablestem.web.free_memory import (
+    ROOM_BESIDE_BYTES,
+    ROOM_FURTHER_BYTES,
+    free_bytes,
+    processors,
+)
 from readablestem.web.isolated_convert import (
     ConversionFailed,
     convert_isolated,
@@ -271,6 +276,7 @@ _CLAIM_COLUMNS: tuple[Any, ...] = (
     User.access_tier,
     from_source(),
     word_source(),
+    put_back(),
 )
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
@@ -1422,6 +1428,8 @@ class Worker:
             code = error_code_for(exc)
             log_exception(logger, "job_failed", exc, job_id=claim.job_id, error_code=code)
             detail = exc.detail if isinstance(exc, ConversionFailed) else None
+            if code == "source_timeout" and not detail and self._again_alone(claim):
+                return DISCARDED
             return self._finish_failed(attempt, code, detail)
         status, code = result_outcome(run.output.result)
         if status == JobStatus.FAILED:
@@ -1431,6 +1439,38 @@ class Worker:
             log_event(logger, "job_failed", job_id=claim.job_id, error_code=unfinished)
             return self._finish_failed(attempt, unfinished)
         return self._store(attempt, run.output, time.monotonic() - started)
+
+    def _again_alone(self, claim: Claim) -> bool:
+        """Put a LaTeX file that ran out of LaTeXML's time while another document converted back in
+        the line, once: it then converts with nothing beside it (`fair_queue`), and alone it may
+        have time enough. False when it had the machine to itself. No model was asked yet."""
+        now, other = self.clock(), aliased(Job)
+        company = select(other.id).where(
+            other.id != Job.id,
+            other.started_at.is_not(None),
+            or_(other.status == JobStatus.RUNNING, other.finished_at > Job.started_at),
+        )
+        with session_scope(self.factory) as session:
+            ours = update(Job).where(
+                *self._owned(claim),
+                Job.attempts - Job.attempts_at_retry == 1,
+                Job.cancel_requested_at.is_(None),
+                company.correlate(Job).exists(),
+            )
+            again = rowcount(
+                session.execute(
+                    ours.values(
+                        status=JobStatus.QUEUED,
+                        queued_at=now,
+                        lease_until=None,
+                        pages_done=0,
+                        progress_json=None,
+                    ).execution_options(synchronize_session=False)
+                )
+            )
+        if again:
+            log_event(logger, "source_again_alone", job_id=claim.job_id)
+        return again == 1
 
     def _cut_short(self, job_id: str, result: DocumentResult) -> str | None:
         """Why this run of a document that already has a finished file leaves that file in place
@@ -2375,7 +2415,8 @@ class Worker:
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
         free = self.free_memory()
-        log_event(logger, "worker_started", free_mb=None if free is None else free // 1_000_000)
+        free_mb = None if free is None else free // 1_000_000
+        log_event(logger, "worker_started", free_mb=free_mb, processors=processors())
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         if not self._first:

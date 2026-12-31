@@ -192,7 +192,9 @@ while 6 GB is, and at most one of them has more than 20 pages. `free_mb` on the 
 does not show its limit and the check does not protect it: set `CONVERSIONS_AT_ONCE=1`. Do the same on a service short of memory. Hostile uploads can
 together ask for more than is there; the kernel then ends a conversion first, which is run once more.
 
-**CPU.** A page takes 2 to 3 seconds of processor time, mostly drawing pictures for the model.
+**CPU.** A page takes 2 to 3 seconds of processor time, mostly drawing pictures for the model. With fewer than four
+processors a LaTeX file of more than 5 pages converts alone (docs/web.md, "Worker"). `processors` on the log line
+`worker_started` is what was read.
 
 **Time.** A document may take 180 seconds and 30 more for each page (`web/worker.py`), many times what it needs.
 

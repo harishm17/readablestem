@@ -349,10 +349,13 @@ together read at most 32 pages at the same time (a job reads at most 16). The mo
 jobs together are never more than those of two, 32 with `MODEL_CONCURRENCY=16`
 (`isolated_convert.Turns`): when all are out, the job that began first gets the next one.
 
-A Word source runs alone, because pandoc needs its threads. A LaTeX source of at most 5 pages
-(`LATEX_BESIDE_PAGES`) may run beside one PDF. A longer one runs alone: LaTeXML has two minutes by the
-clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX sources never run
-together, because LaTeXML runs once at a time on the machine.
+A Word source runs alone, because pandoc needs its threads. A LaTeX source may run beside one PDF.
+Where the service has fewer than four processors (`free_memory.processors`: its container's share, or
+those it may run on), one of more than 5 pages (`LATEX_BESIDE_PAGES`) runs alone: LaTeXML has two
+minutes by the clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX
+sources never run together, because LaTeXML runs once at a time on the machine. A LaTeX source that
+runs out of the two minutes while another job converts goes back into the line and then runs alone,
+once (`Worker._again_alone`).
 
 A job has a time limit that grows with its pages and with the calls it may make
 (`job_time_limit_s`). The workers also run the hourly purge and, when idle, make files of older
