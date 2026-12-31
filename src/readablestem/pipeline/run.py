@@ -132,6 +132,7 @@ from readablestem.pipeline import (
     heading_step,
     html_checks,
     image_page,
+    outline,
     output_audit,
     page_joins,
     page_labels,
@@ -1229,6 +1230,11 @@ def _page_labels(
         return {}
 
 
+def _outline_entries(pdf_bytes: bytes) -> list[tuple[int, str, int]]:
+    with pdf_pages._LOCK:
+        return outline.read(pdf_bytes)
+
+
 # --------------------------------------------------------------------------- entry point
 
 
@@ -1583,6 +1589,7 @@ def _convert(
         # the heading decisions run later, beside the steps.
         read_tags = tagged.read(pdf_bytes, readable)
         elements = tagged.apply(elements, read_tags)
+        elements = outline.mark(elements, _outline_entries(pdf_bytes), readable)
         unsaid = TagFacts(
             pages_not_read=len(read_tags.unread),
             headings_nothing_to_say=read_tags.headings_empty,

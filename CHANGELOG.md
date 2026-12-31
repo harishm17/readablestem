@@ -156,6 +156,10 @@
   page, whose first view after such a draft takes longer instead, or once the last question is answered.
 - The next question of a long document appears a little sooner (100 pages: 320 to 235 ms on the server). The names of all
   its items were made again for each line of the page that holds an equation.
+- Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
+  page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
+  headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels
+  of its bookmarks: they were wrong when the part began in the middle of a chapter.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

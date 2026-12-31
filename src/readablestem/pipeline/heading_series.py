@@ -9,16 +9,21 @@ reader saw which heading stands under which, so a series all on one page is left
 Headings that share a name are one series until a number comes again. Numbers with no name
 ("2. Methods") are one list only while they run on. The steps of the next procedure, or the
 exercises of the next chapter, start at 1 again and are a series of their own.
+
+Before that, the headings that the PDF's own outline names, numbered or not, get the levels it
+states (`level_outline`), and no series moves them.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 
 from readablestem.core.types import INLINE_MARKER_RE, Element
+from readablestem.pipeline.outline import entry_depth
 from readablestem.pipeline.pdf_pages import page_read_level
 
 _NUMBERED = re.compile(
@@ -146,7 +151,56 @@ def _lists(
     return found
 
 
-def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict[str, int]:
+def level_outline(
+    headings: Sequence[Element], levels: Mapping[str, int]
+) -> tuple[dict[str, int], set[str]]:
+    """The levels with the PDF's outline followed, and the ids of the headings it places
+    (`outline.mark`). Its highest entries get the level most of them were read at, of those whose
+    own page shows a heading they stand under where there are any (the deeper of two as common), and
+    each deeper entry that much below. A heading that is no entry moves as the entry before it on
+    its page does, else as the first one after it there, else as the last one before its page,
+    unless it was read above that entry: a chapter that the outline names in other words stays above
+    its sections. The levels stay as they were, with no ids, where the PDF's tags give a level,
+    or where most pairs of entries on one page were read in another order than the outline's: there
+    the reader saw which stands under which. `headings` are in reading order."""
+    depth = {h.id: at for h in headings if (at := entry_depth(h)) is not None}
+    if len(set(depth.values())) < 2 or any(page_read_level(h) is None for h in headings):
+        return dict(levels), set()
+    on_page: defaultdict[int, list[str]] = defaultdict(list)
+    for h in headings:
+        if h.id in depth:
+            on_page[h.page].append(h.id)
+
+    def order(of: Mapping[str, int], a: str, b: str) -> int:
+        return (of[a] > of[b]) - (of[a] < of[b])
+
+    pairs = [pair for ids in on_page.values() for pair in combinations(ids, 2)]
+    if 2 * sum(order(depth, *pair) != order(levels, *pair) for pair in pairs) > len(pairs):
+        return dict(levels), set()
+    highest = min(depth.values())
+    sections = {i: levels[i] for i, at in depth.items() if at == highest}
+    counts = Counter(levels[i] for i in _under(headings, levels, sections) or sections)
+    top = max((n, level) for level, n in counts.items())[1]
+    to = {i: min(6, top + at - highest) for i, at in depth.items()}
+    out: dict[str, int] = {}
+    last: Element | None = None  # the entry before this heading, on any page
+    for h in headings:
+        if h.id in to:
+            out[h.id], last = to[h.id], h
+            continue
+        level = levels[h.id]
+        beside = last.id if last is not None else None
+        if (last is None or last.page != h.page) and h.page in on_page:
+            beside = on_page[h.page][0]
+        if beside is not None and level >= levels[beside]:
+            level += to[beside] - levels[beside]
+        out[h.id] = max(1, min(6, level))
+    return out, set(to)
+
+
+def level_series(
+    headings: Sequence[Element], levels: Mapping[str, int], outlined: Collection[str] = ()
+) -> dict[str, int]:
     """The levels with every series at one level: the one most of its headings have, of those whose
     own page shows a heading they stand under where there are any (a page's first heading is often
     read as its title), the deeper of two as common; and below the heading the series divides
@@ -156,7 +210,7 @@ def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict
     looked at. A series that starts again after a new heading, on pages that show nothing above it
     ("Step 1" of "Experiment B"), goes as deep as the series of that name before it; not where its
     headings hold others and those before held none ("Week 1" of a schedule and week 1 itself).
-    `headings` are in reading order."""
+    Those `level_outline` placed (`outlined`) stay. `headings` are in reading order."""
     read = _numbered(headings)
     page_of = {h.id: h.page for h in headings}
     place = {h.id: n for n, h in enumerate(headings)}
@@ -190,7 +244,7 @@ def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict
         to = max(usual, min((out[i] for i in divided), default=0) + 1)
         then = _under(headings, out, dict.fromkeys(ids, to))
         moving = [i for i in ids if i not in under or then.get(i) in {under[i], *divided}]
-        out = _moved(headings, out, dict.fromkeys(moving, to), placed)
+        out = _moved(headings, out, dict.fromkeys(moving, to), placed, outlined)
         placed.update(ids)
     return out
 
@@ -255,14 +309,16 @@ def _moved(
     levels: Mapping[str, int],
     to: Mapping[str, int],
     placed: Collection[str],
+    outlined: Collection[str],
 ) -> dict[str, int]:
     """The levels with each heading of `to` at the level it names, with what stands under it on
-    its page, up to a heading that has its place (`placed`)."""
+    its page, up to a heading that has its place (`placed`). One whose level the PDF states, in its
+    tags or its outline (`outlined`), does not move."""
     out = dict(levels)
     page, base, shift = None, 0, 0  # the last of `to` on this page, and its move
     for h in headings:
         level = levels[h.id]
-        if page_read_level(h) is None:
+        if h.id in outlined or page_read_level(h) is None:
             page = None
         elif h.id in to:
             page, base, shift = h.page, level, to[h.id] - level
