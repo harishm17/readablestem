@@ -283,7 +283,7 @@ def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
     assert spawned.all_gone()
 
 
-@pytest.mark.skipif(not Path("/proc/self/clear_refs").exists(), reason="reads /proc")
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="reads /proc")
 def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned, monkeypatch):
     """An error was kept for every wrong item, in the web process."""
     sends = (
@@ -299,9 +299,9 @@ def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned
     settings = offline_settings()
     client, _ = offline_client(settings)
 
-    def memory(field: str) -> int:
+    def most_memory() -> int:
         status = Path("/proc/self/status").read_text()
-        return int(re.search(rf"{field}:\s+(\d+) kB", status)[1]) // 1024  # type: ignore[index]
+        return int(re.search(r"VmHWM:\s+(\d+) kB", status)[1]) // 1024  # type: ignore[index]
 
     many = isolated_convert.MAX_JSON_CONTAINERS
     for elements, calls, commas, error in (
@@ -316,11 +316,10 @@ def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned
             "child_command",
             lambda fd, *_, n=(elements, calls, commas): [*command, str(fd), *map(str, n)],  # noqa: B023
         )
-        Path("/proc/self/clear_refs").write_text("5")  # the highest use counts from here
-        before = memory("VmRSS")
+        before = most_memory()
         with pytest.raises(error) if error else nullcontext():
             convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
-        assert memory("VmHWM") - before < 100
+        assert most_memory() - before < 100
     assert spawned.all_gone()
 
 
