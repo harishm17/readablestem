@@ -952,13 +952,14 @@ DESCRIBE_FIRST = (
 DESCRIBE_EMPTY = "Write a description of it in words, or leave it as it is."
 
 
-def can_describe(fix: Fix) -> bool:
+def can_describe(fix: Fix, element: Element | None) -> bool:
     """An item shown as a picture that a description in words can stand for (T3-16): an
     equation or a table whose original is kept (the reviewer's choice, or nothing usable
     was made), or a page or handwriting kept as a picture. A figure has alt text of its
-    own."""
+    own. Without a picture there is no alt text, so nobody would get the description."""
     if fix.kind in {Kind.EQUATION, Kind.TABLE}:
-        return fix.status in KEPT_ORIGINAL_STATUSES
+        pictured = element is None or triage.has_picture(element, fix)
+        return pictured and fix.status in KEPT_ORIGINAL_STATUSES
     return is_kept_image(fix)
 
 
@@ -974,7 +975,8 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     fid = field_id("description", fix.element_id)
     text = validate.clean_alt(form.get("description", ""))
     values = {"description": text}
-    if not can_describe(fix):
+    element = next((e for e in result.elements if e.id == fix.element_id), None)
+    if not can_describe(fix, element):
         raise ReviewInvalid([FieldError(fid, DESCRIBE_FIRST)], values)
     current = fix.described or ""
     if text == current:

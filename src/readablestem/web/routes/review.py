@@ -949,7 +949,7 @@ def _item(
             values["long_description"] = details["long_description"]
         if details.get("facts") is not None:
             values["facts"] = details["facts"]
-    describable = can_describe(fix)
+    describable = can_describe(fix, element)
     if describable:
         values["description"] = fix.described or ""
     if fix.heading is not None:

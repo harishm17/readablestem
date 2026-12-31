@@ -107,6 +107,22 @@ def test_every_decision_of_the_page_can_be_made_and_the_job_finishes(web):
     assert not any(f.pending for f in after.fixes)
 
 
+def test_an_inline_equation_has_no_picture_so_keeping_one_is_not_offered_and_a_post_is_refused(web):
+    """No picture is stored of an equation in a line of a page read whole. "Keep as picture" said
+    that students see it, and left "(equation not converted)" in its place."""
+    equations = [e for e in result(web).elements if e.kind is Kind.EQUATION]
+    offered = {}
+    for equation in equations:
+        card = web.browser.get(f"/jobs/{web.job_id}/review?item={equation.id}").text
+        offered[equation.display] = "Keep as picture" in card
+    assert offered == {"inline": False, "block": True}
+    inline = next(e for e in equations if e.display == "inline")
+    refused = post(web, inline.id, action="reject")
+    assert refused.status_code == 422 and "no picture of the original" in refused.text
+    html = web.browser.get(f"/jobs/{web.job_id}/view").text
+    assert f'<math display="inline" id="{inline.id}">' in html
+
+
 # ------------------------------------------------------- writing the reading left out
 
 
