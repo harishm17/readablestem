@@ -179,6 +179,25 @@ def test_a_page_whose_content_inflates_past_the_budget_is_refused(inflated, refu
     assert refusal.value.code == "content_too_large"
 
 
+def test_a_long_glyph_is_counted_where_the_list_of_fonts_is_the_font_itself():
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "A page with a letter of a long drawing.")
+    glyph, font = doc.get_new_xref(), doc.get_new_xref()
+    doc.update_object(glyph, "<<>>")
+    doc.update_stream(glyph, b"600 0 d0 " + b" " * PAGE_CONTENT_BUDGET_BYTES)
+    doc.update_object(
+        font,
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 500 700]"
+        " /FirstChar 97 /LastChar 97 /Widths [600] /Encoding << /Differences [97 /a] >>"
+        f" /CharProcs << /a {glyph} 0 R >> /T3 {font} 0 R >>",
+    )
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font {font} 0 R >>")
+    with pytest.raises(ProbeRejected) as refusal:
+        inspect(doc.tobytes(), max_pages=50)
+    assert refusal.value.code == "content_too_large"
+
+
 # --------------------------------------------------------------------------- public pages
 
 

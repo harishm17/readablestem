@@ -64,7 +64,7 @@
   <div class="field checkbox-field">
     <input type="checkbox" id="shrink" name="shrink" value="on" aria-describedby="shrink-hint"{% if shrink %} checked{% endif %}>
     <label for="shrink">Shrink large pictures first</label>
-    <p class="hint" id="shrink-hint">{% if heavy %}Selected because this file is large. {% endif %}Pictures above {{ shrink_from }} dpi are saved at {{ shrink_to }}; text is unchanged.</p>
+    <p class="hint" id="shrink-hint">{% if heavy %}Selected because this file is large. {% endif %}Pictures sharper than {{ shrink_dpi }} dpi are saved at {{ shrink_dpi }} dpi, or at {{ shrink_to_fit_dpi }} if a part is still too large; text is unchanged.</p>
   </div>
   <button type="submit" class="button">Convert these parts</button>
 {% endcall %}

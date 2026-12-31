@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+import zlib
 from html import unescape
 
 import pymupdf
@@ -51,14 +52,33 @@ def web(tmp_path):
 
 
 def heavy_pdf(pages: int = 3, megabytes: float = 1.5) -> bytes:
-    """A few pages, each with a picture of random noise that does not compress."""
+    """A few pages, each with a picture of random noise that does not compress, and what matplotlib
+    draws a plot with: a letter in a Type 3 font, and a marker that takes the page's colour, red."""
     doc = pymupdf.open()
+    glyph, font, marker, label = (doc.get_new_xref() for _ in range(4))
+    doc.update_object(glyph, "<<>>")
+    doc.update_stream(glyph, b"600 0 0 0 500 700 d1 0 0 500 700 re f")
+    doc.update_object(
+        font,
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [.001 0 0 .001 0 0] /FontBBox [0 0 500 700]"
+        " /FirstChar 97 /LastChar 97 /Widths [600] /Encoding << /Differences [97 /a] >>"
+        f" /CharProcs << /a {glyph} 0 R >> >>",
+    )
+    doc.update_object(marker, "<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] >>")
+    doc.update_stream(marker, b"0 0 100 100 re f")
+    doc.update_object(label, "<<>>")
+    doc.update_stream(label, b"BT /T3 12 Tf 72 100 Td (a) Tj ET q 1 0 0 rg /M Do Q")
     side = int((megabytes * 1_000_000 / pages / 3) ** 0.5)
     for n in range(pages):
         page = doc.new_page()
         page.insert_text((72, 72), f"Heavy page {n + 1}")
         pix = pymupdf.Pixmap(pymupdf.csRGB, side, side, os.urandom(side * side * 3), False)
-        page.insert_image(pymupdf.Rect(72, 100, 540, 500), pixmap=pix)
+        page.insert_image(pymupdf.Rect(72, 100, 272, 300), pixmap=pix)
+        resources = int(doc.xref_get_key(page.xref, "Resources")[1].split()[0])
+        doc.xref_set_key(resources, "Font/T3", f"{font} 0 R")
+        doc.xref_set_key(resources, "XObject/M", f"{marker} 0 R")
+        contents = " ".join(f"{x} 0 R" for x in [*page.get_contents(), label])
+        doc.xref_set_key(page.xref, "Contents", f"[{contents}]")
     data = doc.tobytes(deflate=True)
     doc.close()
     return data
@@ -163,7 +183,7 @@ def test_parts_are_cut_side_by_side_where_processors_and_memory_are_free(
 ):
     """They start in order all the same, a part that failed only beside others is cut again
     alone, and nothing is cut that today's pages (40) do not cover. Parts whose pictures are
-    shrunk take most of their time alone, so they are cut one after another."""
+    shrunk hold a place for long, so they are cut one after another."""
     web.ctx.uploads = UploadGate(limit=3, checks=checks, free_memory=lambda: free)
     running, most, patience, cut, lock = 0, 0, 20.0, [], threading.Condition()
 
@@ -216,7 +236,7 @@ def test_a_press_that_takes_too_long_starts_what_it_checked_and_keeps_the_rest(w
 # --------------------------------------------------------------------------- shrinking
 
 
-def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
+def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text_and_colours(web):
     data = heavy_pdf(3, 3.0)  # 3 MB over a 1 MB limit: two of its pages are 2 MB
     upload_id = post_file(web.alice, "scans.pdf", data).headers["location"].rsplit("/", 1)[-1]
     plain = choose(web, upload_id, "1-2")
@@ -233,7 +253,49 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
         )
     assert len(stored) < 1_000_000 < len(data)
     doc = pymupdf.open(stream=stored, filetype="pdf")
-    assert [p.get_text().strip() for p in doc] == ["Heavy page 1", "Heavy page 2"]
+    assert [p.get_text().split() for p in doc] == [["Heavy", "page", n, "a"] for n in "12"]
+    assert doc[0].get_pixmap().pixel(10, 780) == (255, 0, 0)
+    # still over the limit: they are made smaller once more, not refused
+    again = extract_part_isolated(data, [0, 1], shrink=True, max_bytes=len(stored) - 1)
+    assert len(again) < 0.8 * len(stored)
+
+
+def test_shrinking_keeps_the_colours_of_a_jpeg_and_a_picture_used_as_a_mask():
+    """The JPEG says that its numbers are RGB in a list beside its filters. The gray picture is
+    drawn small, and is the soft mask of a large one too."""
+    upper, lower = bytes([30, 200, 90] * 80_000), os.urandom(240_000)  # noise: worth shrinking
+    green = pymupdf.Pixmap(pymupdf.csRGB, 400, 400, upper + lower, False)
+    gray = bytes([255] * 200 + [0] * 200) * 400
+    doc = pymupdf.open()
+    page = doc.new_page(width=300, height=300)
+    jpeg, mask, masked, content = (doc.get_new_xref() for _ in range(4))
+    picture = "/Type /XObject /Subtype /Image /Width 400 /Height 400 /BitsPerComponent 8"
+    for xref, more, data in (
+        (jpeg, "/ColorSpace /DeviceRGB", zlib.compress(green.tobytes("jpeg"))),
+        (mask, "/ColorSpace /DeviceGray", zlib.compress(gray, 0)),
+        (masked, f"/ColorSpace /DeviceGray /SMask {mask} 0 R", zlib.compress(bytes(160_000), 0)),
+    ):
+        doc.update_object(xref, f"<< {picture} {more} >>")
+        doc.update_stream(xref, data, compress=False)
+        doc.xref_set_key(xref, "Filter", "/FlateDecode")
+    doc.xref_set_key(jpeg, "Filter", "[/FlateDecode /DCTDecode]")
+    doc.xref_set_key(jpeg, "DecodeParms", "[null << /ColorTransform 0 >>]")
+    doc.update_object(content, "<<>>")
+    doc.update_stream(
+        content,
+        b"q 100 0 0 100 0 0 cm /J Do Q q 2 0 0 2 290 290 cm /S Do Q q 100 0 0 100 150 0 cm /B Do Q",
+    )
+    names = f"/J {jpeg} 0 R /S {mask} 0 R /B {masked} 0 R"
+    doc.xref_set_key(page.xref, "Resources", f"<< /XObject << {names} >> >>")
+    doc.xref_set_key(page.xref, "Contents", f"{content} 0 R")
+    plain, shrunk = (
+        pymupdf.open(stream=extract_part_isolated(doc.tobytes(), [0], shrink=shrink))[0]
+        for shrink in (False, True)
+    )
+    assert {i[2] for i in plain.get_images()} == {400} != {i[2] for i in shrunk.get_images()}
+    for x in (50, 190, 210):  # the JPEG, and both sides of the mask's edge
+        before, after = (p.get_pixmap().pixel(x, 225) for p in (plain, shrunk))
+        assert max(abs(a - b) for a, b in zip(before, after, strict=True)) <= 4
 
 
 # --------------------------------------------------------------------------- access, retention

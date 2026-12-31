@@ -215,6 +215,14 @@
   after the other, and a Word file read directly still converts alone.
 - A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
   it. It used to fail.
+- “Shrink large pictures first” saves the pictures sharper than 200 dpi at 200, or at 150 if the part would still be too
+  large, and leaves the rest of the file alone. A hundred scanned pages at 300 dpi take 5 to 30 seconds, where they took
+  40 to 55, and get smaller, which they did not. Plot
+  markers keep their colour, no text is lost, and a picture used several times stays sharp. Of the lossless pictures
+  below 200 dpi only those that JPEG makes less than half as large, such as photographs, are turned into one, so a file
+  full of screenshots can stay larger than before.
+- Files with plots from matplotlib and other Type 3 fonts can be shrunk. Their check never came to an end, so after half
+  a minute the part was refused as too slow, however often it was tried.
 - A large file cut into parts starts sooner. The parts were cut out and checked one after another; on a server with six
   processors or more it is now up to five at once. Ten chapters of an 82 MB book take 4 seconds, where they took 12.
   The files of one upload are checked the same way, so 28 files take 4 seconds, not 6. The parts and their order are the
