@@ -24,12 +24,14 @@ from pathlib import Path
 
 import pymupdf
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import TagFacts
+from readablestem.core.types import StepFacts, TagFacts
+from readablestem.core.untrusted import validator
 from readablestem.models import make_vision_client
 from readablestem.models.base import VisionRequest
 from readablestem.models.question import question_key
@@ -321,6 +323,13 @@ def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned
             convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
         assert most_memory() - before < 100
     assert spawned.all_gone()
+
+    def errors(wrong: int) -> int:
+        with pytest.raises(ValidationError) as refused:
+            validator(StepFacts).validate_python({"calls": [{}] * wrong})
+        return refused.value.error_count()
+
+    assert errors(9) == errors(1)  # also where an earlier test took more memory
 
 
 def test_a_child_that_cannot_run_is_the_services_fault_and_not_the_files(spawned, monkeypatch):
