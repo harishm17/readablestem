@@ -187,6 +187,8 @@
   the choice left “(equation not converted)” in the student file, while the notice said that a picture was kept.
   “Convert it again” brings such an equation back and asks about it. An equation of a LaTeX or Word document no longer
   offers a description in words, which reached no file.
+- A document that was canceled and is converted again counts its pages once. Canceled on a later day than its upload, it
+  counted them twice, and the notice said that nothing was counted when it was.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
