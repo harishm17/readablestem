@@ -1,4 +1,4 @@
-"""How much memory this service may still take, asked before a second document starts beside one
+"""How much memory this service may still take, asked before a document starts beside one
 that is converting (`worker.Worker.claim`). The first never asks: it starts as it always has.
 
 Two conversions share one machine with the uploads of everybody else. What they will need cannot
@@ -17,6 +17,11 @@ from readablestem.core import sandbox
 # uploads taken by the largest and heaviest files measured is 2.4 GB: 900 MB in the web process
 # and three checks of 483 MB. In all 4.9 GB.
 ROOM_BESIDE_BYTES = 5_000_000_000
+# More for each document beyond the second. Those are short (`fair_queue.beside`): a typed one of
+# 10 pages took 485 MB, a file of 83 MB with 6 photographed pages 670 MB (four of them 3.0 GB with
+# the web process, two 1.7). Ordinary photographed ones add nothing: 100 pages with 6, 5 and 5
+# beside them took 2.0 GB where 100 with 20 took 2.2.
+ROOM_FURTHER_BYTES = 500_000_000
 
 
 def free_bytes(group: Path | None = None, machine: Path = Path("/proc/meminfo")) -> int | None:

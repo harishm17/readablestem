@@ -2,6 +2,11 @@
 
 ## After pipeline 0.5.46
 
+- Up to four short documents convert at once, not two, so a queue of short files is done sooner: ten files of 1 to 10
+  pages in 83 seconds on average, where it took 135. A third and a fourth start only while all of them together read at most
+  32 pages at once and the money and the memory for all are free, so it helps most early in the day. No spending limit
+  changed, and no more model requests are out at once than before (32), now also when a file misbehaves. A long document
+  still has at most short ones beside it, and a LaTeX file at most one. `CONVERSIONS_AT_ONCE=2` goes back.
 - An upload over 4 MB is sent in pieces, so it arrives over a slow or breaking line. The host ends an upload that takes
   more than five minutes, so an 80 MB file at 1.6 Mbit/s never arrived, and after a break the whole file had to be sent
   again. The page now goes on where the line broke, for up to 10 minutes, and says how much has arrived and about how

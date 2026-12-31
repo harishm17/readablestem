@@ -752,19 +752,32 @@ def test_the_child_names_the_answer_to_keep_and_cannot_write_one():
     assert list(kept) == [asked] and kept[asked]["payload"] == answer.model_dump(mode="json")
 
 
-def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
-    release = threading.Event()
-    c = conversion()
-    c.client = type("Slow", (), {"run": lambda *a, **k: release.wait(5)})()  # type: ignore[assignment]
-    c._reply = lambda *a, **k: None  # type: ignore[method-assign]
+def test_a_child_flooding_the_parent_with_requests_is_refused_and_leaves_the_others_theirs():
+    """One child has no more requests out than its share, and all together those of two."""
+    release, out = threading.Event(), []
+    children = [conversion() for _ in range(3)]
     frame = [json.dumps(MODEL_HEADER).encode()]
     try:
-        for _ in range(c.max_in_flight):
-            c._handle(frame)
-        with pytest.raises(_Protocol, match="flood"):
-            c._handle(frame)
+        for number, c in enumerate(children):
+            slow = lambda *a, number=number, **k: out.append(number) or release.wait(5)  # noqa: E731
+            c.client = type("Slow", (), {"run": slow})()  # type: ignore[assignment]
+            c._reply = lambda *a, **k: None  # type: ignore[method-assign]
+            for _ in range(c.max_in_flight):
+                c._handle(frame)
+            with pytest.raises(_Protocol, match="flood"):
+                c._handle(frame)
+        until = time.monotonic() + 10
+        while len(out) < 2 and time.monotonic() < until:
+            time.sleep(0.02)
+        time.sleep(0.3)  # whoever else may ask has
+        assert sorted(out) == [0, 1]
+        children[2].reap()  # what still waited for a turn is not asked for a child that is gone
     finally:
         release.set()
+    until = time.monotonic() + 10
+    while any(c.in_flight for c in children) and time.monotonic() < until:
+        time.sleep(0.02)
+    assert [out.count(number) for number in range(3)] == [4, 4, 0]
 
 
 def test_no_more_is_read_of_a_child_than_fits_beside_what_the_model_is_being_asked(monkeypatch):
