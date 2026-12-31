@@ -142,6 +142,9 @@ def convert(
     main: str,
     out: Path,
     databases: Mapping[str, bytes] | None = None,
+    *,
+    own_files: bool = False,
+    wall_s: int | None = None,
 ) -> sandbox.Outcome:
     """Convert `src/main` (a path relative to `src`, no `..`): the XML at `out/XML_PATH`, then
     the XHTML at `out/DOC_PATH`.
@@ -154,7 +157,11 @@ def convert(
     `databases`: the `.bib` files left out of `src` for the author's compiled reference list, by
     path. When LaTeXML reports an error in that list (commands of a bibliography package it has
     no code for, a `_` typed in a title), they are put back and the first step runs again, so
-    that LaTeXML makes the list itself. That is within the same budget: only while half is left."""
+    that LaTeXML makes the list itself. That is within the same budget: only while half is left.
+
+    `own_files`: also read the class and style files of the project that LaTeXML has no rules for
+    (`bindings/rstem-own-files.sty.ltxml`). `wall_s`: the budget, when it is not all of it."""
+    wall_s = LIMITS.wall_s if wall_s is None else wall_s
     xml_dir, html_dir = out / "xml", out / "html"
     xml_dir.mkdir(parents=True, exist_ok=True)
     html_dir.mkdir(parents=True, exist_ok=True)
@@ -167,20 +174,22 @@ def convert(
     compat_file = sandbox.where(COMPAT, _COMPAT_MOUNT)
     bindings = sandbox.where(BINDINGS, _BINDINGS_MOUNT)
     ro += ((COMPAT, _COMPAT_MOUNT), (BINDINGS, _BINDINGS_MOUNT))
+
+    own = [f"--preload={bindings}/rstem-own-files.sty"] if own_files else []
     first_step = partial(
         sandbox.run,
         [
             *prefix, "--nocomments", f"--path={work}", f"--path={bindings}",
             f"--preload={compat_file}",  # what every source lacks (the file's header)
-            f"--preload={bindings}/rstem-equations.sty",
+            f"--preload={bindings}/rstem-equations.sty", *own,
             f"--destination={xml_out}/{XML_NAME}", f"--log={xml_out}/latexml.log",
             f"{work}/{main}",
         ],
         ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work,
         log=out / "latexml.out",
     )  # fmt: skip
-    first = first_step(limits=LIMITS)
-    left = LIMITS.wall_s - int(time.monotonic() - started)
+    first = first_step(limits=dataclasses.replace(LIMITS, wall_s=wall_s))
+    left = wall_s - int(time.monotonic() - started)
     if databases and 2 * left >= LIMITS.wall_s and _list_unread(out, src):
         for path, content in databases.items():
             (src / path).write_bytes(content)
@@ -191,7 +200,7 @@ def convert(
         return first if not first.ok else sandbox.Outcome(1)
 
     prefix, extra, tools = _program("latexmlpost")
-    remaining = max(5, LIMITS.wall_s - int(time.monotonic() - started))
+    remaining = max(5, wall_s - int(time.monotonic() - started))
     second_limits = dataclasses.replace(LIMITS, wall_s=remaining)
     html_out = sandbox.where(html_dir, "/out")
     xml_in = sandbox.where(xml_dir, "/xml")

@@ -1,0 +1,18 @@
+# -*- mode: Perl -*-
+# `bookmark`: how the outline of the PDF looks. It prints nothing and loads `hyperref`. Found before
+# LaTeXML's own binding (latexml --path, `source/latexml.py`), which reads the package itself. The TeX
+# tree is hidden here, so that binding loaded nothing, and `\hypersetup` or `\href` stopped a document
+# that leaves `hyperref` to it. Written for this project.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+
+RequirePackage('hyperref');
+DefMacro('\bookmarksetup{}',         '');
+DefMacro('\bookmarksetupnext{}',     '');
+DefMacro('\bookmarkdefinestyle{}{}', '');
+DefMacro('\bookmark[]{}',            '');
+DefMacro('\BookmarkAtEnd{}',         '');
+DefMacro('\bookmarkget{}',           '');
+1;

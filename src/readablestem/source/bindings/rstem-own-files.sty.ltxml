@@ -1,0 +1,62 @@
+# -*- mode: Perl -*-
+# The class and style files of the project itself (`header.sty`), which LaTeXML has no rules for and
+# leaves out. Read before the document (latexml --preload), only in the run that `source/convert.py`
+# adds when the job would stop without them. Written for this project.
+#
+# LaTeXML reads them as TeX, like a file that `\input` names, in the same sandbox. The run ends with
+# an error, and the job as it would have without it, in two cases. LaTeXML has no rules for slides: a
+# class of the project made from `beamer`. And it keeps its own `\maketitle`, `\section`, `\author`,
+# `abstract`, `quote` and others when a file defines them again: what only the project's prints
+# beside its text (`\affiliation{...}`) would be missing from the page, and nothing would say so.
+# That run ends where the document uses one.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+use POSIX ();
+
+# Only files of the project: no other folder is searched.
+AssignValue(INCLUDE_STYLES  => 'searchpaths', 'global');
+AssignValue(INCLUDE_CLASSES => 'searchpaths', 'global');
+
+# Whether a heading's new definition is `\@startsection` with a last argument, its style, of LaTeX's
+# own type commands alone (`{\large\bfseries}`): LaTeXML's heading lacks nothing. A command of the
+# project may print words.
+my $TYPE = join('|', qw(reset@font normalfont rmfamily sffamily ttfamily mdseries bfseries upshape
+    itshape slshape scshape rm sf tt bf it sl sc tiny scriptsize footnotesize small normalsize large
+    Large LARGE huge Huge boldmath centering raggedright raggedleft @raggedright));
+sub sets_type_only {
+  my ($definition) = @_;
+  return ToString($definition->getExpansion) =~ /^\\\@startsection.*\{(?:\\(?:$TYPE)\s*)*\}$/s; }
+
+{
+  no warnings 'redefine';
+  my $install = \&LaTeXML::Core::State::installDefinition;
+  *LaTeXML::Core::State::installDefinition = sub {
+    my ($state, $definition, @scope) = @_;
+    &$install($state, $definition, @scope);
+    return
+      if $LaTeXML::Core::State::UNLOCKED || !$definition->isExpandable || sets_type_only($definition);
+    my $cs    = $definition->getCSName;
+    my $begin = '\begin{' . substr($cs, 1) . '}';
+    my @kept  = $state->lookupMeaning(T_CS($begin)) ? ($begin) : ();
+    push(@kept, $cs) if $state->lookupValue("$cs:locked") && $cs !~ /default$/;    # not fonts
+    push(@kept, '\maketitle') if $cs eq '\@maketitle';
+    local $LaTeXML::Core::State::UNLOCKED = 1;
+    DefMacroI(T_CS($_), undef, sub { POSIX::_exit(1); }, scope => $scope[0]) foreach @kept;
+    return; };
+}
+# LaTeXML's own two, but a name it keeps for itself goes on to `installDefinition`, as with `\def`.
+DefPrimitive('\newcommand OptionalMatch:* SkipSpaces DefToken [Number][]{}', sub {
+    my ($stomach, $star, $cs, $nargs, $opt, $body) = @_;
+    DefMacroI($cs, convertLaTeXArgs($nargs, $opt), $body)
+      if isDefinable($cs) || LookupValue(ToString($cs) . ':locked');
+    return; });
+DefPrimitive('\renewenvironment OptionalMatch:* {}[Number][]{}{}', sub {
+    my ($stomach, $star, $name, $nargs, $opt, $begin, $end) = @_;
+    $name = ToString(Expand($name));
+    DefMacroI(T_CS("\\$name"),    convertLaTeXArgs($nargs, $opt), $begin);
+    DefMacroI(T_CS("\\end$name"), undef,                          $end);
+    return; });
+AtBeginDocument(sub { POSIX::_exit(1) if LookupValue('beamer.cls.ltxml_loaded'); return; });
+1;

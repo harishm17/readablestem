@@ -7,7 +7,9 @@ PDF uses.
    applies again here, in the process that works on the bytes), linted, its main file found
    and its class and packages checked against `source.support` (`source.intake`).
 2. LaTeXML runs on it inside the sandbox (`source.latexml`, `core.sandbox`): no network, a
-   minimal root, the project read-only, time, memory and output caps.
+   minimal root, the project read-only, time, memory and output caps. When the job would stop and
+   LaTeXML left out a class or style file of the project, it runs once more with those files, in
+   the time that is left (`_read_project`).
 3. What LaTeXML said is read from its messages before the temporary folder goes
    (`source.report`), and the XHTML it wrote is read into elements and the fixes that need no
    model (`source.ltx_reader`): exact equations, tables, headings. The report is kept on the
@@ -63,7 +65,8 @@ from readablestem.web.isolated_convert import ConversionFailed
 log = logging.getLogger(__name__)
 
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
-# holds it at most `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
+# holds it little longer than `latexml.LIMITS.wall_s`; the job's own time limit is what ends a
+# longer wait).
 GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
 
@@ -166,18 +169,19 @@ def _project(blob: bytes, tmp: Path) -> tuple[Path, str, set[str], dict[str, byt
 
 
 def run_latexml(
-    project: Path, main: str, out: Path, databases: Mapping[str, bytes] | None = None
+    project: Path,
+    main: str,
+    out: Path,
+    databases: Mapping[str, bytes] | None = None,
+    *,
+    own_files: bool = False,
+    wall_s: int | None = None,
 ) -> bytes:
     """LaTeXML on the project in the sandbox; the XHTML it wrote. `SourceFailed` otherwise."""
     if not latexml.installed():
         raise SourceFailed("source_unavailable")
     try:
-        # One conversion at a time on this machine, so that the sandbox's tasks x address
-        # space is the bound for the whole server (docs/security.md); others wait their turn.
-        with sandbox.exclusive(GATE_NAME, GATE_WAIT_S):
-            outcome = latexml.convert(project, main, out, databases)
-    except TimeoutError:
-        raise SourceFailed("timeout") from None
+        outcome = latexml.convert(project, main, out, databases, own_files=own_files, wall_s=wall_s)
     except (sandbox.SandboxUnavailable, OSError):
         raise SourceFailed("source_unavailable") from None
     # The program hit its own limit, of time or of memory: a macro that calls itself, say.
@@ -235,6 +239,95 @@ def _read_word(blob: bytes) -> ltx_reader.Reading:
     except docx_reader.ReadError:
         raise SourceFailed("source_unreadable") from None
     return reading
+
+
+def _read_latex(
+    project: Path,
+    main: str,
+    out: Path,
+    loaded: set[str],
+    databases: Mapping[str, bytes],
+    *,
+    own_files: bool = False,
+    wall_s: int | None = None,
+) -> tuple[ltx_reader.Reading, SourceReport]:
+    """One run of LaTeXML (`run_latexml`) read into elements, with its report. `SourceFailed` when
+    the job stops: LaTeXML failed, or the document would lose content (`source.report.stop`)."""
+    try:
+        xhtml = run_latexml(project, main, out, databases, own_files=own_files, wall_s=wall_s)
+    except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
+        if failed.code == "source_failed" and not own_files:
+            _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
+        raise
+    report = source_report.parse(out, project=project, loaded=loaded)
+    try:
+        xml = out / latexml.XML_PATH
+        graphics = ltx_reader.graphics_of(xml.read_bytes(), project) if xml.is_file() else {}
+        reading = ltx_reader.read(xhtml, project, graphics)
+    except ltx_reader.ReadError:
+        _stop_if_lost(report)
+        raise SourceFailed("source_unreadable") from None
+    report = source_report.with_marks(report, reading.marks, reading.error_nodes)
+    report.figures = list(reading.figures)
+    report.unread_words = reading.unread_words
+    report.unread_pictures = reading.unread_pictures
+    report.unread_start = reading.unread_start
+    _stop_if_lost(report)
+    return reading, report
+
+
+# The ends of a run that name no cause in the source. When the run with the project's own files
+# ends so (LaTeXML did not get to its end, or not in time), the job ends as the first run did.
+_NO_CAUSE = frozenset(
+    {"source_failed", "source_timeout", "source_unreadable", "source_busy", "source_unavailable"}
+)
+
+
+# The stops that the project's own files cannot undo: the document alone is too much for the limits,
+# or a file is not in the upload.
+_NOT_THE_FILES = frozenset({"source_timeout", "source_missing_file"})
+
+
+def _read_project(blob: bytes, tmp: Path) -> tuple[ltx_reader.Reading, SourceReport]:
+    """The reading of a LaTeX source and its report. When the job would stop and LaTeXML left out
+    a class or style file of the project, it runs once more with those files, in the time left.
+    That run may take little more than twice the first one's time: it reads the same document."""
+    project, main, loaded, databases = _project(blob, tmp)
+    out = tmp / "out"
+    try:
+        # One conversion at a time on this machine, so that the sandbox's tasks x address
+        # space is the bound for the whole server (docs/security.md); others wait their turn.
+        with sandbox.exclusive(GATE_NAME, GATE_WAIT_S):
+            started = time.monotonic()
+            try:
+                return _read_latex(project, main, out, loaded, databases)
+            except SourceFailed as failed:
+                spent = int(time.monotonic() - started)
+                wall_s = min(latexml.LIMITS.wall_s - spent, 2 * spent + 20)
+                if (
+                    wall_s <= 0
+                    or failed.code in _NOT_THE_FILES
+                    or not source_report.leaves_out_own_files(out, project, main)
+                ):
+                    raise
+                for path in databases:  # as the first run began
+                    (project / path).unlink(missing_ok=True)
+                try:
+                    return _read_latex(
+                        project,
+                        main,
+                        tmp / "own",
+                        loaded,
+                        databases,
+                        own_files=True,
+                        wall_s=wall_s,
+                    )
+                except SourceFailed as again:
+                    raise (failed if again.code in _NO_CAUSE else again) from None
+    except TimeoutError:
+        raise SourceFailed("timeout") from None
+    except OSError:
+        raise SourceFailed("source_unavailable") from None
 
 
 def _stop_if_lost(report: SourceReport) -> None:
@@ -336,30 +429,7 @@ def _convert(
         )
         return finish(reading, origin="docx", report=unread if left else None)
     with tempfile.TemporaryDirectory(prefix="rs-source-") as scratch:
-        tmp = Path(scratch)
-        project, main, loaded, databases = _project(blob, tmp)
-        out = tmp / "out"
-        try:
-            xhtml = run_latexml(project, main, out, databases)
-        except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
-            if failed.code == "source_failed":
-                _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
-            raise
-        # LaTeXML's messages, read now: the folder holding them goes with this block.
-        report = source_report.parse(out, project=project, loaded=loaded)
-        try:
-            xml = out / latexml.XML_PATH
-            graphics = ltx_reader.graphics_of(xml.read_bytes(), project) if xml.is_file() else {}
-            reading = ltx_reader.read(xhtml, project, graphics)
-        except ltx_reader.ReadError:
-            _stop_if_lost(report)
-            raise SourceFailed("source_unreadable") from None
-    report = source_report.with_marks(report, reading.marks, reading.error_nodes)
-    report.figures = list(reading.figures)
-    report.unread_words = reading.unread_words
-    report.unread_pictures = reading.unread_pictures
-    report.unread_start = reading.unread_start
-    _stop_if_lost(report)
+        reading, report = _read_project(blob, Path(scratch))
     return finish(reading, origin="latex", report=report)
 
 

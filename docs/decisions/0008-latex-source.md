@@ -65,8 +65,8 @@ holds the model API keys and the database address in its environment, in the sam
 - LaTeXML 0.8.8 in Debian trixie has no `mhchem` binding and, without TeX Live's pictures
   packages, no TikZ. A `tikzpicture` or `tikzcd` is a figure with no picture, which a person describes. One in a formula,
   a `\tikz` in a line, and one that holds a label, a list or a paragraph box or changes a counter stop the
-  project. Custom `.sty` files are not read (`--includestyles` is off): a document that depends on one may produce
-  unknown-macro decisions.
+  project. The project's own `.sty` and `.cls` files were not read; since the update of 2026-12-30 below they are,
+  when the document needs one.
 - A source job has no pages to show beside its decisions, so its review was the list view
   (`/jobs/{id}/review/list`). Since 2026-12-29 the review screen shows such a job without the page beside it.
 - Every refusal and failure is a content-free code with a plain message that says what to do.
@@ -89,3 +89,30 @@ named in decision 3 (a separate service with no secrets) is still not built.
 Decision 7 no longer holds: reading Beamer source and its switch were removed. No real deck was
 ever converted with it, and a deck's PDF already converts. Beamer source is always refused with
 "upload the compiled PDF".
+
+## Update 2026-12-30
+
+The class and style files of the project itself are read, as TeX and in the same sandbox, when the document would stop
+without them (`source/bindings/rstem-own-files.sty.ltxml`). The first run is the one there always was, and the stop
+rule (`source.report.stop`) reads it as before, so a document that converts without these files never gets to a second
+run. Only when the job would stop, and LaTeXML left out a file of the project, does it run again with those files, in
+the time that is left of the same limit and at most twice the first run's time plus 20 seconds. A stop those files
+cannot undo (out of time or memory, a file that is not in the upload) gets no second run. If that run does not get to
+its end, the job stops with the cause the first one found. Reading the files always is worse: one project of the 162
+tried converts only without its file. Ending the first run early, at an error that would stop the job, needs a second
+list of such errors, and that list was wrong in two cases a review found.
+
+- A file that fails the scan (`source/lint.py`) is still left out. The rest gives a document nothing it could not do
+  before: `\input{own.sty}` was always read.
+- A document that uses a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
+  project's prints was missing from the page, and nothing said so (the affiliations or the title on 5 of 8 pages).
+  The same holds for the other commands and environments LaTeXML keeps when a file defines them again (`\section`,
+  `\author`, `\footnote`, `abstract`, `quote`), but not for a heading that only sets its spaces and LaTeX's own fonts.
+  Not caught: words in `\@seccntformat`, `\@title` set without `\title`, `\thanks`, `\item`, the hooks of `titling`,
+  a `\@maketitle` changed by `\patchcmd`, and an environment LaTeXML knows that a class makes with `\newenvironment`
+  or changes with `\let` or in `\AtBeginDocument`; nor `\providecommand`, in a class of its own, of a command LaTeXML
+  keeps, and `\newcommand{\chaptername}` in a class made from `article`.
+  In the projects looked at they change the layout, and a stop for them would end pages that lack nothing.
+- A file that a style file of the project reads with `\input` and that is not in the upload is not named. Most such
+  files belong to TeX itself and print nothing (`leqno.clo`, `glyphtounicode`).
+- A project class made from `beamer` is still refused.

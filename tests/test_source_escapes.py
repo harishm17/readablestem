@@ -69,7 +69,7 @@ def convert(tmp_path: Path, body: str, *, preamble: str = "", limits=FAST, files
     out = tmp_path / "out"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(latexml, "LIMITS", limits)
-        outcome = latexml.convert(project, "main.tex", out)
+        outcome = latexml.convert(project, "main.tex", out, own_files=files is not None)
     text = ""
     for rel in (latexml.XML_PATH, latexml.DOC_PATH):
         path = out / rel
@@ -168,6 +168,21 @@ def test_an_infinite_loop_hits_the_time_cap(tmp_path):
     assert time.monotonic() - started < 40
 
 
+def test_a_style_file_of_the_project_reads_and_writes_nothing_outside(tmp_path, secrets):
+    marker = tmp_path / "written.txt"
+    own = (
+        f"\\input{{{secrets}}}\\openin1={secrets} \\read1 to\\x \\AtBeginDocument{{\\x}}"
+        f"\\immediate\\openout3={marker} \\immediate\\write3{{x}}\\immediate\\closeout3"
+        f"\\immediate\\write18{{touch {marker}}}\\newcommand{{\\own}}{{was read}}"
+    )
+    outcome, text, logs = convert(
+        tmp_path, "It \\own.", preamble="\\usepackage{own}", files={"own.sty": own}
+    )
+    assert outcome.ok and "It was read." in text
+    assert_no_secret(text, logs)
+    assert not marker.exists()
+
+
 # --------------------------------------------------------------------------- the whole job
 
 
@@ -191,3 +206,13 @@ def failure(blob: bytes) -> str:
 def test_a_job_that_never_ends_fails_with_the_timeout_code(monkeypatch):
     monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=4, cpu_s=60))
     assert failure(job({"main.tex": document("\\def\\a{x\\a}\\a")})) == "source_timeout"
+
+
+def test_a_loop_in_the_projects_own_file_ends_in_time_with_the_cause_found_without_it(monkeypatch):
+    # The run without the file and the run with it share one time cap.
+    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=8, cpu_s=60))
+    started = time.monotonic()
+    main = document("It \\own.", "\\usepackage{own}")
+    own = "\\newcommand{\\own}{\\def\\a{x\\a}\\a}"
+    assert failure(job({"main.tex": main, "own.sty": own})) == "source_unsupported_package"
+    assert time.monotonic() - started < 40

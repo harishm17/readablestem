@@ -48,8 +48,9 @@ _BIBLIOGRAPHY = frozenset({"bibliography", "addbibresource"})
 # names it with its suffix in an input command. It cannot stay in the project unscanned:
 # LaTeXML does read such a file when a binding loads the raw file of its own name (88 of the
 # bindings of 0.8.8 do, `algorithm` and `revtex4-1` among them: with the TeX tree hidden they
-# find nothing, with a file of that name in the project they find it), and when the document
-# loads the `latexml` package with `rawstyles` or `rawclasses`.
+# find nothing, with a file of that name in the project they find it), when the document needs a
+# file LaTeXML has no binding for (`bindings/rstem-own-files.sty.ltxml`), and when it loads the
+# `latexml` package with `rawstyles` or `rawclasses`.
 _STYLE_FILES = (".cls", ".clo", ".sty", ".bst")
 _INPUT = re.compile(r"\\(?:input|include|InputIfFileExists)(?![A-Za-z])\s*+\{?+\s*+([^\s{}]+)")
 _FORBIDDEN = re.compile(

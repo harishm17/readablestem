@@ -420,6 +420,124 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
     assert "Hello" in result.html and "Smuggled" not in result.html
 
 
+OWN_STYLE = (
+    "\\newtheorem{claim}{Claim}\n\\newcommand{\\course}{Waves and Optics}\n"
+    "\\newcommand{\\speed}{v}\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("files", "end"),
+    [
+        (
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{header}\n\\begin{document}\n"
+                "Notes for \\course.\n\\begin{claim}Light bends.\\end{claim}\n\\end{document}\n",
+                "header.sty": OWN_STYLE,
+            },
+            "read",
+        ),
+        (  # a heading that only sets its spaces and fonts loses nothing
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "\\section{Notes for \\course.}\n"
+                "\\begin{claim}Light bends.\\end{claim}\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n\\renewcommand\\section{\\@startsection"
+                "{section}{1}{\\z@}{-3ex}{1ex}{\\normalfont\\large}}\n" + OWN_STYLE,
+            },
+            "read",
+        ),
+        (  # a command that only a formula uses stays the question it always was
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{header}\n\\begin{document}\n"
+                "The speed is $\\speed$.\n\\end{document}\n",
+                "header.sty": OWN_STYLE,
+            },
+            "asked",
+        ),
+        (  # so does the first one of a row, which LaTeXML reads before it begins the formula
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{amsmath,header}\n"
+                "\\begin{document}\n\\begin{align}\\speed &= 1\\end{align}\n\\end{document}\n",
+                "header.sty": OWN_STYLE + "\\fancylayout\n",
+            },
+            "asked",
+        ),
+        (  # slides are refused, also when the project's own class makes them
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "Notes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{beamer}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # what only the project's own `\\maketitle` prints would be missing without a word
+            {
+                "main.tex": "\\documentclass{lecture}\n\\title{Waves}\n"
+                "\\affiliation{Harbour College}\n\\begin{document}\n\\maketitle\n"
+                "Notes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\newcommand{\\affiliation}[1]{\\gdef\\@aff{#1}}\n"
+                "\\newcommand{\\maketitle}{\\@title\\par\\@aff}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # also when it is made inside a group
+            {
+                "main.tex": "\\documentclass{lecture}\n\\title{Waves}\n\\begin{document}\n"
+                "\\maketitle\nNotes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n"
+                "{\\gdef\\maketitle{\\@title\\par Harbour College}}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # a heading whose style prints a word through a command of the project
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "\\section{Waves}\nNotes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n\\newcommand\\prefix{Lecture }\n"
+                "\\renewcommand\\section{\\@startsection{section}{1}{\\z@}{-3ex}{1ex}"
+                "{\\large\\prefix}}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # the same for an environment, a heading or an author line LaTeXML has its own of
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "Notes for \\course.\n\\begin{quote}Light bends.\\end{quote}\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n"
+                "\\renewenvironment{quote}{Not proved: }{}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+    ],
+    ids=[
+        "commands_in_the_text",
+        "a_heading_of_its_own",
+        "a_command_in_a_formula",
+        "a_command_that_opens_a_row",
+        "slides",
+        "a_title_page_of_its_own",
+        "a_title_page_made_in_a_group",
+        "a_heading_that_prints_a_word",
+        "a_quote_of_its_own",
+    ],
+)
+def test_the_projects_own_style_file_is_read_when_the_job_would_stop_without_it(files, end):
+    blob = envelope.wrap("zip", "p.zip", "main.tex", make_zip(files))
+    if end.startswith("source_"):
+        with pytest.raises(SourceFailed) as raised:
+            convert_source(blob, settings=get_settings(), client=FakeVisionClient())
+        assert (raised.value.code, raised.value.detail["class"]) == (end, "lecture")
+        return
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    assert any(fix.review == "required" for fix in result.fixes) is (end == "asked")
+    if end == "read":
+        text = " ".join(re.sub(r"<[^>]+>", "", result.html).split())
+        assert (
+            "Notes for Waves and Optics." in text and "Claim 1" in text and "Light bends." in text
+        )
+
+
 # ------------------------------------------------------------------ what LaTeXML reported
 
 
@@ -609,10 +727,13 @@ def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand()
 PLAIN = {
     **{c: f"\\documentclass[11pt,a4paper]{{{c}}}" for c in sorted(SUPPORT.classes.plain)},
     **{p: f"\\documentclass{{article}}\\usepackage{{{p}}}" for p in sorted(SUPPORT.packages.plain)},
+    # `hyperref` is loaded by `bookmark` alone, as in many preambles.
+    "bookmark": "\\documentclass{article}\\usepackage{bookmark}\\bookmarksetup{open,depth=2}"
+    "\\hypersetup{colorlinks=true}",
 }
 
 
-@pytest.mark.parametrize("name", ["scrbook", "babel"])
+@pytest.mark.parametrize("name", ["scrbook", "babel", "bookmark"])
 def test_what_is_read_without_a_binding_converts_with_no_error(name):
     """Each class read as an article, and each package read without its binding, stays on
     `SUPPORT`'s `plain` list only while a document of it converts with nothing lost: no error,
@@ -727,14 +848,15 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     ]
 
 
-def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):
+def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch):
     from readablestem.core import sandbox
     from readablestem.source import convert
 
     monkeypatch.setattr(convert, "GATE_WAIT_S", 0.3)
     # (the holder waits long: other test workers convert under the same lock)
-    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(convert.SourceFailed) as raised:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
+    blob = envelope.wrap("tex", "a.tex", None, fixture("emphasis.tex").encode())
+    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(SourceFailed) as raised:
+        convert_source(blob, settings=get_settings(), client=FakeVisionClient())
     assert raised.value.code == "timeout"
 
 
@@ -756,7 +878,7 @@ def test_a_full_machine_is_the_cause_only_if_latexml_did_not_start(monkeypatch, 
     from readablestem.core import sandbox
     from readablestem.source import latexml
 
-    def failed(project, main, out, databases):
+    def failed(project, main, out, databases, **_second_run):
         out.mkdir(exist_ok=True)
         (out / "latexml.out").write_text(said, encoding="utf-8")
         return sandbox.Outcome(1, busy=True, step=step)
