@@ -72,7 +72,6 @@ from starlette.responses import RedirectResponse, Response
 from readablestem.web.database import as_utc
 from readablestem.web.db import RequestToken, session_scope, utcnow
 from readablestem.web.logsafe import log_event, log_exception
-from readablestem.web.seo import PLAIN_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -393,15 +392,18 @@ def _flash_list(request: Request) -> list[dict[str, Any]]:
 
 
 def _back(request: Request) -> str:
-    """Where a stored answer that was a page (not a redirect) sends a repeat: the page the
-    form was on, when the browser says so and it is this site and a plain path (`PLAIN_PATH`,
-    the rule of every redirect built from a path); else the documents list."""
-    from readablestem.web.return_to import address_in
+    """Where a repeat goes when there is no address stored for it: the page its form was on. A
+    form on the answer to a POST (a question before a deletion, a refused save) was on no page of
+    its own (`return_to`): then the nearest page above that address, else the documents list."""
+    from readablestem.web.return_to import address_in, return_path, safe_return
 
+    if page := return_path(request):
+        return page
     referer = address_in(request, "referer")
-    same_site = not referer.netloc or referer.netloc == request.url.netloc
-    if same_site and PLAIN_PATH.match(referer.path):
-        return referer.path + (f"?{referer.query}" if referer.query else "")
+    path = referer.path if referer.netloc == request.url.netloc else ""
+    while path := path.rpartition("/")[0]:
+        if page := safe_return(request, path):
+            return page
     return "/app"
 
 
@@ -431,7 +433,9 @@ def _cut_off(request: Request, row: FormRow) -> Response:
 
     flash(request, CUT_OFF, undo=False, kind="warning")
     log_event(logger, "request_cut_off", logging.WARNING, form=row.key)
-    return RedirectResponse(_back(request), status_code=303)
+    # The page that chooses the parts of a file does not show a part that was started and not noted.
+    back = "/app" if row.key == "upload.parts" else _back(request)
+    return RedirectResponse(back, status_code=303)
 
 
 def _store(factory: sessionmaker[Session], row_id: str, outcome: dict[str, Any] | None) -> None:

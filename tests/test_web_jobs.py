@@ -141,7 +141,9 @@ def test_the_repeat_of_an_upload_cut_off_after_it_saved_stores_nothing_twice(web
 
     def send(form, names):
         files = [("pdf", (n, make_pdf(1, n), "application/pdf")) for n in names]
-        return web.browser.post(form, data={"csrf_token": csrf}, files=files)
+        # As from the page that answered a refused upload, which cannot be opened again.
+        at = {"referer": "http://testserver/jobs"}
+        return web.browser.post(form, data={"csrf_token": csrf}, files=files, headers=at)
 
     # What was saved stays, and the repeat goes back to where it can be seen.
     lost += ["INSERT INTO jobs", "INSERT INTO jobs"]
