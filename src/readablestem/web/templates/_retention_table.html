@@ -17,7 +17,7 @@
   <tbody role="rowgroup">
     <tr role="row">
       <th scope="row" role="rowheader">Default: neither box checked</th>
-      <td role="cell" data-label="Deleted"><strong>{{ retention_hours }} hours</strong> after {{ last }}</td>
+      <td role="cell" data-label="Deleted"><strong>{{ retention_hours }} hours</strong> after {% if waiting_kept %}it was converted or {% endif %}{{ last }}{% if waiting_kept %}; {{ week_days }} days after upload if it is still waiting to be converted and that is later{% endif %}</td>
       <td role="cell" data-label="Who can look at it">{{ viewers }}</td>
     </tr>
     <tr role="row">

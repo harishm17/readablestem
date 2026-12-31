@@ -109,7 +109,8 @@ flowchart LR
 
 A FastAPI app wraps the pipeline with sign-in (open to anyone with a Google account, or by
 allowlist), spend caps, daily limits and short retention (uploads are deleted 24 hours after the
-last activity, or after 7 days or 30 days if the user chooses). Every model request reserves its
+last activity, or after 7 days or 30 days if the user chooses; from January 8, 2027 the hours do not
+run while a document waits to be converted). Every model request reserves its
 worst-case cost before it is sent. Logs carry counts and category codes, never document content.
 Each stage has its own document, listed in [docs/README.md](docs/README.md); the reasons for the
 main choices are in [docs/decisions/](docs/decisions/).

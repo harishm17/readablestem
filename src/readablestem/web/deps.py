@@ -637,6 +637,7 @@ def render(
         "chars_per_page": f"{source_intake.CHARS_PER_PAGE:,}",
         "retention_hours": ctx.settings.retention_hours,
         "week_days": retention.WEEK_DAYS,
+        "waiting_kept": retention.waiting_kept(),
         # The span the status page counts.
         "provider_window_minutes": int(provider_health.WINDOW_S // 60),
         "retention_rules": retention.rules_line(ctx.settings),

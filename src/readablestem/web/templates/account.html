@@ -33,7 +33,7 @@
   <div>
   <p>New documents are deleted
     <strong>{% if keep_default %}{{ week_days }} days{% else %}{{ retention_hours }} hours{% endif %}</strong>
-    after you last work on them.</p>
+    after {% if waiting_kept and not keep_default %}they are converted or {% endif %}you last work on them.</p>
   {% call form("account.keep_default", "/account/keep-default") %}
     <div class="field checkbox-field">
       <input type="checkbox" id="keep-default" name="keep_default" value="on" aria-describedby="keep-default-hint"{% if keep_default %} checked{% endif %}>

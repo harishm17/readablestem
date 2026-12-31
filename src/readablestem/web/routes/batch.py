@@ -37,6 +37,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from readablestem.config import Settings
 from readablestem.web import documents, retention, states, upload_result
 from readablestem.web.database import as_utc
 from readablestem.web.dates import time_tag
@@ -196,12 +197,15 @@ def _stopped(rows: list[dict[str, Any]]) -> dict[str, str]:
     return {"text": text, "name": name, "href": f"/jobs/{stopped[0]['id']}"}
 
 
-def _keep(rows: list[documents.DocumentRow], now: datetime) -> dict[str, Any]:
+def _keep(settings: Settings, rows: list[documents.DocumentRow], now: datetime) -> dict[str, Any]:
     """When the first of `rows` is deleted, and "Keep for 7 days" for all of them."""
     until = min(row.retain_until for row in rows if row.retain_until is not None)
     # ("day": of one kept for the developer's 30 days the time itself says that nothing changes)
     offer = retention.keep_offer("day", until, now)
-    return {"line": retention.waiting_line(until, len(rows)), **retention.keep_words(offer)}
+    line = retention.waiting_line(until, len(rows))
+    if waits := [row.waits_until for row in rows if row.waits_until is not None]:
+        line = retention.waiting_kept_line(settings, min(waits), len(rows))
+    return {"line": line, **retention.keep_words(offer)}
 
 
 def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
@@ -275,7 +279,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
         "unfinished": unfinished,
         # A new account's money does not cover the pages still to read: said before it runs out.
         "part_read": part_read,
-        "keep": _keep(listing.rows, now) if long_wait else None,
+        "keep": _keep(ctx.settings, listing.rows, now) if long_wait else None,
         "ready": ready,
         "held_back": sum(r["state"] == "decide" for r in rows),
         "version": version,

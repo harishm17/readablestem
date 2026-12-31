@@ -679,6 +679,7 @@ class Worker:
             ).all()
             for job in out_of_attempts:
                 retry_rules.stop(job, "lease_expired", now)
+                retention.after_waiting(job, self.settings, now)
             session.flush()
             failed = len(out_of_attempts)
             requeued = rowcount(
@@ -1447,6 +1448,7 @@ class Worker:
             if job is None:
                 return DISCARDED
             job.held_usd = 0.0  # nothing of a stopped job is in flight any more
+            retention.after_waiting(job, self.settings, self.clock())
             if retry_rules.stop(job, code, self.clock(), detail):
                 stopped = code in outcome.SOURCE_STOPS_GIVEN_BACK
                 if code in IMAGE_PAGE_REFUSALS or (stopped and self._cost_nothing(job, attempt)):
@@ -1608,6 +1610,7 @@ class Worker:
             job.error_code = code
             if job.before_run is not None:  # more of a finished document was converted
                 retention.restart_clock(job, self.settings, self.clock())
+            retention.after_waiting(job, self.settings, self.clock())
             job.before_run = None  # the file from before this run is replaced, in this commit
             attempt.facts = self._facts(attempt, job, output)
             if attempt.facts is not None:

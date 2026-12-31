@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,7 +37,12 @@ from readablestem.web.events import (
     MIN_ACCOUNTS,
     MIN_DOCUMENTS,
 )
-from readablestem.web.retention import WEEK_DAYS
+from readablestem.web.retention import (
+    WAITING_KEPT_FROM,
+    WAITING_STATED,
+    WEEK_DAYS,
+    waiting_kept,
+)
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -342,6 +347,11 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         "answers_kept": step_cache.answers_kept(),
         "answers_kept_from": format_day(step_cache.ANSWERS_KEPT_FROM),
         "answers_stated": format_day(step_cache.ANSWERS_STATED),
+        # From this day on a document keeps its hours while it waits (`retention.keep_waiting`).
+        "waiting_kept": waiting_kept(),
+        "waiting_kept_from": format_day(WAITING_KEPT_FROM),
+        "waiting_parts_from": format_day(WAITING_KEPT_FROM + timedelta(days=1)),
+        "waiting_stated": format_day(WAITING_STATED),
         # What the notice says of the sign-in cookie and the form tokens (`app.SESSION_MAX_AGE_S`)
         # and of Listen's places kept in the browser. The backups' days stay typed in the notice:
         # they are the host's schedule, checked against `offices.BACKUP_DAYS`.

@@ -15,9 +15,15 @@ Activity is a review decision, a language, title or contact change, and a downlo
 long. "Keep for 7 days" on the job page makes a `day` job a `week` job and starts its
 seven days now; for a `dev` job it changes nothing.
 
+A `day` job uploaded from `WAITING_KEPT_FROM` on does not lose its hours while it waits for its
+turn or for the next day's money. `keep_waiting`, which runs with every purge, moves the time of
+the jobs still queued to a day from now, never past `longest_wait` from the upload, and
+`after_waiting` gives a job the full window when its conversion ends. The column is the only
+rule: when the pass does not run for a day, a waiting job is deleted as it was before.
+
 The purge (`ops.retention.purge_expired`) deletes by `retain_until` and knows nothing of
-modes, so this module is the whole of the behaviour. Pure functions on the job row; the
-caller commits.
+modes, so this module is the whole of the behaviour. Functions on the job row; the caller
+commits.
 
 This module is also where every sentence about retention is written: the job page's
 kept-until line, the notices that name a new time, the expired page, the list's last-hours
@@ -26,19 +32,28 @@ mark. The numbers in them come from `Settings` and `WEEK_DAYS`, never from a tem
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from typing import Any, Literal
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any, Literal, Protocol
 
 from markupsafe import Markup
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
 from readablestem.web import strings
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_when, time_tag
-from readablestem.web.db import Job, utcnow
+from readablestem.web.db import Job, JobStatus, User, utcnow
 
 Mode = Literal["day", "week", "dev"]
 WEEK_DAYS = 7
+# The privacy page promises to state a change in what is kept before it takes effect: the day it
+# was first stated there, and the first day (UTC) of upload whose documents keep their hours
+# while they wait. One uploaded before keeps the time it had.
+WAITING_STATED = date(2026, 12, 31)
+WAITING_KEPT_FROM = date(2027, 1, 8)
+# How far ahead the pass moves the time of a waiting document.
+WAITING_STEP = timedelta(hours=24)
 # Under this long left, the job page says when it is deleted at the top; with more, the line
 # sits in the fold `#settings` (ux-visual-design #3).
 SOON = timedelta(hours=6)
@@ -83,6 +98,94 @@ def restart_clock(job: Job, settings: Settings, now: datetime | None = None) -> 
         return False
     job.retain_until = target
     return True
+
+
+# --------------------------------------------------------------------------- while a document waits
+
+
+class Kept(Protocol):
+    """What the rules below read of a job: its row, or a list's columns of it."""
+
+    status: Any
+    retention_mode: Any
+    is_sample: Any
+    part_group: Any
+    created_at: Any
+    retain_until: Any
+
+
+def waiting_kept() -> bool:
+    """Whether a document uploaded now keeps its hours while it waits, as the privacy page says."""
+    return datetime.now(UTC).date() >= WAITING_KEPT_FROM
+
+
+def _keeps_hours(job: Kept) -> bool:
+    uploaded = as_utc(job.created_at)
+    # The file a part was cut from may have been uploaded a day before (`longest_wait`).
+    before = timedelta(days=1 if job.part_group else 0)
+    return (
+        job.retention_mode == "day"
+        and not job.is_sample
+        and uploaded is not None
+        and (uploaded - before).date() >= WAITING_KEPT_FROM
+    )
+
+
+def longest_wait(job: Kept) -> timedelta:
+    """How long after its upload a document that still waits is deleted. A part of a larger file
+    has a day less: the file may have been here for one before (`web.pending`)."""
+    return timedelta(days=WEEK_DAYS - (1 if job.part_group else 0))
+
+
+def waits_until(job: Kept) -> datetime | None:
+    """When a waiting document is deleted if it still waits then; None for a document that does not
+    wait, or whose hours run while it does (`retain_until` is then the time)."""
+    uploaded, until = as_utc(job.created_at), as_utc(job.retain_until)
+    if job.status != JobStatus.QUEUED or not _keeps_hours(job):
+        return None
+    if uploaded is None or until is None:
+        return None
+    return max(until, uploaded + longest_wait(job))
+
+
+def keep_waiting(session: Session, now: datetime) -> int:
+    """Move the time of the documents that still wait to `WAITING_STEP` from now, at most to the end
+    of their `longest_wait`. Returns how many moved. Never earlier than it was, and never for one
+    whose time is already over: that one is gone for everybody, and the purge deletes it. A row that
+    a claim or a click holds at this instant is left for the next pass."""
+    ahead = now + WAITING_STEP
+    waiting = session.scalars(
+        select(Job)
+        .where(
+            Job.status == JobStatus.QUEUED,
+            Job.retention_mode == "day",
+            Job.created_at >= datetime.combine(WAITING_KEPT_FROM, time(), UTC),
+            Job.retain_until > now,
+            Job.retain_until < ahead,
+            # Those of a blocked person wait for nothing: no worker takes them.
+            Job.user_id.in_(select(User.id).where(User.is_allowed.is_(True))),
+        )
+        .order_by(Job.id)
+        .with_for_update(skip_locked=True)
+    )
+    moved = 0
+    for job in waiting:
+        uploaded, until = as_utc(job.created_at), as_utc(job.retain_until)
+        if uploaded is None or until is None or not _keeps_hours(job):
+            continue
+        target = min(ahead, uploaded + longest_wait(job))
+        if target > until:
+            job.retain_until = target
+            moved += 1
+    return moved
+
+
+def after_waiting(job: Job, settings: Settings, now: datetime) -> None:
+    """The conversion of `job` ended, with a result or without: a document that kept its hours while
+    it waited has all of them from now. One whose time ran out meanwhile stays deleted."""
+    until = as_utc(job.retain_until)
+    if _keeps_hours(job) and until is not None and until > now:
+        job.retain_until = now + window(settings, job.retention_mode)
 
 
 def can_keep_longer(job: Job) -> bool:
@@ -148,9 +251,25 @@ def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> s
     )
 
 
+def waiting_kept_line(settings: Settings, until: datetime, documents: int = 1) -> str:
+    """`waiting_line` for documents that keep their hours while they wait (`waits_until`)."""
+    hours, when = window_words(settings, "day"), time_tag(until, "short")
+    if documents == 1:
+        line = (
+            "This document will be deleted {} after it is converted, or {} if it is not "
+            "converted by then."
+        )
+    else:
+        line = (
+            "Unless you keep it longer, each document will be deleted {} after it is converted, "
+            "or {} if it is not converted by then."
+        )
+    return Markup(line).format(hours, when)
+
+
 def waiting_line(retain_until: datetime | None, documents: int = 1) -> str:
-    """Said where a document waits for more than its turn: the time runs from its upload, so it can
-    end before the conversion starts. "" without a time."""
+    """Said where a document waits for more than its turn and its time runs from its upload, so it
+    can end before the conversion starts. "" without a time."""
     when = time_tag(retain_until, "short")
     if not when:
         return ""
@@ -263,8 +382,16 @@ def deleted_line(deleted_on: datetime | None, uploaded_on: datetime | None, kept
 
 def rules_line(settings: Settings) -> str:
     """The rules, as the expired page and the limits say them."""
+    kept = waiting_kept()
+    converted = "they are converted or " if kept else ""
+    waiting = (
+        f"A document that is still waiting to be converted goes {WEEK_DAYS} days after its upload, "
+        "if that is later. "
+        if kept
+        else ""
+    )
     return (
-        f"Documents go {window_words(settings, 'day')} after you last work on them "
+        f"Documents go {window_words(settings, 'day')} after {converted}you last work on them "
         f"({WEEK_DAYS} days if you keep them, {window_words(settings, 'dev')} from upload if "
-        f"you {strings.OPT_IN}). Files you downloaded are not affected."
+        f"you {strings.OPT_IN}). {waiting}Files you downloaded are not affected."
     )

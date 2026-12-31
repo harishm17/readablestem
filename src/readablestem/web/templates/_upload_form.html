@@ -102,7 +102,7 @@
             {{ (language_options|selectattr(0, "equalto", chosen_language)|map(attribute=1)|first) if chosen_language else "Language detected" }} ·
             {% if share_on %}Kept {{ opt_in_days }} days, and used to improve ReadableSTEM
             {%- elif keep_on %}Deleted {{ week_days }} days after you last work on it
-            {%- else %}Deleted {{ retention_hours }} hours after you last work on it{% endif -%}
+            {%- else %}Deleted {{ retention_hours }} hours after {% if waiting_kept %}it is converted or {% endif %}you last work on it{% endif -%}
           </span></span>
         </summary>
         <div class="options-grid">
@@ -124,7 +124,7 @@
           {# Two separate choices. Neither ticked: deleted `retention_hours` after the last
              activity. The privacy page (privacy.html) says the same. #}
           <div id="keep-choices"
-               data-text-default="Deleted {{ retention_hours }} hours after you last work on it"
+               data-text-default="Deleted {{ retention_hours }} hours after {% if waiting_kept %}it is converted or {% endif %}you last work on it"
                data-text-keep="Deleted {{ week_days }} days after you last work on it"
                data-text-share="Kept {{ opt_in_days }} days, and used to improve ReadableSTEM">
           <{{ sub }}>Storage</{{ sub }}>
