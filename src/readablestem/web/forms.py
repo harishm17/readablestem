@@ -64,6 +64,7 @@ import anyio
 from fastapi import Request
 from sqlalchemy import delete, event, insert, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse, Response
@@ -567,7 +568,7 @@ async def _first(
         if found.outcome is None:
             return _cut_off(request, row)
         return _replay(request, row, found.outcome)
-    except DBAPIError:
+    except (DBAPIError, SATimeoutError):
         raise  # what it had saved stays, and so does its row: a repeat must not save it twice
     except BaseException:
         if claim.attached:
@@ -584,7 +585,7 @@ async def _first(
     outcome = _outcome(request, response, notices)
     try:
         await run_in_threadpool(_store, factory, claim.row_id, outcome)
-    except DBAPIError as exc:  # the action is saved, so this is still its answer
+    except (DBAPIError, SATimeoutError) as exc:  # the action is saved, so this is still its answer
         log_exception(logger, "request_answer_not_kept", exc, form=row.key)
     if gone and request.session.get(SESSION_CSRF) is None and isinstance(csrf, str):
         # Signed out now; the repeat of this click still carries the page's CSRF token.
