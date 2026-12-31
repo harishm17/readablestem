@@ -609,10 +609,13 @@ def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand()
 PLAIN = {
     **{c: f"\\documentclass[11pt,a4paper]{{{c}}}" for c in sorted(SUPPORT.classes.plain)},
     **{p: f"\\documentclass{{article}}\\usepackage{{{p}}}" for p in sorted(SUPPORT.packages.plain)},
+    # `hyperref` is loaded by `bookmark` alone, as in many preambles.
+    "bookmark": "\\documentclass{article}\\usepackage{bookmark}\\bookmarksetup{open,depth=2}"
+    "\\hypersetup{colorlinks=true}",
 }
 
 
-@pytest.mark.parametrize("name", ["scrbook", "babel"])
+@pytest.mark.parametrize("name", ["scrbook", "babel", "bookmark"])
 def test_what_is_read_without_a_binding_converts_with_no_error(name):
     """Each class read as an article, and each package read without its binding, stays on
     `SUPPORT`'s `plain` list only while a document of it converts with nothing lost: no error,
