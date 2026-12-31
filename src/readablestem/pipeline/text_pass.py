@@ -1968,7 +1968,8 @@ def set_document_language(result: DocumentResult, tag: str) -> DocumentResult:
     and `lang_source` "user". The `lang_detected`, `lang_assumed` and `lang_mixed` notices go (the
     instructor has answered them), and the passage languages are worked out again
     against the new language, so a passage is marked only where it differs from it. A mark the
-    detector does not make is the page reader's, and stands as in `annotate`.
+    detector does not make is the page reader's, and stands as in `annotate`. The detector's own
+    are made again: Han letters alone are Chinese to it, and Japanese in a Japanese document.
     Raises ValueError for anything else, including tags that name no language ("und",
     "x-none"). Fixes are unchanged and so is the input result; the caller re-renders the
     HTML from the returned result (`web.review.rerender_html`) and stores both, as after

@@ -358,13 +358,21 @@ def test_the_language_can_be_confirmed_or_changed(web, caplog):
 
 
 def test_a_passage_the_page_reader_marked_keeps_its_language(web):
-    """The detector knows no Tamil, so only the reader's mark says what voice to read it in."""
-    passage = web.converter.output.result.elements[1]
-    passage.text, passage.lang = "இது ஒரு துகளின் திசைவேகம்.", "ta"
+    """The detector gives no answer for the Tamil, so only the reader's mark says what voice to
+    read it in. Its own mark is made again: Chinese letters in a Japanese document are Japanese."""
+    elements = web.converter.output.result.elements
+    elements[1].text, elements[1].lang = "இது ஒரு துகளின் திசைவேகம்.", "ta"
+    detected = elements[1].model_copy(update={"id": "p1-e90", "order": 90})
+    elements.append(
+        detected.model_copy(update={"text": "速度変化率時間微分位置座標", "lang": "zh"})
+    )
     job_id = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
     for lang, marked in (("en", True), ("fr", True), ("ta", False)):
         assert post_language(web, job_id, lang).status_code == 303
         assert ('<p id="p1-e1" lang="ta"' in (web.job(job_id).html or "")) is marked
+    assert 'id="p1-e90" lang="zh"' in (web.job(job_id).html or "")
+    assert post_language(web, job_id, "ja").status_code == 303
+    assert '<p id="p1-e90">' in (web.job(job_id).html or "")
 
 
 def test_only_a_listed_language_is_taken(web):
