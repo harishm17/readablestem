@@ -109,7 +109,7 @@ cases a review found.
   `\author`, `\footnote`, `abstract`, `quote`), but not for a heading that only sets its spaces and fonts.
   Not caught: words in `\@seccntformat`, `\@title` set without `\title`, `\thanks`, `\item`, the hooks of `titling`,
   a `\@maketitle` changed by `\patchcmd`, and an environment LaTeXML knows that a class makes with `\newenvironment`.
-  Each would stop pages that lack nothing.
+  In the projects looked at they change the layout, and a stop for them would end pages that lack nothing.
 - A file that a style file of the project reads with `\input` and that is not in the upload is not named. Most such
   files belong to TeX itself and print nothing (`leqno.clo`, `glyphtounicode`).
 - A project class made from `beamer` is still refused.

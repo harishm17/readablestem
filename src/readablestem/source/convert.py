@@ -65,7 +65,8 @@ from readablestem.web.isolated_convert import ConversionFailed
 log = logging.getLogger(__name__)
 
 # The lock every source conversion takes, and how long one may wait for its turn (a conversion
-# holds it little longer than `latexml.LIMITS.wall_s`; the job's own time limit is what ends a longer wait).
+# holds it little longer than `latexml.LIMITS.wall_s`; the job's own time limit is what ends a
+# longer wait).
 GATE_NAME = sandbox.SOURCE_LOCK  # also taken by a confined conversion child (`sandbox.confined`)
 GATE_WAIT_S = 600.0
 
@@ -282,9 +283,15 @@ _NO_CAUSE = frozenset(
 )
 
 
+# The stops that the project's own files cannot undo: the document alone is too much for the limits,
+# or a file is not in the upload.
+_NOT_THE_FILES = frozenset({"source_timeout", "source_missing_file"})
+
+
 def _read_project(blob: bytes, tmp: Path) -> tuple[ltx_reader.Reading, SourceReport]:
     """The reading of a LaTeX source and its report. When the job would stop and LaTeXML left out
-    a class or style file of the project, it runs once more with those files, in the time left."""
+    a class or style file of the project, it runs once more with those files, in the time left.
+    That run may take little more than twice the first one's time: it reads the same document."""
     project, main, loaded, databases = _project(blob, tmp)
     out = tmp / "out"
     try:
@@ -295,14 +302,25 @@ def _read_project(blob: bytes, tmp: Path) -> tuple[ltx_reader.Reading, SourceRep
             try:
                 return _read_latex(project, main, out, loaded, databases)
             except SourceFailed as failed:
-                left = latexml.LIMITS.wall_s - int(time.monotonic() - started)
-                if left <= 0 or not source_report.leaves_out_own_files(out, project, main):
+                spent = int(time.monotonic() - started)
+                wall_s = min(latexml.LIMITS.wall_s - spent, 2 * spent + 20)
+                if (
+                    wall_s <= 0
+                    or failed.code in _NOT_THE_FILES
+                    or not source_report.leaves_out_own_files(out, project, main)
+                ):
                     raise
                 for path in databases:  # as the first run began
                     (project / path).unlink(missing_ok=True)
                 try:
                     return _read_latex(
-                        project, main, tmp / "own", loaded, databases, own_files=True, wall_s=left
+                        project,
+                        main,
+                        tmp / "own",
+                        loaded,
+                        databases,
+                        own_files=True,
+                        wall_s=wall_s,
                     )
                 except SourceFailed as again:
                     raise (failed if again.code in _NO_CAUSE else again) from None
