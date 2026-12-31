@@ -1437,22 +1437,39 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     assert f'id="{kept[0].element_id}"' in out.html
 
 
+OUTLINE = [[1, "Motion", 1], [2, "Position", 2], [3, "Average speed", 3], [1, "Forces", 4]]
+
+
 @pytest.mark.parametrize(
-    ("off", "written"), [(0, ["h2", "h3", "h3", "h1"]), (1, ["h2", "h3", "h2", "h2"])]
+    ("last", "outline", "written"),
+    [
+        ("Forces", OUTLINE, ["h2", "h3", "h3", "h1"]),
+        ("Forces", [[d, title, page + 1] for d, title, page in OUTLINE], ["h2", "h3", "h2", "h2"]),
+        ("Chapter 2 Forces", OUTLINE, ["h2", "h3", "h3", "h1"]),
+        ("2 A FORCE", [*OUTLINE[:3], [1, "A force", 4]], ["h2", "h3", "h3", "h1"]),
+        (
+            "1.2 Forces",
+            [*OUTLINE[:2], [3, "Units", 2], [2, "Average speed", 3], OUTLINE[3], [2, "Forces", 4]],
+            ["h2", "h3", "h2", "h2"],
+        ),
+    ],
 )
-def test_the_headings_get_the_levels_the_outline_of_the_pdf_states(off: int, written: list[str]):
+def test_the_headings_get_the_levels_the_outline_of_the_pdf_states(
+    last: str, outline: list[list], written: list[str]
+):
     """The reader sees one page at a time and calls the first heading of each a title. A part of a
     book that begins in the middle of a chapter still says how deep its sections are. An outline
-    that names other pages than its headings are on is not used."""
-    titles = (["Motion"], ["1.1 Position", "Units"], ["1.1.1 Average speed"], ["Forces"])
+    that names other pages than its headings are on is not used. A chapter may have its number and
+    the word for it in the heading only. Where a chapter and its first section have one name and
+    there is one heading, it is not taken for the chapter."""
+    titles = (["Motion"], ["1.1 Position", "Units"], ["1.1.1 Average speed"], [last])
     book = pymupdf.open()
     for lines in titles:
         page = book.new_page(width=612, height=792)
         for n, line in enumerate([*lines, "The cart rolls along the track."]):
             page.insert_text((72, 80 + 30 * n), line, fontsize=12)
     book.new_page()
-    outline = [[1, "Motion", 1], [2, "Position", 2], [3, "Average speed", 3], [1, "Forces", 4]]
-    book.set_toc([[depth, title, page + off] for depth, title, page in outline])
+    book.set_toc(outline)
     pages = iter(titles[1:])
 
     def read(request: VisionRequest) -> str:

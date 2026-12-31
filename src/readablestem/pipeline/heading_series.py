@@ -159,8 +159,8 @@ def level_outline(
     own page shows a heading they stand under where there are any (the deeper of two as common), and
     each deeper entry that much below. A heading that is no entry moves as the entry before it on
     its page does, else as the first one after it there, else as the last one before its page,
-    unless it was read above that entry; and once the outline has begun, none stands above its
-    highest entries. The levels stay as they were, with no ids, where the PDF's tags give a level,
+    unless it was read above that entry: a chapter that the outline names in other words stays above
+    its sections. The levels stay as they were, with no ids, where the PDF's tags give a level,
     or where most pairs of entries on one page were read in another order than the outline's: there
     the reader saw which stands under which. `headings` are in reading order."""
     depth = {h.id: at for h in headings if (at := entry_depth(h)) is not None}
@@ -194,7 +194,7 @@ def level_outline(
             beside = on_page[h.page][0]
         if beside is not None and level >= levels[beside]:
             level += to[beside] - levels[beside]
-        out[h.id] = max(1 if last is None else top, min(6, level))
+        out[h.id] = max(1, min(6, level))
     return out, set(to)
 
 

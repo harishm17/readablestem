@@ -220,10 +220,12 @@ size, and among them a deeper section number goes one level deeper. Levels cap a
 time and calls a subsection that opens a page a section. The outline (the bookmarks) says how deep each
 section is, so a heading that is an entry on its page gets its level from the depth: the highest entries
 have the level most of them were read at, and the deeper ones stand below. The other headings move with
-the entry beside them. The outline makes no line a heading, and it is not used when it has one depth only,
-when fewer than 60% of its entries on the converted pages are a heading there, when most pairs of entries
-on one page contradict the reader, or when the PDF's tags give a level. A part of a file keeps the entries
-above its own (`pdf_probe._kept_outline`), so a part that begins at 1.1 still says that 1.2 is as deep.
+the entry beside them. An entry and its heading may differ in the number that opens them, alone or after
+one word ("Forces", "3.1 Forces", "Chapter 3 Forces"). The outline makes no line a heading, and it is
+not used when it has one depth only, when fewer than 60% of its entries on the converted pages are a
+heading there, when most pairs of entries on one page contradict the reader, or when the PDF's tags give
+a level. A part of a file keeps the entries above its own (`pdf_probe._kept_outline`), so a part that
+begins at 1.1 still says that 1.2 is as deep.
 
 **Outline repair and evidence** (`heading_fixes`): a heading never goes more than one
 level below the nearest earlier heading with a smaller raw level, and the first heading is
