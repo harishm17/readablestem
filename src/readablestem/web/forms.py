@@ -170,6 +170,7 @@ FORMS: dict[str, FormRow] = {
         FormRow("job.delete", "deleting"),
         FormRow("upload.discard", "deleting"),
         FormRow("job.keep", "saving"),
+        FormRow("batch.keep", "saving"),
         FormRow("job.language", "saving"),
         FormRow("job.cut_off", "saving"),
         FormRow("job.title", "saving"),

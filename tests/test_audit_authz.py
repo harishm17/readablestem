@@ -193,6 +193,7 @@ ROUTES: dict[tuple[str, str], str] = {
     # page (live status, "Download all"); the old address redirects to it
     ("GET", "/app/batch/{result_id}"): USER,
     ("GET", "/app/batch/{result_id}/download"): USER,
+    ("POST", "/app/batch/{result_id}/keep"): USER,  # CSRF, the person's own documents only
 }
 
 

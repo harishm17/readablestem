@@ -143,7 +143,14 @@ TABLE: dict[str, Row] = {
 # summary's (`pipeline.checked`) and the notices', never a template's.
 READY_KEYS = frozenset({"ready", "ready_remains", "look_first", "not_checked"})
 # The states that have something to keep, so "Keep for 7 days" is offered (F-316).
-KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted", "newer_version"}
+# One that waits for the next day's money among them: its time to be deleted may come first.
+KEEPS = READY_KEYS | {
+    "needs_decisions",
+    "not_finished",
+    "partly_converted",
+    "newer_version",
+    "waiting_reset",
+}
 # Gap notes of parts nobody has read yet, because the service or the day's budget stopped first.
 STOPPED_GAPS = frozenset({"service_outage", "stopped_early"})
 # Gap notes that converting again cannot close, so the job can still be shared.

@@ -148,6 +148,19 @@ def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> s
     )
 
 
+def waiting_line(retain_until: datetime | None, documents: int = 1) -> str:
+    """Said where a document waits for more than its turn: the time runs from its upload, so it can
+    end before the conversion starts. "" without a time."""
+    when = time_tag(retain_until, "short")
+    if not when:
+        return ""
+    if documents == 1:
+        return Markup("This document will be deleted {}, even if it is still waiting.").format(when)
+    return Markup("These documents will be deleted {}, even if they are still waiting.").format(
+        when
+    )
+
+
 def _after_last_work(lead: str, settings: Settings, mode: str, when: Markup) -> Markup:
     return Markup("{} {}, {} after you last work on it.").format(
         lead, when, window_words(settings, mode)
@@ -176,8 +189,13 @@ def keep_hint(until: datetime) -> str:
     return Markup("Deletes {} instead.").format(time_tag(until, "short"))
 
 
-def keep_done() -> str:
+def keep_done(documents: int = 1) -> str:
     """The notice after "Keep for 7 days" worked."""
+    if documents > 1:
+        return (
+            f"{documents} documents will be kept for {WEEK_DAYS} days from now. "
+            "Only you and the people you share them with can see them."
+        )
     return (
         f"This document will be kept for {WEEK_DAYS} days from now. "
         "Only you and the people you share it with can see it."
