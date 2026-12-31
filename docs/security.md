@@ -233,7 +233,7 @@ Without namespaces the program has the same user and sees the same process numbe
 
 LaTeXML must start no other process. Perl waits five seconds for each process it is refused, so
 `source/latexml.py` keeps it from looking for any. pandoc needs its threads, which is why a Word file
-read directly is converted with no other document beside it. A LaTeX file of at most 5 pages may run beside a PDF
+read directly is converted with no other document beside it. A LaTeX file of at most 5 pages may run beside one PDF
 (`web/fair_queue.py`), and never beside another LaTeX file.
 
 When the backend cannot start, the launcher reports a fixed code for the step that failed, such as

@@ -330,17 +330,22 @@ every count. The person can change and delete it like any other.
 
 ### Worker
 
-`readablestem serve` runs two worker threads in the web process (`web/worker.py`). A worker takes a
+`readablestem serve` runs four worker threads in the web process (`web/worker.py`). A worker takes a
 job, holds it with a lease that it renews, and runs the conversion in a child process. If the
 process dies the lease ends and another worker takes the job. After three such ends the job stops,
 because a file that kills its worker would do it for ever.
 
 `web/fair_queue.py` decides which job is next: people take turns, so a person with twenty files does
-not hold up a person with one. Two long documents never run together, and a second job
-starts beside another only while there is memory and money for both (`web/free_memory.py`).
+not hold up a person with one. Two long documents (over 20 pages) never run together, and a job
+starts beside another only while there is memory and money for all (`web/free_memory.py`).
+
+Up to four jobs run at once (`CONVERSIONS_AT_ONCE`). A third and a fourth start only while all of them
+together read at most 32 pages at the same time (a job reads at most 16). The model requests of all
+jobs together are never more than those of two, 32 with `MODEL_CONCURRENCY=16`
+(`isolated_convert.Turns`): when all are out, the job that began first gets the next one.
 
 A Word source runs alone, because pandoc needs its threads. A LaTeX source of at most 5 pages
-(`LATEX_BESIDE_PAGES`) may run beside a PDF. A longer one runs alone: LaTeXML has two minutes by the
+(`LATEX_BESIDE_PAGES`) may run beside one PDF. A longer one runs alone: LaTeXML has two minutes by the
 clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX sources never run
 together, because LaTeXML runs once at a time on the machine.
 

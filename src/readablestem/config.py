@@ -227,9 +227,10 @@ class Settings(BaseSettings):
     # Run the background worker thread inside the web process (one web service).
     run_worker: bool = True
     worker_poll_s: float = Field(default=2.0, gt=0)
-    # Documents converted at the same time. 1: one after the other, for a machine or a model that
-    # two are too much for; it needs a restart, not a new version.
-    conversions_at_once: int = Field(default=2, ge=1, le=2)
+    # Documents converted at the same time; a third and a fourth only beside short ones
+    # (`web.fair_queue`). 1: one after the other, for a machine or a model that more are too much
+    # for; it needs a restart, not a new version.
+    conversions_at_once: int = Field(default=4, ge=1, le=4)
     # Address-space cap, in MiB, of the child process a conversion runs in (twice the PDF's
     # size is added); past it the job fails "conversion_oom" and the web process is not
     # touched. The web process and its child share the host's RAM (web/isolated_convert.py).

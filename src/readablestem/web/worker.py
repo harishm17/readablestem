@@ -1,6 +1,6 @@
 """Background worker: claims queued jobs from the database and converts them.
 
-Two worker threads (`Workers`: `Settings.conversions_at_once`) run inside the web process (one
+Four worker threads (`Workers`: `Settings.conversions_at_once`) run inside the web process (one
 replica in production), each converting one job at a time, but the queue is safe with several
 workers or instances:
 
@@ -8,10 +8,10 @@ workers or instances:
   the write lock on SQLite), so what a claim read of the running jobs and of today's money is
   still true when it takes one. A row somebody else has locked is skipped (Postgres), and the
   conditional UPDATE (`... WHERE status = 'queued'`) says who won.
-- While another job is running, one starts beside it only if the money both may still need is
+- While other jobs are running, one starts beside them only if the money all may still need is
   free under every limit they share, only one of them is long and only one is a LaTeX source,
-  a short one (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
-  spends or holds. And only while there is memory for both (`web.free_memory`).
+  a short one (`fair_queue.beside`, `DbSpendGuard.short_of`): none is cut short by what the others
+  spend or hold. And only while there is memory for it (`web.free_memory`).
 - Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
   then oldest: `web.fair_queue`), so one person's ten documents never keep another
@@ -175,8 +175,14 @@ from readablestem.web.db import (
     utcnow,
     write_through,
 )
-from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
-from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
+from readablestem.web.fair_queue import (
+    beside,
+    claim_order_by,
+    from_source,
+    reads,
+    word_source,
+)
+from readablestem.web.free_memory import ROOM_BESIDE_BYTES, ROOM_FURTHER_BYTES, free_bytes
 from readablestem.web.isolated_convert import (
     ConversionFailed,
     convert_isolated,
@@ -622,6 +628,8 @@ class Worker:
         self._paused = ""  # why no document is claimed just now
         # The documents this process is converting, shared by its workers (`Workers`).
         self.converting: set[str] = set()
+        # Shared too: one claims at a time, and the next sees its document in `converting`.
+        self.claiming = threading.Lock()
         # `purge=False`: another worker of this process runs the retention backstop and the
         # start-up checks (`start`).
         self._first = purge
@@ -755,7 +763,7 @@ class Worker:
             if running:
                 if (may_start := self._beside(session, running)) is None:
                     return None
-                if (free_mb := self._memory_for_two()) is None:
+                if (free_mb := self._memory_beside(len(running))) is None:
                     return None
                 chosen = chosen.where(Job.id == may_start)
             job_id = session.scalar(chosen)
@@ -789,13 +797,14 @@ class Worker:
         )
         return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
 
-    def _memory_for_two(self) -> int | None:
-        """The free memory in MB when it is enough for a document beside the one converting, or
+    def _memory_beside(self, running: int) -> int | None:
+        """The free memory in MB when it is enough for a document beside `running` others, or
         None. None too when it cannot be read: waiting for a turn is only slow, and a machine
         out of memory can end the site."""
         free = self.free_memory()
         free_mb = None if free is None else free // 1_000_000
-        short = free is None or free < ROOM_BESIDE_BYTES
+        needed = ROOM_BESIDE_BYTES + (running - 1) * ROOM_FURTHER_BYTES
+        short = free is None or free < needed
         if short != self._short_of_memory:
             self._short_of_memory = short
             event = "second_conversion_waits" if short else "second_conversion_resumes"
@@ -836,8 +845,10 @@ class Worker:
             if books is None or not isinstance(guard, DbSpendGuard):  # tests, CLI
                 return None
             needs = [self._need(other) for other in others]
-            # The other's calls in flight (one is in its need already) and a re-read's.
-            burst_usd = self.settings.model_concurrency * self._largest_usd
+            # The calls in flight of those that convert (one of each is in its need already) and
+            # a re-read's.
+            calls = max(self.settings.model_concurrency, sum(map(reads, running)))
+            burst_usd = calls * self._largest_usd
             return guard.short_of(session, books, self._need(job), needs, burst_usd)
 
         queued: Sequence[Row[Any]] = session.execute(
@@ -846,7 +857,8 @@ class Worker:
             .where(*self._queued(), *owners)
             .order_by(*claim_order_by(Job))
         ).all()
-        job = beside(running, queued, short_of)
+        here = [other for other in running if other.id in self.converting]
+        job = beside(running, queued, short_of, here)
         return None if job is None else job.id
 
     def _need(self, job: Row[Any]) -> Need:
@@ -2313,10 +2325,11 @@ class Worker:
                 log_event(logger, "claims_resumed")
         if reason:
             return None
-        claim = self.claim()
-        if claim is None:
-            return None
-        self.converting.add(claim.job_id)
+        with self.claiming:
+            claim = self.claim()
+            if claim is None:
+                return None
+            self.converting.add(claim.job_id)
         try:
             outcome = self.process(claim)
         finally:
@@ -2498,6 +2511,7 @@ class Workers:
         self._all = [make(number == 0) for number in range(count)]
         for worker in self._all:
             worker.converting = self._all[0].converting
+            worker.claiming = self._all[0].claiming
         self._stopping_since: float | None = None
 
     def start(self) -> None:

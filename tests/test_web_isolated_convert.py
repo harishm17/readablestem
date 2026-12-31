@@ -712,17 +712,22 @@ def test_the_child_names_the_answer_to_keep_and_cannot_write_one():
     assert list(kept) == [asked] and kept[asked]["payload"] == answer.model_dump(mode="json")
 
 
-def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
-    release = threading.Event()
-    c = conversion()
-    c.client = type("Slow", (), {"run": lambda *a, **k: release.wait(5)})()  # type: ignore[assignment]
-    c._reply = lambda *a, **k: None  # type: ignore[method-assign]
+def test_a_child_flooding_the_parent_with_requests_is_refused_and_leaves_the_others_theirs():
+    """One child has no more requests out than its share, and all together those of two."""
+    release, out = threading.Event(), []
+    children = [conversion() for _ in range(3)]
     frame = [json.dumps(MODEL_HEADER).encode()]
     try:
-        for _ in range(c.max_in_flight):
-            c._handle(frame)
-        with pytest.raises(_Protocol, match="flood"):
-            c._handle(frame)
+        for number, c in enumerate(children):
+            slow = lambda *a, number=number, **k: out.append(number) or release.wait(5)  # noqa: E731
+            c.client = type("Slow", (), {"run": slow})()  # type: ignore[assignment]
+            c._reply = lambda *a, **k: None  # type: ignore[method-assign]
+            for _ in range(c.max_in_flight):
+                c._handle(frame)
+            with pytest.raises(_Protocol, match="flood"):
+                c._handle(frame)
+        time.sleep(0.3)
+        assert out == [0, 1]
     finally:
         release.set()
 
