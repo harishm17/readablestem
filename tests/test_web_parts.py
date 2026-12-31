@@ -182,7 +182,7 @@ def test_parts_are_cut_side_by_side_where_processors_and_memory_are_free(
 ):
     """They start in order all the same, a part that failed only beside others is cut again
     alone, and nothing is cut that today's pages (40) do not cover. Parts whose pictures are
-    shrunk take most of their time alone, so they are cut one after another."""
+    shrunk hold a place for long, so they are cut one after another."""
     web.ctx.uploads = UploadGate(limit=3, checks=checks, free_memory=lambda: free)
     running, most, patience, cut, lock = 0, 0, 20.0, [], threading.Condition()
 
