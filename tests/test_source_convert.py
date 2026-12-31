@@ -827,14 +827,15 @@ def test_bold_italic_and_code_the_source_states_are_runs_and_colour_is_counted()
     ]
 
 
-def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch, tmp_path):
+def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monkeypatch):
     from readablestem.core import sandbox
     from readablestem.source import convert
 
     monkeypatch.setattr(convert, "GATE_WAIT_S", 0.3)
     # (the holder waits long: other test workers convert under the same lock)
-    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(convert.SourceFailed) as raised:
-        convert.run_latexml(tmp_path, "main.tex", tmp_path / "out")
+    blob = envelope.wrap("tex", "a.tex", None, fixture("emphasis.tex").encode())
+    with sandbox.exclusive(convert.GATE_NAME, 300), pytest.raises(SourceFailed) as raised:
+        convert_source(blob, settings=get_settings(), client=FakeVisionClient())
     assert raised.value.code == "timeout"
 
 
@@ -856,7 +857,7 @@ def test_a_full_machine_is_the_cause_only_if_latexml_did_not_start(monkeypatch, 
     from readablestem.core import sandbox
     from readablestem.source import latexml
 
-    def failed(project, main, out, databases):
+    def failed(project, main, out, databases, **_second_run):
         out.mkdir(exist_ok=True)
         (out / "latexml.out").write_text(said, encoding="utf-8")
         return sandbox.Outcome(1, busy=True, step=step)
