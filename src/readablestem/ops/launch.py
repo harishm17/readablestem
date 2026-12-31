@@ -174,7 +174,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         (True, f"{settings.opt_in_retention_days} days after upload", "OPT_IN_RETENTION_DAYS"),
         (
             True,
-            f"still waiting {retention.WEEK_DAYS} days after its upload",
+            f"or being converted {retention.WEEK_DAYS} days after its upload",
             "retention.longest_wait",
         ),
         (True, f"kept for about {offices.BACKUP_DAYS} days", "web.offices.BACKUP_DAYS"),

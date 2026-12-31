@@ -65,7 +65,7 @@
 <div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
   {# What the undated rows do (`DocumentRow.dated`), whatever the upload form above says of the next
      upload. Inside the list, so a row that comes with a poll brings it. #}
-  {% if documents.undated %}<p class="hint list-note">Files are deleted {{ retention_hours }}&nbsp;hours after {% if waiting_kept %}they are converted or {% endif %}you last work on them, or on the date shown.{% if documents.waits_kept %} A file that is still waiting to be converted is deleted {{ week_days }}&nbsp;days after its upload.{% endif %}</p>{% endif %}
+  {% if documents.undated %}<p class="hint list-note">Files are deleted {{ retention_hours }}&nbsp;hours after {% if waiting_kept %}they are converted or {% endif %}you last work on them, or on the date shown.{% if documents.waits_kept %} A file that is still waiting to be converted is deleted {{ week_days }}&nbsp;days after its upload, if that is later.{% endif %}</p>{% endif %}
   {% for key, title in (("needs", "Needs you"), ("working", "Converting"), ("ready", "Ready"), ("canceled", "Canceled")) %}
   {% set rows = documents.group(key).rows %}
   {% set held = documents.pending if key == "needs" else [] %}

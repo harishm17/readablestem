@@ -135,8 +135,15 @@ def purge_expired(
         stats.tombstones_deleted = purge_tombstones(session, now)
         stats.tokens_deleted = forms.purge(session, now)
         stats.reports_deleted = purge_closed_reports(session, now) + purge_old_reports(session, now)
-    with session_scope(factory) as session:
-        stats.waiting_kept = keep_waiting(session, now)
+    try:
+        with session_scope(factory) as session:
+            stats.waiting_kept = keep_waiting(session, now)
+    finally:  # an error there still fails the run, which says what it deleted
+        _log_done(stats, source)
+    return stats
+
+
+def _log_done(stats: PurgeStats, source: str) -> None:
     get_logger(__name__).info(
         "purge_done",
         source=source,
@@ -151,7 +158,6 @@ def purge_expired(
         reports_deleted=stats.reports_deleted,
         waiting_kept=stats.waiting_kept,
     )
-    return stats
 
 
 def purge_pending(session: Session, now: datetime) -> int:

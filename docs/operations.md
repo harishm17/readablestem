@@ -41,9 +41,9 @@ whether or not the purge has run yet.
 
 A document kept for 24 hours and uploaded from January 8, 2027 (UTC; `retention.WAITING_KEPT_FROM`) does not lose them while it
 waits to be converted. Each run of the purge ends by moving the `retain_until` of the documents still queued to 24 hours from
-then, at most to 7 days after the upload (6 for a part of a larger file, which may have waited a day for its pages to be
-chosen), and logs how many (`waiting_kept`). The end of a conversion, with a result or without, sets 24 hours from that moment.
-When no purge runs for a day, the documents that wait are deleted as those uploaded before that day are.
+then, at most to 7 days after the upload, and logs how many (`waiting_kept`). For a part of a larger file, which may have
+waited a day for its pages to be chosen, both are a day less: 6 days, and from January 9. The end of a conversion, with a result
+or without, sets 24 hours from that moment. When no purge runs for a day, the documents that wait are deleted as those uploaded before that day are.
 
 The purge deletes the upload, crops, result, HTML, kept exports, file name, review edits and step facts.
 **Every deletion of a document goes through `ops.retention.delete_jobs`**, the "Delete now" button

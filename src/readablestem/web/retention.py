@@ -121,11 +121,13 @@ def waiting_kept() -> bool:
 
 def _keeps_hours(job: Kept) -> bool:
     uploaded = as_utc(job.created_at)
+    # The file a part was cut from may have been uploaded a day before (`longest_wait`).
+    before = timedelta(days=1 if job.part_group else 0)
     return (
         job.retention_mode == "day"
         and not job.is_sample
         and uploaded is not None
-        and uploaded.date() >= WAITING_KEPT_FROM
+        and (uploaded - before).date() >= WAITING_KEPT_FROM
     )
 
 
@@ -254,12 +256,13 @@ def waiting_kept_line(settings: Settings, until: datetime, documents: int = 1) -
     hours, when = window_words(settings, "day"), time_tag(until, "short")
     if documents == 1:
         line = (
-            "This document will be deleted {} after it is converted, or {} if it is still waiting."
+            "This document will be deleted {} after it is converted, or {} if it is not "
+            "converted by then."
         )
     else:
         line = (
             "Unless you keep it longer, each document will be deleted {} after it is converted, "
-            "or {} if it is still waiting."
+            "or {} if it is not converted by then."
         )
     return Markup(line).format(hours, when)
 
@@ -382,7 +385,8 @@ def rules_line(settings: Settings) -> str:
     kept = waiting_kept()
     converted = "they are converted or " if kept else ""
     waiting = (
-        f"A document that is still waiting to be converted goes {WEEK_DAYS} days after its upload. "
+        f"A document that is still waiting to be converted goes {WEEK_DAYS} days after its upload, "
+        "if that is later. "
         if kept
         else ""
     )

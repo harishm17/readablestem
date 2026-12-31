@@ -294,9 +294,15 @@ def test_a_document_keeps_its_hours_while_it_waits_from_the_day_the_privacy_page
 
         monkeypatch.setattr(retention, "WAITING_KEPT_FROM", utc_today())
         assert "do not run while the document waits" in html_text(client.get("/privacy").text)
+        # A part chosen on that day can be of a file uploaded the day before, so it is as before.
+        part = job_id_from(upload(client, make_pdf(1, "part")))
+        with session_scope(env.ctx.factory) as session:
+            session.get(Job, part).part_group = "g" * 32
+        purge_expired(env.ctx.factory, db.utcnow() + 23 * hour)
+        assert purge_expired(env.ctx.factory, db.utcnow() + 25 * hour).jobs_deleted == 1
         first, second = (job_id_from(upload(client, make_pdf(1, n))) for n in ("1", "2"))
         start = db.utcnow()
-        assert "if it is still waiting" in client.get(f"/jobs/{first}").text
+        assert "if it is not converted by then" in client.get(f"/jobs/{first}").text
         for hours in range(20, 81, 20):
             assert purge_expired(env.ctx.factory, start + hours * hour).jobs_deleted == 0
         assert env.worker(clock=lambda: start + 90 * hour).run_once() == first
