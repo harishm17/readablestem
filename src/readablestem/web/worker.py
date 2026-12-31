@@ -177,7 +177,12 @@ from readablestem.web.db import (
     write_through,
 )
 from readablestem.web.fair_queue import beside, claim_order_by, from_source, word_source
-from readablestem.web.free_memory import ROOM_BESIDE_BYTES, ROOM_FURTHER_BYTES, free_bytes
+from readablestem.web.free_memory import (
+    ROOM_BESIDE_BYTES,
+    ROOM_FURTHER_BYTES,
+    free_bytes,
+    processors,
+)
 from readablestem.web.isolated_convert import (
     ConversionFailed,
     convert_isolated,
@@ -2375,7 +2380,8 @@ class Worker:
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
         free = self.free_memory()
-        log_event(logger, "worker_started", free_mb=None if free is None else free // 1_000_000)
+        free_mb = None if free is None else free // 1_000_000
+        log_event(logger, "worker_started", free_mb=free_mb, processors=processors())
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         if not self._first:

@@ -208,6 +208,11 @@
   and a call that does not fit beside another file's waits for it. Two files of one or two pages from one new account
   can convert together while little of its money is spent; they never did. No spending limit changed. Behind a file of
   100 pages the wait is as long as before once $4 is spent.
+- A LaTeX file of 6 to 20 pages no longer waits until the PDF before it is converted, and those behind it wait only for
+  it. Ten pages of LaTeX behind a PDF of 30 pages are ready in 14 seconds, where it took 164, and a short PDF behind both
+  in 31, where it took 181. The server needs four processors for that; with fewer such a file still converts alone. A
+  longer one still waits for a PDF of more than 20 pages, but others may now pass it. Two LaTeX files still convert one
+  after the other, and a Word file read directly still converts alone.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

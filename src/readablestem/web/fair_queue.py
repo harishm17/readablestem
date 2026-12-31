@@ -24,12 +24,13 @@ now whatever came behind it (a second long one, one whose own account's share or
 in use), and what it will need stays set aside; it is first in line when the other one ends, so
 it does not starve.
 
-A LaTeX file of at most `LATEX_BESIDE_PAGES` pages may convert beside one PDF, on either side of it.
-A longer one converts alone and nobody passes it: LaTeXML has two minutes by the clock, and beside
-a document that keeps the processor busy, on a machine with one, it gets a small part of it.
+A LaTeX file may convert beside one PDF, on either side of it. On a machine with fewer than
+`LATEX_PROCESSORS` processors only one of at most `LATEX_BESIDE_PAGES` pages may, and a longer one
+converts alone and nobody passes it: LaTeXML has two minutes by the clock, and there a document that
+keeps a processor busy leaves it only a part of one.
 Two files read from their source never convert together: they take one lock (`sandbox.exclusive`),
 so the second would hold a place and wait. A Word file read from the file itself converts alone,
-like a long LaTeX file: its sandbox counts this service's threads against a limit worked out when
+on any machine: its sandbox counts this service's threads against a limit worked out when
 it starts (docs/security.md, "Landlock backend"), and the threads of a second document leave pandoc
 no room for its own (LaTeXML starts none, so nothing beside it can hold it up).
 
@@ -48,6 +49,7 @@ from sqlalchemy.orm import Session, aliased
 
 from readablestem.web.database import as_utc
 from readablestem.web.db import SOURCE_MEDIA_PREFIX, WORD_SOURCE_MEDIA_TYPE, Blob, Job
+from readablestem.web.free_memory import processors
 
 # Documents converted at the same time. A conversion mostly waits for the model's replies, and a
 # short one has few requests out: several together have no more of them out than two long ones.
@@ -60,10 +62,13 @@ PAGES_AT_ONCE = 16  # of one document (the default and the most of `MODEL_CONCUR
 # A document of more pages is long. One long document at a time: the other place stays free for
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
-# A LaTeX file of more pages converts alone. The pages are an estimate from the length of its text
-# (`source.intake.estimate_pages`), a rough measure of the work LaTeXML has: real projects of up to
-# 5 pages need at most 11 s of processor. A file packed with formulas can need 30 s, and on one
-# processor, beside a scan of 100 pages, runs out of its 120 s by the clock.
+# On fewer processors than this a LaTeX file of more than `LATEX_BESIDE_PAGES` pages converts alone.
+# LaTeXML keeps one busy, a scan of 100 pages beside it 1.2. The slowest made file of 10 pages took
+# 49 s beside such a scan on four, as with nothing beside it, and ran out of its 120 s on two.
+# The pages are an estimate from the length of its text (`source.intake.estimate_pages`), a rough
+# measure of the work LaTeXML has: real projects of up to 5 pages need at most 11 s of processor. A
+# file packed with formulas can need 30 s, and on one processor, beside such a scan, runs out.
+LATEX_PROCESSORS = 4
 LATEX_BESIDE_PAGES = 5
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
 # waiting beside a free place after this is held back: by the money or by the memory.
@@ -86,8 +91,9 @@ def is_long(page_count: int) -> bool:
 
 def _alone(job: _Sized) -> bool:
     """Whether nothing converts beside it."""
-    fits = 0 < job.page_count <= LATEX_BESIDE_PAGES
-    return job.word_source or (job.from_source and not fits)
+    if job.word_source or not job.from_source:
+        return job.word_source
+    return not 0 < job.page_count <= LATEX_BESIDE_PAGES and processors() < LATEX_PROCESSORS
 
 
 def reads(job: _Sized) -> int:

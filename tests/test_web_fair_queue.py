@@ -16,8 +16,9 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.support import ALICE, BOB, FakeConverter, WebEnv, make_pdf
+from readablestem.web import fair_queue
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
-from readablestem.web.free_memory import free_bytes
+from readablestem.web.free_memory import free_bytes, processors
 from readablestem.web.views import DEFAULT_SECONDS_PER_PAGE, queue_ahead, queue_wait
 from readablestem.web.worker import Workers
 
@@ -240,11 +241,26 @@ def test_the_free_memory_is_the_containers_and_the_machines_without_cached_files
     assert free_bytes(group, machine) is None
 
 
-def test_a_short_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_file(env):
+def test_the_processors_are_those_the_containers_share_allows(tmp_path):
+    group = tmp_path / "outer" / "inner"
+    group.mkdir(parents=True)
+    (group / "cpu.max").write_text("max 100000\n")
+    (tmp_path / "outer" / "cpu.max").write_text("50000 100000\n")
+    assert processors(group) == 0.5  # the group around it has half of one
+    (tmp_path / "cpu.max").write_text("unreadable\n")
+    assert processors(tmp_path) == 1
+
+
+@pytest.mark.parametrize("cores, pages", [(2, 5), (8, 10)])
+def test_a_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_file(
+    env, monkeypatch, cores, pages
+):
+    """A short one on any machine, a longer one where LaTeXML has a processor to itself."""
+    monkeypatch.setattr(fair_queue, "processors", lambda: cores)
     tex, project = "application/x-readablestem-tex", "application/x-readablestem-zip"
     first = queue(env, ALICE, first_age_s=90)[0]
-    latex = queue(env, BOB, first_age_s=60, pages=5, media_type=tex)[0]
-    second_latex = queue(env, CAROL, first_age_s=30, pages=5, media_type=project)[0]
+    latex = queue(env, BOB, first_age_s=60, pages=pages, media_type=tex)[0]
+    second_latex = queue(env, CAROL, first_age_s=30, pages=pages, media_type=project)[0]
     last = queue(env, ALICE, first_age_s=10)[0]
     order = [first, latex, last, second_latex]
     with session_scope(env.ctx.factory) as session:  # what the job pages say
@@ -261,9 +277,13 @@ def test_a_short_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_f
     assert started == order
 
 
-@pytest.mark.parametrize("kind, pages", [("docx", 1), ("tex", 6)])
-def test_a_word_file_or_a_longer_latex_file_converts_alone_and_nobody_passes_it(env, kind, pages):
-    """A second document's threads leave pandoc none, and its work takes LaTeXML's time."""
+@pytest.mark.parametrize("kind, pages, cores", [("docx", 1, 8), ("tex", 6, 2)])
+def test_a_word_file_or_a_longer_latex_file_converts_alone_and_nobody_passes_it(
+    env, monkeypatch, kind, pages, cores
+):
+    """A second document's threads leave pandoc none, and on a small machine its work takes
+    LaTeXML's time."""
+    monkeypatch.setattr(fair_queue, "processors", lambda: cores)
     media_type = f"application/x-readablestem-{kind}"
     first = queue(env, ALICE, first_age_s=90)[0]
     source = queue(env, BOB, first_age_s=60, pages=pages, media_type=media_type)[0]
