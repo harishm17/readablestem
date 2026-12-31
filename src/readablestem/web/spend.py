@@ -88,9 +88,9 @@ class PoolExhausted(BudgetExceeded):
     """The open-tier pool has no room for the reservation (the day's cap might have).
     Scope "daily", so every handler of a daily stop treats it as one; `pool` says which."""
 
-    def __init__(self, cap_usd: float | None) -> None:
+    def __init__(self, cap_usd: float | None, *, held: bool = False) -> None:
         cap = "" if cap_usd is None else f" ${cap_usd:.2f}"
-        super().__init__("daily", f"open-tier daily spend cap{cap} reached")
+        super().__init__("daily", f"open-tier daily spend cap{cap} reached", held=held)
         self.pool = POOL_OPEN
 
 
@@ -99,8 +99,9 @@ class PersonExhausted(BudgetExceeded):
     cap have room). A scope of its own, so what a stopped document says names the account's limit
     and not the service's."""
 
-    def __init__(self, cap_usd: float) -> None:
-        super().__init__("daily_share", f"daily spend cap ${cap_usd:.2f} of a new account reached")
+    def __init__(self, cap_usd: float, *, held: bool = False) -> None:
+        said = f"daily spend cap ${cap_usd:.2f} of a new account reached"
+        super().__init__("daily_share", said, held=held)
 
 
 @dataclass(frozen=True)
@@ -149,12 +150,12 @@ class Need:
     held_usd: float = 0.0  # what its calls in flight hold now
 
 
-def _together(needs: Sequence[Need], burst_usd: float) -> float:
-    """What must be free for documents that convert side by side, so that none is refused a call
-    for what another holds: each one's pages and one hold, and `burst_usd` for the calls in
-    flight at that moment. Never more than their own caps allow them."""
-    pages = sum(min(n.most_usd, n.pages_usd) for n in needs)
-    return min(sum(n.most_usd for n in needs), pages + burst_usd)
+def _together(needs: Sequence[Need]) -> float:
+    """What must be free for documents that convert side by side, so that what one spends takes
+    nothing another needs: each one's pages and one hold, never more than its own cap allows it.
+    What their calls hold at one moment may be more: a call that does not fit for that alone waits
+    until some of them settle (`core.budget.JobBudget.waits_for_others`)."""
+    return sum(min(n.most_usd, n.pages_usd) for n in needs)
 
 
 class DbSpendGuard:
@@ -236,7 +237,8 @@ class DbSpendGuard:
         """One conditional UPDATE. A refusal by the cap and a missing row look the same to
         it, so when it changes nothing the day's row is made if missing (an insert that does
         nothing when the row exists) and the UPDATE runs once more; only then is it a
-        refusal. The extra statements run only on a refusal or the first hold of a day.
+        refusal. The extra statements run only on a refusal or the first hold of a day. A refusal
+        says whether it is for what calls in flight hold alone (`BudgetExceeded.held`).
 
         No per-process "row exists" cache decides this: another transaction's new row is
         invisible until it commits, so trusting such a cache refused holds there was room
@@ -283,13 +285,16 @@ class DbSpendGuard:
                 self._ensure_day(session, day)
                 held = rowcount(session.execute(stmt)) == 1
             if not held:
+                fits = self._fits_the_spent(session, day, amount_usd, in_pool, user_id)
                 if in_pool and self._pool_is_the_limit(session, day, amount_usd):
-                    raise PoolExhausted(self.open_cap_usd)
-                raise BudgetExceeded("daily", f"daily spend cap ${self.cap_usd:.2f} reached")
+                    raise PoolExhausted(self.open_cap_usd, held=fits)
+                said = f"daily spend cap ${self.cap_usd:.2f} reached"
+                raise BudgetExceeded("daily", said, held=fits)
             if in_pool and user_id is not None and self.open_user_cap_usd is not None:
-                used = self._used_by(session, user_id, day)
-                if used + amount_usd > self.open_user_cap_usd + _EPSILON:
-                    raise PersonExhausted(self.open_user_cap_usd)
+                spent, on_hold = self._used_by(session, user_id, day)
+                if spent + on_hold + amount_usd > self.open_user_cap_usd + _EPSILON:
+                    fits = spent + amount_usd <= self.open_user_cap_usd + _EPSILON
+                    raise PersonExhausted(self.open_user_cap_usd, held=fits)
             # The hold and its record are one transaction: neither exists without the other.
             session.add(
                 SpendHold(
@@ -310,9 +315,9 @@ class DbSpendGuard:
         return reservation
 
     @staticmethod
-    def _used_by(session: Session, user_id: str, day: date) -> float:
-        """What `user_id`'s jobs spent on `day` and hold now (one statement, so a settlement
-        that moves an amount from one to the other is seen whole)."""
+    def _used_by(session: Session, user_id: str, day: date) -> tuple[float, float]:
+        """What `user_id`'s jobs spent on `day`, and what they hold now (one statement, so a
+        settlement that moves an amount from one to the other is seen whole)."""
         spent = (
             select(QuotaDay.spent_usd)
             .where(QuotaDay.user_id == user_id, QuotaDay.day == day)
@@ -324,7 +329,7 @@ class DbSpendGuard:
             .scalar_subquery()
         )
         row = session.execute(select(func.coalesce(spent, 0.0), func.coalesce(held, 0.0))).one()
-        return float(row[0]) + float(row[1])
+        return float(row[0]), float(row[1])
 
     def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
         """For a query that joins `User`: the job's owner is not a new account that has
@@ -360,6 +365,20 @@ class DbSpendGuard:
         ).first()
         committed = float(row[0]) + float(row[1]) if row else 0.0
         return committed + amount_usd <= self.cap_usd + _EPSILON
+
+    def _fits_the_spent(
+        self, session: Session, day: date, amount_usd: float, in_pool: bool, user_id: str | None
+    ) -> bool:
+        """After a refusal: would every limit have allowed it, had nothing been on hold?"""
+        row = session.execute(
+            select(SpendDay.spent_usd, SpendDay.open_spent_usd).where(SpendDay.day == day)
+        ).one()
+        limits = [(self.cap_usd, float(row[0]))]
+        if in_pool:
+            limits.append((self.open_cap_usd, float(row[1])))
+        if in_pool and user_id is not None:
+            limits.append((self.open_user_cap_usd, self._used_by(session, user_id, day)[0]))
+        return all(cap is None or spent + amount_usd <= cap + _EPSILON for cap, spent in limits)
 
     def settle(self, reservation: Reservation, actual_usd: float) -> None:
         """Replace the hold with the actual cost. The hold's record is deleted first and only
@@ -507,7 +526,6 @@ class DbSpendGuard:
         books: SpendSnapshot,
         need: Need,
         others: Sequence[Need],
-        burst_usd: float,
     ) -> str | None:
         """Which of the limits `need` shares with `others` could not hold them all: "day", "pool",
         "person" (its owner's own share) or None. A limit it shares with none of them binds it as
@@ -519,7 +537,7 @@ class DbSpendGuard:
                 return False
             # (what these documents hold is inside their needs; the rest is a re-read's, say)
             foreign = max(0.0, held - sum(n.held_usd for n in sharing))
-            return cap - spent - foreign < _together([*sharing, need], burst_usd) - _EPSILON
+            return cap - spent - foreign < _together([*sharing, need]) - _EPSILON
 
         if short(books.cap_usd, books.spent_usd, books.held_usd, list(others)):
             return "day"
@@ -531,7 +549,7 @@ class DbSpendGuard:
         own = [n for n in pooled if n.user_id == need.user_id]
         if own and self.open_user_cap_usd is not None:
             used = self._used_by(session, need.user_id, books.day)
-            if short(self.open_user_cap_usd, 0.0, used, own):
+            if short(self.open_user_cap_usd, *used, own):
                 return "person"
         return None
 
