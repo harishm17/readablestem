@@ -209,7 +209,8 @@ same sandbox, on a rebuilt copy of the file.
 | The conversion child | Keys and the database address, which it does not have | TeX, which runs below it |
 | The sandbox | Files outside the job, programs, the network, endless runs, too much memory or disk | A kernel flaw |
 
-The limits are in `source/latexml.py` and `source/pandoc.py`. LaTeXML gets 120 s, 200 MB of output and
+The limits are in `source/latexml.py` and `source/pandoc.py`. LaTeXML gets 120 s, 200 MB of output a run
+(two runs at most for one job) and
 4 tasks of 512 MB each, so at most 2 GB, and `SOURCE_SANDBOX_MAX_TOTAL_MB` must cover that.
 `sandbox.exclusive` lets one source conversion run at a time on the machine; without it the bound would
 not hold.

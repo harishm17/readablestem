@@ -481,6 +481,25 @@ OWN_STYLE = (
             },
             "source_unsupported_class",
         ),
+        (  # also when it is made inside a group
+            {
+                "main.tex": "\\documentclass{lecture}\n\\title{Waves}\n\\begin{document}\n"
+                "\\maketitle\nNotes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n"
+                "{\\gdef\\maketitle{\\@title\\par Harbour College}}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # a heading whose style prints a word through a command of the project
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "\\section{Waves}\nNotes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n\\newcommand\\prefix{Lecture }\n"
+                "\\renewcommand\\section{\\@startsection{section}{1}{\\z@}{-3ex}{1ex}"
+                "{\\large\\prefix}}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
         (  # the same for an environment, a heading or an author line LaTeXML has its own of
             {
                 "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
@@ -498,6 +517,8 @@ OWN_STYLE = (
         "a_command_that_opens_a_row",
         "slides",
         "a_title_page_of_its_own",
+        "a_title_page_made_in_a_group",
+        "a_heading_that_prints_a_word",
         "a_quote_of_its_own",
     ],
 )

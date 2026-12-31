@@ -107,9 +107,11 @@ list of such errors, and that list was wrong in two cases a review found.
 - A document that uses a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
   project's prints was missing from the page, and nothing said so (the affiliations or the title on 5 of 8 pages).
   The same holds for the other commands and environments LaTeXML keeps when a file defines them again (`\section`,
-  `\author`, `\footnote`, `abstract`, `quote`), but not for a heading that only sets its spaces and fonts.
+  `\author`, `\footnote`, `abstract`, `quote`), but not for a heading that only sets its spaces and LaTeX's own fonts.
   Not caught: words in `\@seccntformat`, `\@title` set without `\title`, `\thanks`, `\item`, the hooks of `titling`,
-  a `\@maketitle` changed by `\patchcmd`, and an environment LaTeXML knows that a class makes with `\newenvironment`.
+  a `\@maketitle` changed by `\patchcmd`, and an environment LaTeXML knows that a class makes with `\newenvironment`
+  or changes with `\let` or in `\AtBeginDocument`; nor `\providecommand`, in a class of its own, of a command LaTeXML
+  keeps, and `\newcommand{\chaptername}` in a class made from `article`.
   In the projects looked at they change the layout, and a stop for them would end pages that lack nothing.
 - A file that a style file of the project reads with `\input` and that is not in the upload is not named. Most such
   files belong to TeX itself and print nothing (`leqno.clo`, `glyphtounicode`).
