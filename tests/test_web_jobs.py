@@ -14,7 +14,8 @@ import anyio
 import httpx
 import pymupdf
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.exc import OperationalError
 
 from fixtures.web.support import (
     ALICE,
@@ -124,6 +125,40 @@ def test_an_upload_sent_twice_with_its_request_token_makes_one_document(web):
     assert [r.status_code for r in sent] == [303, 303]
     assert sent[0].headers["location"] == sent[1].headers["location"]
     assert count(web, Job) == 1
+
+
+def test_the_repeat_of_an_upload_cut_off_after_it_saved_stores_nothing_twice(web):
+    """The database went away while the second of two files was stored: the first was stored
+    again by the repeat, or the repeat waited five minutes to be told "Still saving"."""
+    lost: list[str] = []
+
+    def lose(_conn, _cursor, statement, *_):
+        if lost and lost[0] in statement and lost.pop(0) and not lost:
+            raise OperationalError(statement, {}, Exception("the connection is lost"))
+
+    event.listen(web.ctx.factory.kw["bind"], "before_cursor_execute", lose)
+    csrf = token(web.browser)
+
+    def send(form, names):
+        files = [("pdf", (n, make_pdf(1, n), "application/pdf")) for n in names]
+        # As from the page that answered a refused upload, which cannot be opened again.
+        at = {"referer": "http://testserver/jobs"}
+        return web.browser.post(form, data={"csrf_token": csrf}, files=files, headers=at)
+
+    # What was saved stays, and the repeat goes back to where it can be seen.
+    lost += ["INSERT INTO jobs", "INSERT INTO jobs"]
+    form = f"/jobs?request_token={secrets.token_urlsafe(24)}"
+    assert send(form, ["a.pdf", "b.pdf"]).status_code == 503 and count(web, Job) == 1
+    again = send(form, ["a.pdf", "b.pdf"])
+    assert (again.status_code, again.headers["location"]) == (303, "/app")
+    assert "Check here whether this was saved" in web.browser.get("/app").text
+    assert count(web, Job) == 1
+
+    # Lost only after everything was saved: the person gets the answer, and a repeat is quick.
+    lost += ["UPDATE request_tokens"]
+    form = f"/jobs?request_token={secrets.token_urlsafe(24)}"
+    assert job_id_from(send(form, ["c.pdf"])) and count(web, Job) == 2
+    assert send(form, ["c.pdf"]).headers["location"] == "/app" and count(web, Job) == 2
 
 
 def test_sharing_with_the_developer_keeps_the_job_for_30_days(web):

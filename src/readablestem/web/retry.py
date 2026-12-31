@@ -137,6 +137,16 @@ class Before(TypedDict):
     finished_at: str | None
 
 
+# `Job.error_detail` of a canceled document whose pages went back to the day's count.
+PAGES_GIVEN_BACK = {"pages_given_back": True}
+
+
+def gave_pages_back(job: Job) -> bool:
+    """Did the cancel that stopped `job` give its pages back? The row says it: neither the tries
+    nor the dates tell a cancel after midnight, which gives nothing back, from one before it."""
+    return bool((job.error_detail or {}).get("pages_given_back"))
+
+
 def stop(job: Job, code: str, now: datetime, detail: dict[str, Any] | None = None) -> bool:
     """End the waiting or running `job` without a result, for the reason `code` (the caller
     holds the row's lock and commits). True when the job is now stopped; False when the run
