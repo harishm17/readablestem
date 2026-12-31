@@ -31,7 +31,7 @@ from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
-from readablestem.web.db import session_scope, upload_of
+from readablestem.web.db import Job, session_scope, upload_of
 from readablestem.web.isolated_convert import convert_isolated
 from readablestem.web.pdf_probe import ProbeRejected, inspect
 from readablestem.web.worker import Worker
@@ -120,6 +120,28 @@ def test_an_inline_equation_has_no_picture_so_keeping_one_is_not_offered_and_a_p
     refused = post(web, inline.id, action="reject")
     assert refused.status_code == 422 and "no picture of the original" in refused.text
     html = web.browser.get(f"/jobs/{web.job_id}/view").text
+    assert f'<math display="inline" id="{inline.id}">' in html
+
+
+def test_an_inline_equation_kept_as_a_picture_it_never_had_is_asked_about_again(web):
+    """Until 0.5.42 "Keep as picture" was taken for it, and "Convert it again" carried the answer
+    over: the equation stayed out of the student file."""
+    inline = next(e for e in result(web).elements if e.display == "inline")
+    assert post(web, inline.id, action="accept").status_code == 303
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        assert job is not None
+        stored = result(web)
+        fix = stored.fix_for(inline.id)
+        assert fix is not None
+        fix.status = Status.REJECTED  # what the button stored then
+        job.result_json = stored.model_dump(mode="json") | {"pipeline_version": "0.0.1"}
+    page = f"/jobs/{web.job_id}"
+    web.browser.post(f"{page}/retry", data={"csrf_token": token(web.browser, page)})
+    assert web.run_worker() == web.job_id
+    again = result(web).fix_for(inline.id)
+    assert again is not None and again.pending
+    html = web.browser.get(f"{page}/view").text
     assert f'<math display="inline" id="{inline.id}">' in html
 
 
