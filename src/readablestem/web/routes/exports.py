@@ -80,7 +80,13 @@ def _source(
             title = documents.document_title(job).text
             return "", title, _base(job, title), state, 0
         job, state, html = current_file(
-            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
+            ctx,
+            session,
+            job_id,
+            user,
+            allow,
+            lambda job, st: served_html(ctx, session, job, st),
+            draft_alone=True,
         )
         title = documents.document_title(job).text
         if job.user_id == user.id:  # only the owner's use keeps a document longer (G1)

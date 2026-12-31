@@ -17,7 +17,7 @@ from fixtures.web.support import fetch, job_id_from, statement_values, upload
 from readablestem.core.types import DocumentResult
 from readablestem.ops import retention
 from readablestem.pipeline import assemble, figure_images
-from readablestem.web import drafts, finished_page, page_cut, page_images
+from readablestem.web import drafts, finished_page, output, page_cut, page_images
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.worker import Worker
 from test_assemble_figures import png
@@ -168,6 +168,7 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     review(site, "p1-e4", action="reject")  # a heading
     decided = site.browser.get(f"{job}/view").text
     assert decided != titled
+    assert site.job(site.job_id).html_stale  # nobody asked for the student file yet
     assert made.count(assemble.CHECKER) == 3
     assert kept.size()[0] == equations.size()[0] == 1
     kept.drop_job(site.job_id)
@@ -179,6 +180,24 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     assert site.browser.get(f"{job}/view").status_code == 404
     assert kept.size() == equations.size() == (0, 0)
     assert "Named later" not in statement_values(site.ctx)
+
+
+def test_a_draft_that_cannot_be_drawn_does_not_show_the_version_before_it(site, monkeypatch):
+    """The stored file is not made again for a draft, so it does not have the last answer."""
+    real = assemble.render_html
+
+    def render_html(**kwargs):
+        if kwargs.get("audience") == assemble.CHECKER:
+            raise RuntimeError("cannot be drawn")
+        return real(**kwargs)
+
+    job = f"/jobs/{site.job_id}"
+    monkeypatch.setattr(assemble, "render_html", render_html)
+    before = site.browser.get(f"{job}/view").text
+    review(site, "p1-e4", action="reject")  # a heading
+    after = site.browser.get(f"{job}/view").text
+    assert output.version_id(site.job(site.job_id)) in after
+    assert after != before and assemble.DRAFT_STATE_META in after
 
 
 @pytest.mark.parametrize("finished", [False, True])
