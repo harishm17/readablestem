@@ -46,7 +46,7 @@ from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
-from readablestem.web import listen, page_edits, review
+from readablestem.web import listen, page_edits, pdf_probe, review
 
 LINK = '<p><a href="https://example.test/x">kept words</a></p>'
 PAGE_HTML = (
@@ -1435,6 +1435,44 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     assert all(f"Cart number {line} runs" in words for line in range(12))
     assert [f.reason for f in kept] == [reason] and len(triage.decisions(out)) == 1
     assert f'id="{kept[0].element_id}"' in out.html
+
+
+@pytest.mark.parametrize(
+    ("off", "written"), [(0, ["h2", "h3", "h3", "h1"]), (1, ["h2", "h3", "h2", "h2"])]
+)
+def test_the_headings_get_the_levels_the_outline_of_the_pdf_states(off: int, written: list[str]):
+    """The reader sees one page at a time and calls the first heading of each a title. A part of a
+    book that begins in the middle of a chapter still says how deep its sections are. An outline
+    that names other pages than its headings are on is not used."""
+    titles = (["Motion"], ["1.1 Position", "Units"], ["1.1.1 Average speed"], ["Forces"])
+    book = pymupdf.open()
+    for lines in titles:
+        page = book.new_page(width=612, height=792)
+        for n, line in enumerate([*lines, "The cart rolls along the track."]):
+            page.insert_text((72, 80 + 30 * n), line, fontsize=12)
+    book.new_page()
+    outline = [[1, "Motion", 1], [2, "Position", 2], [3, "Average speed", 3], [1, "Forces", 4]]
+    book.set_toc([[depth, title, page + off] for depth, title, page in outline])
+    pages = iter(titles[1:])
+
+    def read(request: VisionRequest) -> str:
+        first, *others = next(pages)
+        under = "".join(f"<h2>{line}</h2>" for line in others)
+        return (
+            f"<page_html><h1>{first}</h1>{under}<p>The cart rolls along the track.</p></page_html>"
+            "<page_report>{}</page_report>"
+        )
+
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    out = run.convert_pdf(
+        pdf_probe.extract(book.tobytes(), [1, 2, 3]),
+        settings=settings(),
+        client=FakeVisionClient(budget=budget, text_responders={"page_reader": read}),
+        concurrency=1,
+    ).result
+    assert [
+        re.findall(rf"<(h\d)[^>]*>{line}", out.html)[-1] for lines in titles[1:] for line in lines
+    ] == written
 
 
 @pytest.mark.parametrize(
