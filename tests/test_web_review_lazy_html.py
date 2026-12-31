@@ -70,6 +70,19 @@ def test_while_questions_are_open_the_job_page_keeps_a_failed_check_and_says_it_
     assert site.job(site.job_id).html_stale is False
 
 
+def test_a_document_whose_questions_a_release_dropped_can_be_downloaded(site):
+    """The stored count of an earlier release says that a question is open and this release finds
+    none: the job page shows a finished document, so its download is not sent back to it."""
+    accept(site, decisions(site)[0])
+    assert decisions(site) == []
+    with session_scope(site.ctx.factory) as session:
+        row = session.get(Job, site.job_id)
+        assert row is not None
+        row.open_decisions = 1
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert site.browser.get(f"/jobs/{site.job_id}/download").status_code == 200
+
+
 def convert_again(site: Site) -> str:
     """Another conversion of the same file. Its job's id."""
     job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="again.pdf"))

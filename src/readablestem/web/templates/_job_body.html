@@ -126,7 +126,7 @@
   {# T1-11: say what ran and what did not, so a pass is not read as more than it is. #}
   <div id="checks-ran">
     {% if not s.checks_run %}<p>{{ checked_words.checks_ran(s.checked) }}</p>{% endif %}
-    {% if c.decisions %}<p>The structure checks run again when the last question is answered.{% if job.checks_older %} <a href="/jobs/{{ job.id }}?checks=1#checks-ran">Run them now</a>{% endif %}</p>{% endif %}
+    {% if c.decisions %}<p>The structure checks run again when the last question is answered.{% if job.checks_older %} <a href="/jobs/{{ job.id }}?checks=1#checks-heading">Run them now</a>{% endif %}</p>{% endif %}
     <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and

@@ -78,6 +78,8 @@ from readablestem.web.quota import (
     try_consume_pages,
 )
 from readablestem.web.routes.files import (
+    FileNeeded,
+    _can_wait,
     _crops,
     current_file,
 )
@@ -153,11 +155,11 @@ def load_job_status(
     is most of the wait for the page of a long document."""
     ctx = get_ctx(request)
 
-    def viewed(job: Job, _state: output.ExportState) -> JobView:
+    def viewed(job: Job, state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
         closed = conversions_closed(ctx, user, session) if waits else None
-        return job_view(
+        view = job_view(
             session,
             job,
             with_page=True,
@@ -165,6 +167,11 @@ def load_job_status(
             context=states.Context(budget_closed=closed),
             at_once=ctx.settings.conversions_at_once,
         )
+        # The count stored by an earlier release can differ from this one's. The gate of a download
+        # reads the stored one, which is made again with the file.
+        if view.page and _can_wait(job) and view.page.counts.decisions != state.open_decisions:
+            raise FileNeeded
+        return view
 
     with session_scope(ctx.factory) as session:
         try:
