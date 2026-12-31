@@ -1233,15 +1233,13 @@ class _Reader:
             self.done.update(id(n) for n in table.iter())
             if element is not None:
                 holders.append(element)
-                if id(table) in own:
-                    element.printed = _printed_tag(own[id(table)])
+                self._number(node, element, own.get(id(table)), caption)
             self._flush_pictures()  # a picture in a cell follows its table
         for picture in self._pictures_in(node):
             if id(picture) not in inside:
                 element = self._picture_element(picture, own.get(id(picture)))
                 holders.append(element)
-                if id(picture) in own:
-                    element.printed = _printed_tag(own[id(picture)])
+                self._number(node, element, own.get(id(picture)), caption)
         left = [cap for cap in captions if id(cap) not in taken]
         previous = self.out.elements[-1] if self.out.elements else None
         if (
@@ -1279,6 +1277,14 @@ class _Reader:
             line = self._paragraph(cap, skip_tags=True)
             if line is not None:
                 line.printed = _printed_tag(cap)
+
+    def _number(self, node: Node, element: Element, own: Node | None, last: Node | None) -> None:
+        """The number of `element`'s `own` caption. LaTeXML gives a float (`node`) one id and one
+        number, its `last` caption's: a `\\ref` to it leads to the element with that caption."""
+        if own is not None:
+            element.printed = _printed_tag(own)
+            if own is last:
+                self._tie(node, element, below=False)
 
     def _figure_caption(self, element: Element, caption: Node) -> None:
         words, spans = self._inline_text(caption, element, skip_tags=True, marks=False)

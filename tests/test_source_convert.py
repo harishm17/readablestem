@@ -554,29 +554,40 @@ def test_a_figure_or_table_turned_sideways_has_its_caption():
     assert result.source_report.unread_words == 0
 
 
-@pytest.mark.parametrize(
-    ("pictures", "captions"),
-    [
-        (1, [("Figure 2:", "Decay")]),
-        (2, [("Figure 1:", "Growth"), ("Figure 2:", "Decay")]),
-        (3, [("Figure 1:", "Growth"), ("Figure 2:", "Decay"), ("", None)]),
-    ],
-)
-def test_a_float_with_two_captions_has_both_each_at_its_own_picture(pictures, captions):
+def test_a_float_with_two_captions_has_both_each_at_its_own_picture():
     picture = "\\includegraphics{fig1}"
+    floats = "".join(
+        f"\\begin{{figure}}{picture}\\caption{{First {n}}}{picture * (n - 1)}"
+        f"\\caption{{Last {n}}}\\label{{f{n}}}\\end{{figure}}\nSee \\ref{{f{n}}}.\n\n"
+        for n in (1, 2, 3)
+    )
     main = (
         "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\n"
-        f"\\begin{{figure}}{picture}\\caption{{Growth}}{picture * (pictures - 1)}"
-        "\\caption{Decay}\\end{figure}\n\\end{document}\n"
+        f"{floats}\\end{{document}}\n"
     )
     blob = envelope.wrap(
         "zip", "p.zip", "main.tex", make_zip({"main.tex": main, "fig1.png": png_bytes()})
     )
-    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
-    figures = [e for e in result.elements if e.kind is Kind.FIGURE]
-    assert [((e.printed or "").strip(), e.caption) for e in figures] == captions
-    words = " ".join(f"{e.text or ''} {e.caption or ''}" for e in result.elements)
-    assert "Growth" in words and "Decay" in words
+    elements = convert_source(
+        blob, settings=get_settings(), client=FakeVisionClient()
+    ).result.elements
+    read = [(e.kind, (e.printed or "").strip(), e.caption or e.text) for e in elements]
+    figure, line = Kind.FIGURE, Kind.PARAGRAPH
+    assert read == [
+        (figure, "Figure 2:", "Last 1"),
+        (line, "Figure 1:", "First 1"),  # one picture: the other caption is a line of text
+        (line, "", "See 2."),
+        (figure, "Figure 3:", "First 2"),
+        (figure, "Figure 4:", "Last 2"),
+        (line, "", "See 4."),
+        (figure, "Figure 5:", "First 3"),
+        (figure, "Figure 6:", "Last 3"),
+        (figure, "", None),
+        (line, "", "See 6."),
+    ]
+    by_id = {e.id: e for e in elements}
+    led = [by_id[link.target_id].caption for e in elements for link in e.links]
+    assert led == ["Last 1", "Last 2", "Last 3"]
 
 
 # ------------------------------------------------------------------ what LaTeXML reported
