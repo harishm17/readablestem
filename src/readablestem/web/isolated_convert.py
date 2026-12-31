@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import itertools
 import json
 import logging
 import math
@@ -74,8 +75,9 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
-from contextlib import ExitStack, suppress
+from collections import Counter
+from collections.abc import Callable, Generator
+from contextlib import ExitStack, contextmanager, suppress
 from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
 from pydantic import BaseModel, SecretStr
@@ -97,6 +99,7 @@ from readablestem.core.types import (
 )
 from readablestem.source import envelope as source_envelope
 from readablestem.web import conversion_child as protocol
+from readablestem.web.fair_queue import FULL_DOCUMENTS
 from readablestem.web.logsafe import log_event
 from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 
@@ -406,6 +409,47 @@ class _OpenRequests:
 
 
 _OPEN = _OpenRequests()
+
+
+class Turns:
+    """The requests this process has out, over all its conversions: at most `most` of one, and
+    those of `FULL_DOCUMENTS` such documents in all. When all are taken, the next is for the
+    conversion that began first, so a later one does not slow it down."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._out: Counter[int] = Counter()
+        self._waiting: Counter[int] = Counter()
+
+    @contextmanager
+    def one(self, began: int, most: int) -> Generator[None]:
+        """Wait for a turn, and have it. `began`: the conversion's number (`_NUMBERS`)."""
+
+        def free() -> bool:
+            if self._out[began] >= most or self._out.total() >= FULL_DOCUMENTS * most:
+                return False
+            return not any(i < began and self._out[i] < most for i in self._waiting)
+
+        with self._changed:
+            self._waiting[began] += 1
+            self._changed.wait_for(free)
+            self._less(self._waiting, began)
+            self._out[began] += 1
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._less(self._out, began)
+
+    def _less(self, counted: Counter[int], began: int) -> None:
+        counted[began] -= 1
+        if not counted[began]:
+            del counted[began]
+        self._changed.notify_all()
+
+
+_TURNS = Turns()
+_NUMBERS = itertools.count()
 # A question's key is made from its decoded pictures (`models.question`): one at a time, for the
 # memory a large one takes.
 _KEYING = threading.Lock()
@@ -497,6 +541,7 @@ class _Conversion:
         self.closed = threading.Event()
         self.models = allowed_models(settings)
         self.max_in_flight = max(MIN_IN_FLIGHT, 2 * concurrency)
+        self.number = next(_NUMBERS)
         self.killed_before = cgroup_oom_kills()
         self.send_lock = threading.Lock()
         self.unread = False  # the child does not read its answers (`REPLY_LIMIT_S`)
@@ -883,7 +928,9 @@ class _Conversion:
 
         def run() -> None:
             try:
-                self._model(ident, ask)
+                with _TURNS.one(self.number, max(1, self.concurrency)):
+                    if not self.closed.is_set():  # (the child ended while this one waited)
+                        self._model(ident, ask)
             finally:
                 with self.flight_lock:
                     self.in_flight -= 1

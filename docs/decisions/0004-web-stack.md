@@ -36,6 +36,8 @@ database dump. See [deploy-railway.md](../deploy-railway.md). The rest of the de
 
 **Update (2026-12-27), two at once.** The process runs two worker threads, not one (`web.worker.Workers`): a conversion mostly waits for the model, and a one-page file behind a 100-page one waited ten minutes. At most one of the two documents is over 20 pages, a LaTeX file converts alone (since 2026-12-29 one of at most 5 pages may convert beside a PDF), and the second starts only when the money both may need is free under every limit they share (docs/web.md, "Worker"). No spending limit changed. Two and not more, because the requests a minute the model provider allows are not known.
 
+**Update (2026-12-31), up to four when short.** The process runs four worker threads. A short document has few requests out, so a queue of short files left most of the 32 places of two documents empty. A third and a fourth document start only while all read at most 32 pages at once, and one gate over all conversions keeps the requests out at 32 at most, as before (docs/web.md, "Worker"). No spending limit changed.
+
 ## Consequences
 
 Drafted from what the repository shows; the author confirms or edits.

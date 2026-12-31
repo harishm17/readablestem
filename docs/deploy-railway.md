@@ -167,7 +167,7 @@ To measure a page's cost again: `readablestem ops step-report` for real document
 `MODEL_CONCURRENCY` (16) is how many calls of one document run at once; most of a conversion is waiting for
 them. An answer of "too many requests" pauses every request of the process for the time it names. If
 `model_call_retry` with status 429 is frequent in the logs, ask Anthropic for a higher rate or lower the
-setting.
+setting. All documents that convert together have at most twice as many out (32), however many they are.
 
 ## Sizing
 
@@ -182,11 +182,12 @@ limit. If you set one, 5 GB is the least, and below about 5.5 GB documents conve
 | One conversion | 0.5 GB for up to 30 pages, 2 GB for a dense 100-page document; at most `CONVERSION_MEMORY_MB` and twice the file |
 | 100 photographed pages | 2.4 GB with the web process, because each page is kept as a picture |
 | Two documents at once, with uploads arriving | 3.6 GB at the most measured |
+| 100 photographed pages with three short files beside them | No more than with one of 20 pages |
 | Three uploads of 100 MB (`MAX_CONCURRENT_UPLOADS`) | About 900 MB, and their checks up to 0.5 GB each |
 | Two more of 100 MB that arrive in pieces (`web/pieces.py`) | 200 MB |
 
-A second document starts only while 5 GB is free (`web/free_memory.py`), and only if one of the two has at
-most 20 pages. `free_mb` on the log lines `worker_started` and `job_claimed` is what was read. If it is far above the plan's memory, the container
+A second document starts only while 5 GB is free (`web/free_memory.py`), a third while 5.5 GB is and a fourth
+while 6 GB is, and at most one of them has more than 20 pages. `free_mb` on the log lines `worker_started` and `job_claimed` is what was read. If it is far above the plan's memory, the container
 does not show its limit and the check does not protect it: set `CONVERSIONS_AT_ONCE=1`. Do the same on a service short of memory. Hostile uploads can
 together ask for more than is there; the kernel then ends a conversion first, which is run once more.
 

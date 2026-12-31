@@ -132,6 +132,49 @@ def test_a_short_document_starts_while_a_long_one_converts(tmp_path):
         assert order == [1, 30, 25]
 
 
+def test_short_documents_convert_together_while_the_pages_read_at_once_fit(tmp_path):
+    """Up to four, as long as they read no more pages at once than two long ones (16 each)."""
+    started, release = [], {pages: threading.Event() for pages in (10, 9, 8, 6, 1)}
+    fake = FakeConverter()
+
+    @functools.wraps(fake.__call__)
+    def convert(pdf, **kwargs):
+        pages = len(pymupdf.open(stream=pdf))
+        started.append(pages)
+        assert release[pages].wait(30)
+        return fake(pdf, **kwargs)
+
+    def begun(count: int) -> list[int]:
+        until = time.monotonic() + 20
+        while len(started) < count and time.monotonic() < until:
+            time.sleep(0.02)
+        time.sleep(0.3)  # whoever else may start has
+        return sorted(started, reverse=True)
+
+    env = WebEnv(tmp_path, daily_spend_cap_usd=50.0, worker_poll_s=0.05)
+    env.converter = convert
+    with env.running():
+        for email in (ALICE, BOB, CAROL):
+            env.allow(email)
+        line = ((ALICE, 90, 10), (BOB, 80, 9), (CAROL, 70, 8), (ALICE, 60, 6), (BOB, 50, 1))
+        jobs = [queue(env, email, first_age_s=age, pages=pages)[0] for email, age, pages in line]
+        workers = Workers(lambda one: env.worker(purge=one), env.settings.conversions_at_once)
+        workers.start()
+        try:
+            assert begun(3) == [10, 9, 8]  # 6 more would be 33, and nobody passes that one
+            with session_scope(env.ctx.factory) as session:
+                assert [queue_ahead(session, session.get(Job, job)) for job in jobs[3:]] == [0, 1]
+            release[10].set()
+            assert begun(5) == [10, 9, 8, 6, 1]
+        finally:
+            for event in release.values():
+                event.set()
+            until = time.monotonic() + 20
+            while env.job(jobs[-1]).status != "done" and time.monotonic() < until:
+                time.sleep(0.02)
+            workers.stop(5)
+
+
 @pytest.mark.parametrize(
     "day_usd, free",
     [
@@ -163,13 +206,16 @@ def test_a_document_held_back_waits_its_turn_and_its_page_says_so(tmp_path, day_
 
 
 def test_a_document_held_back_by_the_memory_starts_when_it_is_free_again(env):
-    first, second = queue(env, ALICE)[0], queue(env, BOB)[0]
+    first, second, third = (queue(env, email)[0] for email in (ALICE, BOB, CAROL))
     free = 4 * GB
     worker = env.worker(free_memory=lambda: free)
     assert worker.claim().job_id == first
     assert worker.claim() is None
-    free = 8 * GB
+    free = 5 * GB
     assert worker.claim().job_id == second
+    assert worker.claim() is None  # one more takes more room
+    free = 8 * GB
+    assert worker.claim().job_id == third
 
 
 def test_the_free_memory_is_the_containers_and_the_machines_without_cached_files(tmp_path):

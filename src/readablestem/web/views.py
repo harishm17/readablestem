@@ -568,8 +568,8 @@ def _starts(session: Session, job: Job, at_once: int) -> list[tuple[fair_queue.Q
     """The queued jobs that start before this one, then itself, each with the time until it is
     done, in pages (`fair_queue.replay`, beside what is converting now): the same order as
     `Worker.claim` (fewest attempts, people taking turns, then oldest, a short one passing a long
-    one that cannot start yet, one at a time while the next one is held back), and like it only
-    jobs whose owner is still allowed."""
+    one that cannot start yet, no more at once than now while the next one is held back), and like
+    it only jobs whose owner is still allowed."""
     rows = session.execute(
         select(
             Job.id,
