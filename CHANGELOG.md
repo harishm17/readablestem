@@ -53,6 +53,11 @@
   were another list, sometimes at another depth. Two lists in a row are two lists, also with a formula between them.
 - In a LaTeX document a term of a `description` that is followed at once by a theorem or a proof is on the page. It was
   lost, and nothing said so. The title of a theorem that opens with another theorem or a proof was lost too.
+- A LaTeX project whose commands or theorems are in a class or style file of its own converts when LaTeXML can read that
+  file. Such a file was never read, so the first of its commands in the text stopped the conversion. A project that
+  converts without its file comes out as before. One that still stops names the command or package that is the cause, also
+  when it is in the project's own file. A project with a `\maketitle` of its own still stops, because the page would lack
+  what only that command prints.
 - A LaTeX document that loads `hyperref` through `bookmark` converts. `\hypersetup` or `\href` stopped it.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are

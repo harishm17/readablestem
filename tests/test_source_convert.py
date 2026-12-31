@@ -420,6 +420,69 @@ def test_a_package_file_of_the_upload_that_fails_the_lint_is_not_given_to_latexm
     assert "Hello" in result.html and "Smuggled" not in result.html
 
 
+OWN_STYLE = (
+    "\\newtheorem{claim}{Claim}\n\\newcommand{\\course}{Waves and Optics}\n"
+    "\\newcommand{\\speed}{v}\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("files", "end"),
+    [
+        (
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{header}\n\\begin{document}\n"
+                "Notes for \\course.\n\\begin{claim}Light bends.\\end{claim}\n\\end{document}\n",
+                "header.sty": OWN_STYLE,
+            },
+            "read",
+        ),
+        (  # a command that only a formula uses stays the question it always was
+            {
+                "main.tex": "\\documentclass{article}\n\\usepackage{header}\n\\begin{document}\n"
+                "The speed is $\\speed$.\n\\end{document}\n",
+                "header.sty": OWN_STYLE,
+            },
+            "asked",
+        ),
+        (  # slides are refused, also when the project's own class makes them
+            {
+                "main.tex": "\\documentclass{lecture}\n\\begin{document}\n"
+                "Notes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{beamer}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+        (  # what only the project's own `\\maketitle` prints would be missing without a word
+            {
+                "main.tex": "\\documentclass{lecture}\n\\title{Waves}\n"
+                "\\affiliation{Harbour College}\n\\begin{document}\n\\maketitle\n"
+                "Notes for \\course.\n\\end{document}\n",
+                "lecture.cls": "\\LoadClass{article}\n"
+                "\\newcommand{\\affiliation}[1]{\\gdef\\@aff{#1}}\n"
+                "\\renewcommand{\\maketitle}{\\@title\\par\\@aff}\n" + OWN_STYLE,
+            },
+            "source_unsupported_class",
+        ),
+    ],
+    ids=["commands_in_the_text", "a_command_in_a_formula", "slides", "a_title_page_of_its_own"],
+)
+def test_the_projects_own_style_file_is_read_when_the_job_would_stop_without_it(files, end):
+    blob = envelope.wrap("zip", "p.zip", "main.tex", make_zip(files))
+    if end.startswith("source_"):
+        with pytest.raises(SourceFailed) as raised:
+            convert_source(blob, settings=get_settings(), client=FakeVisionClient())
+        assert (raised.value.code, raised.value.detail["class"]) == (end, "lecture")
+        return
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    assert any(fix.review == "required" for fix in result.fixes) is (end == "asked")
+    if end == "read":
+        text = " ".join(re.sub(r"<[^>]+>", "", result.html).split())
+        assert (
+            "Notes for Waves and Optics." in text and "Claim 1" in text and "Light bends." in text
+        )
+
+
 # ------------------------------------------------------------------ what LaTeXML reported
 
 

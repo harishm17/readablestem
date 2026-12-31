@@ -65,8 +65,8 @@ holds the model API keys and the database address in its environment, in the sam
 - LaTeXML 0.8.8 in Debian trixie has no `mhchem` binding and, without TeX Live's pictures
   packages, no TikZ. A `tikzpicture` or `tikzcd` is a figure with no picture, which a person describes. One in a formula,
   a `\tikz` in a line, and one that holds a label, a list or a paragraph box or changes a counter stop the
-  project. Custom `.sty` files are not read (`--includestyles` is off): a document that depends on one may produce
-  unknown-macro decisions.
+  project. The project's own `.sty` and `.cls` files were not read; since the update of 2026-12-30 below they are,
+  when the document needs one.
 - A source job has no pages to show beside its decisions, so its review was the list view
   (`/jobs/{id}/review/list`). Since 2026-12-29 the review screen shows such a job without the page beside it.
 - Every refusal and failure is a content-free code with a plain message that says what to do.
@@ -89,3 +89,18 @@ named in decision 3 (a separate service with no secrets) is still not built.
 Decision 7 no longer holds: reading Beamer source and its switch were removed. No real deck was
 ever converted with it, and a deck's PDF already converts. Beamer source is always refused with
 "upload the compiled PDF".
+
+## Update 2026-12-30
+
+The class and style files of the project itself are read, as TeX and in the same sandbox, when the document would
+stop without them (`source/bindings/rstem-own-files.sty.ltxml`). LaTeXML first runs without them, so a document that
+converts without them comes out as before. That run ends at the first error that would stop the job, if a file of the
+project was left out before it, and a second run reads those files in the time that is left. Reading them always is
+worse: one project of the 162 tried converts only without its file.
+
+- A file that fails the scan (`source/lint.py`) is still left out. The rest gives a document nothing it could not do
+  before: `\input{own.sty}` was always read.
+- A document that calls a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
+  project's prints was missing from the page, and nothing said so (the affiliations or the title of 4 of 7 pages).
+- A project class made from `beamer` is still refused.
+- When LaTeXML itself breaks on the file, the job stops with the cause it had before.

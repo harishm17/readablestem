@@ -160,12 +160,31 @@ def test_the_network_is_not_reachable(tmp_path):
 # --------------------------------------------------------------------------- limits
 
 
-def test_an_infinite_loop_hits_the_time_cap(tmp_path):
+@pytest.mark.parametrize("own", [False, True], ids=["in the document", "in the project's own file"])
+def test_an_infinite_loop_hits_the_time_cap(tmp_path, own):
+    # The project's own file is read in a second run: the two share one cap.
     started = time.monotonic()
-    limits = sandbox.Limits(wall_s=4, cpu_s=60, memory_bytes=1_500_000_000)
-    outcome, _, _ = convert(tmp_path, "\\def\\a{x\\a}\\a", limits=limits)
+    limits = sandbox.Limits(wall_s=6, cpu_s=60, memory_bytes=1_500_000_000)
+    loop = "\\def\\a{x\\a}"
+    files, preamble = ({"own.sty": loop}, "\\usepackage{own}") if own else ({}, loop)
+    outcome, _, _ = convert(tmp_path, "\\a", preamble=preamble, limits=limits, files=files)
     assert outcome.timed_out and not outcome.ok
     assert time.monotonic() - started < 40
+
+
+def test_a_style_file_of_the_project_reads_and_writes_nothing_outside(tmp_path, secrets):
+    marker = tmp_path / "written.txt"
+    own = (
+        f"\\input{{{secrets}}}\\openin1={secrets} \\read1 to\\x \\AtBeginDocument{{\\x}}"
+        f"\\immediate\\openout3={marker} \\immediate\\write3{{x}}\\immediate\\closeout3"
+        f"\\immediate\\write18{{touch {marker}}}\\newcommand{{\\own}}{{was read}}"
+    )
+    outcome, text, logs = convert(
+        tmp_path, "It \\own.", preamble="\\usepackage{own}", files={"own.sty": own}
+    )
+    assert outcome.ok and "It was read." in text
+    assert_no_secret(text, logs)
+    assert not marker.exists()
 
 
 # --------------------------------------------------------------------------- the whole job

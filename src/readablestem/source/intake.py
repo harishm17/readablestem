@@ -293,8 +293,9 @@ def document_class(text: str) -> str | None:
 
 def loaded_packages(texts: dict[str, str]) -> list[str]:
     """The packages the `.tex` files load by a literal `\\usepackage` or `\\RequirePackage`, in
-    order, comments removed. LaTeXML does not read a `.sty` of the upload, so what one loads
-    does not count."""
+    order, comments removed. LaTeXML reads a `.sty` of the upload only when the document needs
+    it (`bindings/rstem-own-files.sty.ltxml`) and names what one loads itself, so it does not
+    count."""
     found: dict[str, None] = {}
     for path, text in texts.items():
         if not path.lower().endswith((".tex", ".ltx")):

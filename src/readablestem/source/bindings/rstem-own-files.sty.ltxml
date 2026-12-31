@@ -1,0 +1,55 @@
+# -*- mode: Perl -*-
+# The class and style files of the project itself (`header.sty`), which LaTeXML has no rules for and
+# leaves out. Read before the document (latexml --preload). Written for this project.
+#
+# `source/latexml.py` runs LaTeXML first without them, so that a document that needs none of them
+# comes out as it always did. That run ends here, with the exit code $AGAIN, at the first error
+# that stops the job (`source/report.py`), if such a file was left out before it. The next run has
+# the option `read`: LaTeXML reads them as TeX, like a file that `\input` names, in the same
+# sandbox. Two kinds of file end that run too. LaTeXML has no rules for slides: a class of the
+# project made from `beamer`. And it keeps its own `\maketitle`, which prints the title, author and
+# date it knows: what a `\maketitle` of the project prints beside them (`\affiliation{...}`) would
+# be missing from the page, and nothing would say so.
+package LaTeXML::Package::Pool;
+use strict;
+use warnings;
+use LaTeXML::Package;
+use LaTeXML::Util::Pathname;
+use POSIX ();
+
+my $AGAIN = 77;
+my $read  = 0;
+DeclareOption('read', sub { $read = 1; return; });
+ProcessOptions();
+
+if ($read) {    # Only files of the project: no other folder is searched.
+  AssignValue(INCLUDE_STYLES  => 'searchpaths', 'global');
+  AssignValue(INCLUDE_CLASSES => 'searchpaths', 'global');
+  no warnings 'redefine';
+  my $title   = 0;
+  my $install = \&LaTeXML::Core::State::installDefinition;
+  *LaTeXML::Core::State::installDefinition = sub {
+    my ($state, $definition) = @_;
+    $title = 1 if !$LaTeXML::Core::State::UNLOCKED && $definition->getCSName =~ /^\\\@?maketitle$/;
+    return &$install(@_); };
+  AtBeginDocument(sub {
+      POSIX::_exit($AGAIN) if LookupValue('beamer.cls.ltxml_loaded');
+      local $LaTeXML::Core::State::UNLOCKED = 1;
+      DefMacroI('\maketitle', undef, sub { POSIX::_exit($AGAIN); }, locked => 1) if $title;
+      return; }); }
+else {
+  no warnings 'redefine';
+  my $print = \&LaTeXML::Common::Error::_printline;
+  *LaTeXML::Common::Error::_printline = sub {
+    my ($message) = @_;
+    &$print($message);
+    return unless $message =~ /^\s*Error:(\w+):/;
+    # An unknown command in a formula is a question to the author, and a reference list that cannot be
+    # read is made again from its database: neither stops the job.
+    return if $1 eq 'undefined' && grep { $_ } @{ $STATE->{value}{IN_MATH} || [] };
+    return if $message =~ /\.bbl\b/;
+    my $paths = LookupValue('SEARCHPATHS') || [];
+    POSIX::_exit($AGAIN)
+      if grep { pathname_find($_, paths => $paths) } keys %{ $STATE->getStatus('missing') || {} };
+    return; }; }
+1;
