@@ -649,19 +649,22 @@ MAX_KEPT_NAMES = 100_000  # named destinations written to a part
 
 
 def _kept_outline(doc: pymupdf.Document, pages: list[int]) -> list[list[Any]]:
-    """The outline entries that land on `pages`, with their pages as numbers in the part (1-based)
-    and their levels made valid again where an entry above them was dropped. The conversion reads
-    them as heading evidence (`pipeline.outline`)."""
+    """The outline entries that land on `pages`, with their pages as numbers in the part (1-based),
+    and the entries above them, which lead nowhere (page -1) when their own page is not in the part:
+    without "1" the outline of a part that begins at 1.1 would not say how deep 1.1 is. The
+    conversion reads the levels of the headings from it (`pipeline.outline`)."""
     index = {p: i for i, p in enumerate(pages)}
     kept: list[list[Any]] = []
-    previous = 0
+    above: list[list[Any]] = []  # the entries this one stands under that are not kept yet
     try:
         for entry in doc.get_toc(simple=True):
             level, title, target = int(entry[0]), str(entry[1]), int(entry[2]) - 1
+            above = [e for e in above if e[0] < level]
             if target in index:
-                level = max(1, min(level, previous + 1))
-                kept.append([level, title, index[target] + 1])
-                previous = level
+                kept += [*above, [level, title, index[target] + 1]]
+                above = []
+            else:
+                above.append([level, title, -1])
     except Exception as exc:  # a broken outline is one the part does not have
         log.warning("pdf_probe: the outline could not be read: %s", type(exc).__name__)
         return []

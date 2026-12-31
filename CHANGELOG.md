@@ -157,6 +157,10 @@
   behind the LaTeX file for that: it converts beside the PDF. One LaTeX file converts at a time, and a longer one alone.
 - PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
   for their number, no longer as an upload that “did not arrive complete”.
+- Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
+  page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
+  headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels
+  of its bookmarks: they were wrong when the part began in the middle of a chapter.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
