@@ -61,9 +61,9 @@ The review screen uses the same child, with the same memory cap, for more things
   status 2: the caller starts another for the regions after the last line.
 - `python -m readablestem.web.pdf_probe extract PAGES SHRINK` writes a new PDF of the listed
   0-based pages (comma-separated, in that order) to stdout, for converting a large file in
-  parts (`web.routes.parts`); with SHRINK `1` its large pictures are made smaller
-  first (`web.shrink_pictures`), which is what makes a part of a heavy file small enough to
-  convert. A page's own label ("iv", "12") is kept on its
+  parts (`web.routes.parts`); with SHRINK the size limit in bytes, not `0`, its large pictures
+  are made smaller first (`web.shrink_pictures`), which is what makes a part of a heavy file
+  small enough to convert. A page's own label ("iv", "12") is kept on its
   page of the part, so the output's page markers can say it. Unused objects of the pages
   left out are dropped, so the part is smaller than the file in proportion. A tagged file's
   structure tree is cut to the part's pages (`tagged_cut`); a part whose tree cannot be cut
@@ -769,11 +769,14 @@ def _named_destinations(doc: pymupdf.Document) -> dict[str, dict]:
         return {}
 
 
-def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
+def extract(
+    data: bytes, pages: list[int], *, shrink: bool = False, max_bytes: int = sys.maxsize
+) -> bytes:
     """A PDF of just `pages` (0-based, no repeats, in this order). Raises ProbeRejected.
     The part is a small PDF of its pages: its structure tree is cut to them (`tagged_cut`) or,
     when that cannot be done right, left out and the part not marked as tagged; its outline and
-    named destinations are the source's that land on them; the links to other pages are gone."""
+    named destinations are the source's that land on them; the links to other pages are gone.
+    With `shrink`, a part still over `max_bytes` has its pictures made smaller once more."""
     doc = _open(data)
     try:
         if not pages or len(set(pages)) != len(pages):
@@ -805,7 +808,11 @@ def extract(data: bytes, pages: list[int], *, shrink: bool = False) -> bytes:
         # garbage=2 drops the objects nothing reaches; 3 also merges equal objects, which
         # took 3 s for 8,000 links on a page and 24 s for 20,000, to save 0.02% of a part's
         # size (the median of 100 course parts)
-        return doc.tobytes(garbage=2, deflate=True)
+        part = doc.tobytes(garbage=2, deflate=True)
+        if shrink and len(part) > max_bytes:
+            shrink_pictures.shrink(doc, shrink_pictures.DPI_TO_FIT)
+            part = doc.tobytes(garbage=2, deflate=True)
+        return part
     finally:
         doc.close()
 
@@ -1010,7 +1017,9 @@ def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
     if args and args[0] == "extract":
         data = _read_pdf(cap)
         try:
-            part = extract(data, [int(p) for p in args[1].split(",")], shrink=args[2] == "1")
+            wanted = [int(p) for p in args[1].split(",")]
+            most = int(args[2])  # 0: the pictures stay as they are
+            part = extract(data, wanted, shrink=most > 0, max_bytes=most)
         except Exception:  # ProbeRejected, bad arguments, anything MuPDF raises
             return RENDER_FAILED
         sys.stdout.buffer.write(part)

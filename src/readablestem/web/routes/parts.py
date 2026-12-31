@@ -85,8 +85,9 @@ NOT_FOUND = (
     "There is no file at this address. It may have been deleted, or the link may be incomplete.",
 )
 # Pictures sharper than this many dots per inch are saved at it when the person ticks "Shrink
-# large pictures first" (web.shrink_pictures).
+# large pictures first" (web.shrink_pictures), or at the second where a part is still too large.
 SHRINK_DPI = 200
+SHRINK_TO_FIT_DPI = 150
 
 
 def owned_pending(
@@ -190,6 +191,7 @@ def chooser_context(
         "shrink": heavy if shrink is None else shrink,
         "heavy": heavy,
         "shrink_dpi": SHRINK_DPI,
+        "shrink_to_fit_dpi": SHRINK_TO_FIT_DPI,
         "started": started or [],
     }
     if errors:
@@ -372,7 +374,7 @@ def _start_parts(
     sent: set[int] = set()
 
     def cut_and_check(pages: tuple[int, ...], timeout_s: float) -> _Cut:
-        cut = extract_part_isolated(data, list(pages), shrink=shrink)
+        cut = extract_part_isolated(data, list(pages), shrink=shrink, max_bytes=limit_bytes)
         if len(cut) > limit_bytes:
             return _Cut(len(cut))
         count, found = inspect_pdf_detail(
@@ -384,7 +386,7 @@ def _start_parts(
         return _Cut(len(cut), cut, count, found.possible)
 
     # Only the parts today's pages cover: the first beyond them ends the loop. None where the
-    # processors are few. None that are shrunk: 100 scanned pages hold a place for up to 20 s,
+    # processors are few. None that are shrunk: 100 scanned pages can hold a place for 30 s,
     # where a typed part takes one, so other people's uploads would wait for the places.
     side_by_side = ctx.uploads.checks > ctx.uploads.limit and not shrink
     ahead, covered = [], 0

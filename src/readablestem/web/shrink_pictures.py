@@ -2,6 +2,8 @@
 replaced by smaller ones of that sharpness (`web.pdf_probe.extract`). It is what the page reader
 draws a page at. At 150 a scan is a third smaller still, but print of 4 points, a subscript's
 subscript, can no longer be read: tesseract finds half of such words, at 200 as many as before.
+So 150 (`DPI_TO_FIT`) is only for a part that at 200 is still over the size limit, as 100 pages
+of grainy paper can be: it would be refused.
 
 Only the picture objects change: no content stream, form or font. `Document.rewrite_images`, which
 did this before, writes every one of them anew: plot markers that take their colour from the page
@@ -39,6 +41,7 @@ from pymupdf import mupdf
 from readablestem.core.images import within_budget
 
 DPI = 200
+DPI_TO_FIT = 150  # where the part would still be over the size limit
 QUALITY = 80  # of the JPEG
 QUALITY_UNSCALED = 90  # of one that keeps its size in pixels
 
@@ -49,8 +52,8 @@ _MODES = {
 }
 
 
-def shrink(doc: pymupdf.Document) -> None:
-    for obj, image, size in _large(doc):
+def shrink(doc: pymupdf.Document, dpi: int = DPI) -> None:
+    for obj, image, size in _large(doc, dpi):
         try:
             data = _smaller(image, size)
         except (mupdf.FzErrorBase, OSError):  # damaged, or too long for a JPEG
@@ -91,9 +94,9 @@ class _Drawn(mupdf.FzDevice2):  # type: ignore[misc]
         self.seen[key] = held, max(w, math.hypot(ctm.a, ctm.b)), max(h, math.hypot(ctm.c, ctm.d))
 
 
-def _large(doc: pymupdf.Document) -> list[tuple[Any, Any, tuple[int, int]]]:
-    """Each picture that is drawn too sharp or stored without loss: its object, MuPDF's picture of
-    it and the size in pixels to give it."""
+def _large(doc: pymupdf.Document, most: int) -> list[tuple[Any, Any, tuple[int, int]]]:
+    """Each picture that is drawn sharper than `most` or stored without loss: its object,
+    MuPDF's picture of it and the size in pixels to give it."""
     pdf = pymupdf._as_pdf_document(doc)
     listed = _pictures(pdf)
     if not listed:
@@ -113,8 +116,8 @@ def _large(doc: pymupdf.Document) -> list[tuple[Any, Any, tuple[int, int]]]:
             if not (across and down):
                 continue
             dpi = 72 * min(width / across, height / down)
-            if dpi > DPI:
-                size = max(1, int(width * DPI / dpi)), max(1, int(height * DPI / dpi))
+            if dpi > most:
+                size = max(1, int(width * most / dpi)), max(1, int(height * most / dpi))
                 large.append((obj, image, size))
             elif not _is_jpeg(image):
                 large.append((obj, image, (width, height)))

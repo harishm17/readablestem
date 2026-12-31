@@ -215,8 +215,9 @@
   after the other, and a Word file read directly still converts alone.
 - A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
   it. It used to fail.
-- “Shrink large pictures first” saves the pictures sharper than 200 dpi at 200 and leaves the rest of the file alone.
-  A hundred scanned pages at 300 dpi take 5 to 20 seconds, where they took 45, and get smaller, which they did not. Plot
+- “Shrink large pictures first” saves the pictures sharper than 200 dpi at 200, or at 150 if the part would still be too
+  large, and leaves the rest of the file alone. A hundred scanned pages at 300 dpi take 5 to 30 seconds, where they took
+  40 to 55, and get smaller, which they did not. Plot
   markers keep their colour, no text is lost, and a picture used several times stays sharp. Of the lossless pictures
   below 200 dpi only those that JPEG makes less than half as large, such as photographs, are turned into one, so a file
   full of screenshots can stay larger than before.
