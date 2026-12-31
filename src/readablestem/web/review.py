@@ -949,16 +949,18 @@ def _edit_figure(
 DESCRIBE_FIRST = (
     "Keep it as a picture first: a description in words is for an item shown as a picture."
 )
+NOTHING_TO_DESCRIBE = "There is no picture of this item, so students would not get a description."
 DESCRIBE_EMPTY = "Write a description of it in words, or leave it as it is."
 
 
-def can_describe(fix: Fix) -> bool:
+def can_describe(fix: Fix, element: Element | None, origin: str) -> bool:
     """An item shown as a picture that a description in words can stand for (T3-16): an
     equation or a table whose original is kept (the reviewer's choice, or nothing usable
     was made), or a page or handwriting kept as a picture. A figure has alt text of its
-    own."""
+    own. Without a picture there is no alt text, so nobody would get the description."""
     if fix.kind in {Kind.EQUATION, Kind.TABLE}:
-        return fix.status in KEPT_ORIGINAL_STATUSES
+        pictured = reject_keeps(origin, fix, element) == "picture"
+        return pictured and fix.status in KEPT_ORIGINAL_STATUSES
     return is_kept_image(fix)
 
 
@@ -974,8 +976,11 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     fid = field_id("description", fix.element_id)
     text = validate.clean_alt(form.get("description", ""))
     values = {"description": text}
-    if not can_describe(fix):
-        raise ReviewInvalid([FieldError(fid, DESCRIBE_FIRST)], values)
+    element = next((e for e in result.elements if e.id == fix.element_id), None)
+    if not can_describe(fix, element, result.origin):
+        pictured = reject_keeps(result.origin, fix, element) in ("", "picture")
+        message = DESCRIBE_FIRST if pictured else NOTHING_TO_DESCRIBE
+        raise ReviewInvalid([FieldError(fid, message)], values)
     current = fix.described or ""
     if text == current:
         message = DESCRIBE_EMPTY if not text else "Nothing changed: this is the description it has."

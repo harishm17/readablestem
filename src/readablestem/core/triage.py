@@ -48,6 +48,7 @@ import structlog
 
 from readablestem.core import notation
 from readablestem.core.types import (
+    IMAGE_PAGE_NO_CROP_REASON,
     IMAGE_PAGE_REASON,
     INLINE_MARKER_RE,
     KEPT_ORIGINAL_STATUSES,
@@ -151,12 +152,13 @@ def is_read_prose(element: Element) -> bool:
 
 def has_picture(element: Element, fix: Fix | None) -> bool:
     """Is a picture of this element's own region stored with a PDF's result? One is cut of every
-    equation, figure and table, and of words only where they needed a decision, whichever step
-    asked for it (`pipeline.run`, `crop_asked_words`). A rejection keeps the picture; words
-    without one stay as they are, and nothing may say otherwise. (The stored tier and not
-    `tier_for`: an older result can wait for a person on words no picture was cut of.)"""
+    equation, figure and table, but for an inline equation of a page read whole. One is cut of
+    words only where they needed a decision, whichever step asked for it (`pipeline.run`,
+    `crop_asked_words`). A rejection keeps the picture; words without one stay as they are, an
+    equation without one cannot be kept as one, and nothing may say otherwise. (The stored tier
+    and not `tier_for`: an older result can wait for a person on words no picture was cut of.)"""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
-        return True
+        return IMAGE_PAGE_NO_CROP_REASON not in element.reasons
     return is_read_prose(element) and fix is not None and fix.review == "required"
 
 

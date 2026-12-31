@@ -183,6 +183,10 @@
   next day's money. It has them from the moment it is converted, or its conversion stops. One that still waits 7 days after
   its upload is deleted. A time that a person chose does not change, and neither do documents uploaded before. The
   privacy page states the change until then, and the pages that say “24 hours” say it from that day.
+- “Keep as picture” is offered only where a picture of the original is stored. An equation inside a line has none, and
+  the choice left “(equation not converted)” in the student file, while the notice said that a picture was kept.
+  “Convert it again” brings such an equation back and asks about it. An equation of a LaTeX or Word document no longer
+  offers a description in words, which reached no file.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
