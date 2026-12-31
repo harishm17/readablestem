@@ -383,7 +383,7 @@ def finished_by_an_older_version(site: Site) -> str:
         job = session.get(Job, job_id)
         assert job is not None and job.result_json is not None
         job.result_json = job.result_json | {"pipeline_version": "0.0.1"}
-    assert site.browser.get(f"/jobs/{job_id}").status_code == 200  # its file is up to date
+    assert site.browser.get(f"/jobs/{job_id}/record").status_code == 200  # its file is up to date
     return job_id
 
 

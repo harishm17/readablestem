@@ -114,7 +114,7 @@
   {% with notices_part = "handled" %}{% include "_job_notices.html" %}{% endwith %}
   {% if s.checks_run %}
   <h3 id="checks-heading">Structure checks</h3>
-  <p>{{ checked_words.checks_line(s.checked, c.decisions) }}</p>
+  <p>{{ checked_words.checks_line(s.checked, older=job.checks_older) }}</p>
   {% if s.failed_checks %}
   <ul class="check-list" aria-labelledby="checks-heading">
     {% for check in s.failed_checks %}
@@ -126,6 +126,7 @@
   {# T1-11: say what ran and what did not, so a pass is not read as more than it is. #}
   <div id="checks-ran">
     {% if not s.checks_run %}<p>{{ checked_words.checks_ran(s.checked) }}</p>{% endif %}
+    {% if c.decisions %}<p>The structure checks run again when the last question is answered.{% if job.checks_older %} <a href="/jobs/{{ job.id }}?checks=1#checks-heading">Run them now</a>{% endif %}</p>{% endif %}
     <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and

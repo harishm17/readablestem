@@ -240,10 +240,10 @@ def current_file[T](
     all of the version served. `read(job, state)` takes what the route needs of it; it may
     render (`served_html`) but not write.
 
-    `draft_alone`: `read` takes nothing but the page (`served_html`, `served_page`). A draft's page
-    is not the student file, so the file is then left out of date while questions are open
-    (`_can_wait`), and made for the job page, which lists its checks, or when the last question is
-    answered: at 100 pages it is more than half of the wait for a draft.
+    `draft_alone`: `read` takes nothing of the student file but the draft's page (`served_html`,
+    `served_page`), or says that what it takes is of an earlier one (the job page's structure
+    checks). The file is then left out of date while questions are open (`_can_wait`), and made
+    when the last one is answered: at 100 pages it is more than half of the wait.
 
     A review write changes the stored result and only marks the file out of date
     (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for the
