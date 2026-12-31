@@ -1205,6 +1205,8 @@ class _Reader:
         """A float: its tables (a table float) or pictures, the first with the caption, then
         everything else in it in order (words beside the picture, a note under the table,
         subfigures). A float with neither, and no subfigure, is a figure with no picture."""
+        if "ltx_transformed_outer" in _classes(node):  # a `sidewaysfigure`: the same, turned
+            node[:] = [part for turned in node for figure in turned for part in figure]
         captions = [
             c for c in _children(node)
             if _local(c.tag) == "figcaption" or "ltx_caption" in _classes(c)

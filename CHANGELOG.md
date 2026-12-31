@@ -58,6 +58,8 @@
   converts without its file comes out as before. One that still stops names the command or package that is the cause, also
   when it is in the project's own file. A project that uses a `\maketitle`, `\author`, `abstract` or the like of its own
   still stops, because the page would lack what only its version prints.
+- A figure or table turned sideways in a LaTeX document (`sidewaysfigure`, `sidewaystable`) has its caption. It was
+  missing, and the person was asked about words that had not been read.
 - A LaTeX document that loads `hyperref` through `bookmark` converts. `\hypersetup` or `\href` stopped it.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
