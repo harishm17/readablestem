@@ -166,10 +166,10 @@
   page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
   headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels
   of its bookmarks: they were wrong when the part began in the middle of a chapter.
-- Documents that wait for the next day's money can be kept until they are converted. The time to be deleted runs from the
-  upload, a day for most, while a new account's money converts about 17 pages a day: of ten documents of 8 pages, six were
-  deleted before their turn, and the page said only that they start by themselves. The page of the upload and of each such
-  document now says when it is deleted and offers “Keep for 7 days”, on the upload's page for all of them at once.
+- Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
+  for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
+  their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such
+  document now says so and offers “Keep for 7 days”, on the upload's page for all of them at once.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

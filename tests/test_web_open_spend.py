@@ -241,7 +241,7 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
 
 def test_documents_that_wait_for_the_next_day_can_be_kept_until_they_are_converted(tmp_path):
     """Their 24 hours run while they wait, so what the money of two days does not cover was
-    deleted unconverted, and nothing on the way said so or could prevent it."""
+    deleted unconverted, and no page said that this could come first or offered to keep them."""
     env = make_env(tmp_path)
     with env.running() as client:
         login(client, ALICE)
@@ -336,7 +336,9 @@ def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(t
             session.get(QuotaDay, (env.job(fits).user_id, utc_today())).spent_usd = 0.5
         assert covered(client, "/app") < whole
         long = job_id_from(upload(client, make_pdf(whole)))
-        assert 'id="part-read-note"' in client.get(f"/jobs/{long}").text
+        page = client.get(f"/jobs/{long}").text
+        assert 'id="part-read-note"' in page
+        assert "even if it is still waiting" not in page  # it starts in its turn, today
         with session_scope(env.ctx.factory) as session:  # waiting again, some of it read before
             session.get(Job, long).model_calls = 3
         assert 'id="part-read-note"' not in client.get(f"/jobs/{long}").text
