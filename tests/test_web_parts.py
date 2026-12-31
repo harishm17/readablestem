@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from html import unescape
 
 import pymupdf
@@ -22,6 +23,7 @@ from readablestem.web import pending
 from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
 from readablestem.web.page_images import RenderCache
 from readablestem.web.routes import parts as parts_routes
+from readablestem.web.uploads import ExtractFailed, UploadGate, extract_part_isolated
 
 
 def text_of(html: str) -> str:
@@ -150,6 +152,43 @@ def test_the_suggested_parts_become_documents_that_hold_the_right_pages(web):
             assert doc.page_count == 4 and doc[0].get_text().strip() == first
     assert pending_rows(web) == []  # every page was sent: the waiting copy is deleted
     assert "3 parts are converting" in text_of(web.alice.get("/app").text)
+
+
+@pytest.mark.parametrize(
+    ("checks", "free", "at_once"), [(6, 10**12, 5), (6, 5_000_000_000, 2), (3, 10**12, 1)]
+)
+def test_parts_are_cut_side_by_side_where_processors_and_memory_are_free(
+    web, monkeypatch, checks, free, at_once
+):
+    """They start in order all the same, a part that failed only beside others is cut again
+    alone, and nothing is cut that today's pages (40) do not cover."""
+    web.ctx.uploads = UploadGate(limit=3, checks=checks, free_memory=lambda: free)
+    running, most, patience, cut, lock = 0, 0, 20.0, [], threading.Condition()
+
+    def extract(data, pages, **kwargs):
+        nonlocal running, most, patience
+        with lock:
+            cut.append(pages[0])
+            running, most = running + 1, max(most, running + 1)
+            lock.notify_all()
+            patience = 20.0 if lock.wait_for(lambda: most >= at_once, patience) else 0.0
+            beside = running > 1
+        try:
+            if beside and pages[0] == 5:
+                raise ExtractFailed
+            return extract_part_isolated(data, pages, **kwargs)
+        finally:
+            with lock:
+                running -= 1
+
+    monkeypatch.setattr(parts_routes, "extract_part_isolated", extract)
+    for name in ("one.pdf", "two.pdf"):
+        post_file(web.alice, name, make_pdf(5))
+    response = choose(web, keep_big(web, 40), "\n".join(f"{n}-{n + 4}" for n in range(1, 40, 5)))
+    assert "Part 7 (pages 31-35) has 5 pages, but you have 0" in text_of(response.text)
+    labels = ["1-5", "6-10", "11-15", "16-20", "21-25", "26-30"]
+    assert [j.part_label for j in jobs_of(web)[2:]] == labels
+    assert most == at_once and 35 not in cut
 
 
 def test_a_page_cannot_be_converted_twice(web):

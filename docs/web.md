@@ -155,7 +155,10 @@ the one before it, and nothing is counted against a person before the file is kn
 4. The CSRF token, the course and the earlier version if one is named. Both must be the person's
    own.
 5. One of three places for checking files. Each file is then opened in a confined child process,
-   never in the web process: is it a PDF, is it encrypted, how many pages, how large are they.
+   never in the web process: is it a PDF, is it encrypted, how many pages, how large are they. The
+   next files of the same upload are checked beside it, in the places nobody needs, all but one. With
+   eight processors six files may be checked at once, not three, while enough memory is free
+   (`uploads.checks_at_once`).
 6. The job is stored in one transaction with the pages it uses. The same transaction checks how many
    documents the person has waiting, how many are kept and how much they take.
 
@@ -282,7 +285,8 @@ person. Nothing is counted or sent to a model until parts are chosen. Parts are 
 starts where the PDF has them.
 
 Each part is cut out in a child process and becomes a document of its own, counted in the same
-transaction as its pages. The file remembers which pages were started, so choosing the rest the next
+transaction as its pages. With six processors or more the next parts are cut out and checked beside the
+one whose turn it is, in the places for checking files; they start in order all the same. The file remembers which pages were started, so choosing the rest the next
 day cannot convert a page twice. "Combine the parts" joins the finished ones into one file
 (`web/combine.py`).
 

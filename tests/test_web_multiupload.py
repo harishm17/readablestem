@@ -31,7 +31,7 @@ from fixtures.web.support import (
 from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import access
 from readablestem.web.db import Event, Job, QuotaDay, session_scope
-from readablestem.web.uploads import CheckKilled, UploadRejected
+from readablestem.web.uploads import CheckKilled, UploadGate, UploadRejected
 
 
 def text_of(html: str) -> str:
@@ -47,6 +47,7 @@ def web(tmp_path):
         max_pages_per_job=30,
         per_user_daily_page_quota=40,
     )
+    env.ctx.uploads = UploadGate(limit=3)  # as on a machine with few processors
     with env.running() as client:
         env.allow(ALICE)
         env.allow(BOB)
