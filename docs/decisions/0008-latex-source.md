@@ -101,6 +101,6 @@ worse: one project of the 162 tried converts only without its file.
 - A file that fails the scan (`source/lint.py`) is still left out. The rest gives a document nothing it could not do
   before: `\input{own.sty}` was always read.
 - A document that calls a `\maketitle` made by the project still stops. LaTeXML keeps its own, so what only the
-  project's prints was missing from the page, and nothing said so (the affiliations or the title of 4 of 7 pages).
+  project's prints was missing from the page, and nothing said so (the affiliations or the title on 5 of 8 pages).
 - A project class made from `beamer` is still refused.
 - When LaTeXML itself breaks on the file, the job stops with the cause it had before.
