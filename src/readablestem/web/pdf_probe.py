@@ -116,6 +116,7 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import content_budget, structure_bound, structure_move
 from readablestem.core.childenv import MOVED_ENV, give_back_memory, limit_memory
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
+from readablestem.core.png import png_of
 from readablestem.web import tagged_cut
 
 log = logging.getLogger(__name__)
@@ -584,7 +585,7 @@ def render(
             outline = pymupdf.Rect(x0 - gap, y0 - gap, x1 + gap, y1 + gap)
             current.draw_rect(outline, color=MARK_COLOR, width=MARK_WIDTH_PX / scale)
         pixmap = current.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=area, alpha=False)
-        return pixmap.tobytes("png")
+        return png_of(pixmap)
     finally:
         doc.close()
 

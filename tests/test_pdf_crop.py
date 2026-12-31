@@ -3,14 +3,18 @@ the child-process probe that keeps a crashing PDF from taking the process down."
 
 from __future__ import annotations
 
+import io
+import random
 import time
 from collections import OrderedDict
 
 import pymupdf
 import pytest
+from PIL import Image
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import glyph_boxes
+from readablestem.pipeline.equation_scale import png_dpi
 from readablestem.pipeline.pdf_pages import (
     PdfRefused,
     access,
@@ -182,3 +186,25 @@ def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
 
     whole = cropped(lambda page: page.get_text("dict"))
     assert cropped(lambda page: glyph_boxes.read_text(page, "dict")) == whole
+
+
+def test_the_crop_of_a_noisy_scan_has_the_pixels_and_the_resolution_it_was_drawn_with():
+    """A large picture with grain is written by `core.png`, any other by MuPDF."""
+    width, height = 1240, 1754
+    grain = random.Random(1).randbytes(width * height * 3)
+    scan = pymupdf.Pixmap(pymupdf.csRGB, width, height, grain, False)
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=595, height=842)
+        page.insert_image(page.rect, pixmap=scan)
+        data = doc.tobytes()
+    made = crop(data, element((40, 40, 555, 802)), dpi=150, tag_dpi=True)
+    release()
+    glyph_boxes.empty_store()
+    with access._cached_page(data, 0) as page:
+        area = pymupdf.Rect(38, 38, 557, 804)
+        drawn = glyph_boxes.draw(page, matrix=pymupdf.Matrix(150 / 72, 150 / 72), clip=area)
+    drawn.set_dpi(150, 150)
+    read = Image.open(io.BytesIO(made))
+    assert (read.size, read.tobytes()) == ((drawn.width, drawn.height), drawn.samples)
+    assert png_dpi(made) == png_dpi(drawn.tobytes("png")) == pytest.approx(150, abs=0.1)
+    assert made != drawn.tobytes("png")  # the quick file, else this shows nothing

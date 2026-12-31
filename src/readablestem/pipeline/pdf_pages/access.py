@@ -25,6 +25,7 @@ from PIL import Image
 
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
+from readablestem.core.png import png_of
 from readablestem.core.types import BBox, Element
 from readablestem.pipeline import glyph_boxes, page_type
 from readablestem.pipeline.pdf_pages.context import PdfRefused
@@ -123,7 +124,7 @@ def crop(
             pixmap = glyph_boxes.draw(page, matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if tag_dpi:
             pixmap.set_dpi(round(zoom * 72), round(zoom * 72))
-        return pixmap.tobytes("png")
+        return png_of(pixmap)
 
 
 # The most pixels `render_page_at` draws: a poster-sized page at 200 dpi is tens of megapixels

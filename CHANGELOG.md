@@ -194,6 +194,9 @@
   offers a description in words, which reached no file.
 - A document that was canceled and is converted again counts its pages once. Canceled on a later day than its upload, it
   counted them twice, and the notice said that nothing was counted when it was.
+- The picture of a noisy scan or photo on the review screen is there sooner, and a scan takes less processor time to
+  convert. Writing the PNG file of such a page took 0.2 to 0.8 s and now takes 0.04 to 0.2 s, with the
+  same pixels (`core/png.py`). Typed pages keep the file they had.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
