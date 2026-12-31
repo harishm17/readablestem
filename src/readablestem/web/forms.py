@@ -22,7 +22,9 @@ sent (`_submitted`), so another answer from a page the browser went back to runs
 The token is not a CSRF token and does not replace one: the CSRF check runs first. It is
 looked up with the signed-in user's id, so another person's token replays nothing. A
 request without a token (a form not drawn by the macro, a script) is handled as before.
-A failed request (status 400 or more) keeps no row, so trying again runs again.
+A failed request (status 400 or more) keeps no row, so trying again runs again. A row without
+an answer whose request is over (the server stopped, or lost the database, after it had saved)
+says that something was saved and not what: its repeat runs nothing and is sent back to look.
 
 Rows hold no document content. They go when the session ends (`forget_user`: sign-out,
 blocked, removed), with the account (`ops.retention.erase_user`), and once older than a
@@ -61,14 +63,14 @@ from typing import Any
 import anyio
 from fastapi import Request
 from sqlalchemy import delete, event, insert, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse, Response
 
 from readablestem.web.database import as_utc
 from readablestem.web.db import RequestToken, session_scope, utcnow
-from readablestem.web.logsafe import log_event
+from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.seo import PLAIN_PATH
 
 logger = logging.getLogger(__name__)
@@ -80,13 +82,23 @@ SESSION_GONE = "rt_gone"
 # How long a repeat waits for the first request to finish. An upload may take minutes
 # (its probes and Word or PowerPoint conversions have their own budgets in `routes.uploads`).
 WAIT_S = 300.0
+# How long it waits for one in another process. Two run beside each other only while a deploy
+# replaces one, and the old one is ended 35 s after it was told to stop (`drainingSeconds` in
+# .railway/railway.ts).
+WAIT_ELSEWHERE_S = 40.0
 _POLL_S = 0.05
+# Begins the id of every row this process writes.
+_PROCESS = secrets.token_hex(8)
 
 STILL_SAVING = (
     409,
     "Still saving",
     "Your first click is still being saved. Reload this page in a moment to see the result. "
     "Nothing was done twice.",
+)
+CUT_OFF = (
+    "The server stopped before it could answer. Check here whether this was saved before you "
+    "send it again."
 )
 
 
@@ -223,7 +235,7 @@ class _Claim:
     route: str
     attached: bool = False
     lost: bool = False
-    row_id: str = field(default_factory=lambda: secrets.token_hex(16))
+    row_id: str = field(default_factory=lambda: _PROCESS + secrets.token_hex(8))
 
 
 _CLAIM: ContextVar[_Claim | None] = ContextVar("request_claim", default=None)
@@ -330,35 +342,41 @@ _LOCKS = _Locks()
 
 @dataclass(frozen=True)
 class _Found:
+    row_id: str
     outcome: dict[str, Any] | None
     created_at: datetime | None
+
+    def over(self) -> bool:
+        """No request will store an answer any more. For one that holds the token's lock
+        (`_LOCKS`): a request of this process with that token has ended."""
+        if self.row_id.startswith(_PROCESS) or self.created_at is None:
+            return True
+        return (utcnow() - self.created_at).total_seconds() > WAIT_ELSEWHERE_S
 
 
 def _lookup(factory: sessionmaker[Session], user_id: str | None, token: str) -> _Found | None:
     with session_scope(factory) as session:
-        query = select(RequestToken.outcome, RequestToken.created_at)
+        query = select(RequestToken.id, RequestToken.outcome, RequestToken.created_at)
         query = query.where(
             RequestToken.token == token,
             RequestToken.user_id.is_(None) if user_id is None else RequestToken.user_id == user_id,
         )
         row = session.execute(query.limit(1)).first()
-    return None if row is None else _Found(row[0], as_utc(row[1]))
+    return None if row is None else _Found(row[0], row[1], as_utc(row[2]))
 
 
 async def _settled(
     factory: sessionmaker[Session], user_id: str | None, token: str
 ) -> _Found | None:
     """The row's answer, waiting while its request is still finishing (another process).
-    None when the row is gone (that request failed, so this one runs). A row still without
-    an answer long after it was written belongs to a request that never finished: it is not
-    waited for."""
-    deadline = time.monotonic() + WAIT_S
+    None when the row is gone (that request failed, so this one runs). Without an answer when
+    its request ended without one (`_Found.over`)."""
+    deadline = time.monotonic() + WAIT_ELSEWHERE_S
     while True:
         found = await run_in_threadpool(_lookup, factory, user_id, token)
-        if found is None or found.outcome is not None or time.monotonic() > deadline:
+        if found is None or found.outcome is not None or found.over():
             return found
-        written = found.created_at
-        if written is not None and (utcnow() - written).total_seconds() > WAIT_S:
+        if time.monotonic() > deadline:
             return found
         await anyio.sleep(_POLL_S * 4)
 
@@ -403,6 +421,16 @@ def _replay(request: Request, row: FormRow, outcome: dict[str, Any]) -> Response
     status = outcome.get("status")
     status = status if isinstance(status, int) and 300 <= status < 400 else 303
     return RedirectResponse(str(outcome.get("location") or "/app"), status_code=status)
+
+
+def _cut_off(request: Request, row: FormRow) -> Response:
+    """The answer to a repeat whose first request saved something and never said what: the page
+    the form was on, as it is now, and nothing is run again."""
+    from readablestem.web.deps import flash
+
+    flash(request, CUT_OFF, undo=False, kind="warning")
+    log_event(logger, "request_cut_off", logging.WARNING, form=row.key)
+    return RedirectResponse(_back(request), status_code=303)
 
 
 def _store(factory: sessionmaker[Session], row_id: str, outcome: dict[str, Any] | None) -> None:
@@ -500,7 +528,7 @@ async def _once(
         found = await _settled(factory, user.id, token)
         if found is not None:
             if found.outcome is None:
-                raise _still_saving()
+                return _cut_off(request, row)
             return _replay(request, row, found.outcome)
         return await _first(request, row, token, user.id, run)
     finally:
@@ -534,9 +562,13 @@ async def _first(
         if not claim.lost:
             raise
         found = await _settled(factory, user_id, token)
-        if found is None or found.outcome is None:
+        if found is None:
             raise _still_saving() from None
+        if found.outcome is None:
+            return _cut_off(request, row)
         return _replay(request, row, found.outcome)
+    except DBAPIError:
+        raise  # what it had saved stays, and so does its row: a repeat must not save it twice
     except BaseException:
         if claim.attached:
             await run_in_threadpool(_store, factory, claim.row_id, None)
@@ -550,7 +582,10 @@ async def _first(
         return response
     notices = _flash_list(request)[flashes:] if not gone else _flash_list(request)
     outcome = _outcome(request, response, notices)
-    await run_in_threadpool(_store, factory, claim.row_id, outcome)
+    try:
+        await run_in_threadpool(_store, factory, claim.row_id, outcome)
+    except DBAPIError as exc:  # the action is saved, so this is still its answer
+        log_exception(logger, "request_answer_not_kept", exc, form=row.key)
     if gone and request.session.get(SESSION_CSRF) is None and isinstance(csrf, str):
         # Signed out now; the repeat of this click still carries the page's CSRF token.
         request.session[SESSION_CSRF] = csrf

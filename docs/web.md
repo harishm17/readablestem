@@ -134,7 +134,9 @@ A form sent twice is answered as it was the first time. The `form()` macro
 (`web/forms.py`) stores the token in the same transaction as the action, with the answer. A second
 request with that token and the same fields gets the stored answer and runs nothing; with other fields it is a request
 of its own (an upload has only its token). A request that failed keeps no
-token, so it can be sent again.
+token, so it can be sent again. One that ended after it had saved something and before it could store
+its answer (the server stopped, or lost the database) leaves a token without an answer: its repeat runs
+nothing and goes back to the form's page, with a notice to check there.
 
 Draw every new form with the macro and add it to `FORMS`. The token does not replace the CSRF token,
 which is checked first. Rows hold no document content and go at sign-out, with the account, or after
