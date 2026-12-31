@@ -538,6 +538,22 @@ def test_the_projects_own_style_file_is_read_when_the_job_would_stop_without_it(
         )
 
 
+def test_a_figure_or_table_turned_sideways_has_its_caption():
+    main = (
+        "\\documentclass{article}\\usepackage{rotating,graphicx}\\begin{document}\n"
+        "\\begin{sidewaysfigure}\\includegraphics{fig1}\\caption{Growth}\\end{sidewaysfigure}\n"
+        "\\begin{sidewaystable}\\caption{Masses}\\begin{tabular}{l}x\\end{tabular}"
+        "\\end{sidewaystable}\n\\end{document}\n"
+    )
+    blob = envelope.wrap(
+        "zip", "p.zip", "main.tex", make_zip({"main.tex": main, "fig1.png": png_bytes()})
+    )
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    figure, table = result.elements
+    assert (figure.caption, table.table.caption) == ("Growth", "Masses")
+    assert result.source_report.unread_words == 0
+
+
 # ------------------------------------------------------------------ what LaTeXML reported
 
 
