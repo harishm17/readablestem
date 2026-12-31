@@ -213,6 +213,8 @@
   in 31, where it took 181. The server needs four processors for that; with fewer such a file still converts alone. A
   longer one still waits for a PDF of more than 20 pages, but others may now pass it. Two LaTeX files still convert one
   after the other, and a Word file read directly still converts alone.
+- A LaTeX file that runs out of its two minutes while another document converts is converted once more with nothing beside
+  it. It used to fail.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

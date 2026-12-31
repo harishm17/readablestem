@@ -353,7 +353,9 @@ A Word source runs alone, because pandoc needs its threads. A LaTeX source may r
 Where the service has fewer than four processors (`free_memory.processors`: its container's share, or
 those it may run on), one of more than 5 pages (`LATEX_BESIDE_PAGES`) runs alone: LaTeXML has two
 minutes by the clock, and on one processor a PDF beside it takes more than half of that. Two LaTeX
-sources never run together, because LaTeXML runs once at a time on the machine.
+sources never run together, because LaTeXML runs once at a time on the machine. A LaTeX source that
+runs out of the two minutes while another job converts goes back into the line and then runs alone,
+once (`Worker._again_alone`).
 
 A job has a time limit that grows with its pages and with the calls it may make
 (`job_time_limit_s`). The workers also run the hourly purge and, when idle, make files of older

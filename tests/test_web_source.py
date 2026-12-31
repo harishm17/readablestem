@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from fixtures import office
-from fixtures.web.support import ALICE, WebEnv, csrf_from, job_id_from, login
+from fixtures.web.support import ALICE, WebEnv, csrf_from, job_id_from, login, make_pdf
 from readablestem.core import sandbox
 from readablestem.core.types import DocumentResult, Kind, Status
 from readablestem.pipeline.checked_words import READY_ALL
@@ -251,6 +251,26 @@ def test_a_failed_source_conversion_fails_the_job_cleanly(web):
     web.run_worker()
     assert web.job(job_id).status == JobStatus.FAILED and pages_used(web) == counted
     assert "Try again" not in web.browser.get(f"/jobs/{job_id}").text
+
+
+def test_a_source_out_of_time_beside_another_document_converts_again_alone(web):
+    """Once. Out of time with the machine to itself, it has failed."""
+    first = job_id_from(send(web.browser, make_pdf(1), "first.pdf"))
+    worker = web.worker()
+    assert worker.claim().job_id == first
+    source = queue_source(web)
+    web.converter.raises = SourceFailed("source_timeout")
+    assert web.run_worker() == source
+    assert web.job(source).status == JobStatus.QUEUED
+    assert worker.claim() is None  # not beside the first
+    web.finish(first)
+    again = worker.claim()
+    assert again.job_id == source
+    last = job_id_from(send(web.browser, make_pdf(2), "last.pdf"))
+    assert worker.claim() is None  # nor another beside it
+    worker.process(again)
+    assert web.job(source).error_code == "source_timeout"
+    assert worker.claim().job_id == last
 
 
 def test_a_source_stop_after_paid_model_calls_keeps_its_pages(web):

@@ -27,7 +27,8 @@ it does not starve.
 A LaTeX file may convert beside one PDF, on either side of it. On a machine with fewer than
 `LATEX_PROCESSORS` processors only one of at most `LATEX_BESIDE_PAGES` pages may, and a longer one
 converts alone and nobody passes it: LaTeXML has two minutes by the clock, and there a document that
-keeps a processor busy leaves it only a part of one.
+keeps a processor busy leaves it only a part of one. On any machine one that was begun and put back
+converts alone: it may have run out of that time beside another (`worker.Worker._again_alone`).
 Two files read from their source never convert together: they take one lock (`sandbox.exclusive`),
 so the second would hold a place and wait. A Word file read from the file itself converts alone,
 on any machine: its sandbox counts this service's threads against a limit worked out when
@@ -44,11 +45,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session, aliased
 
 from readablestem.web.database import as_utc
-from readablestem.web.db import SOURCE_MEDIA_PREFIX, WORD_SOURCE_MEDIA_TYPE, Blob, Job
+from readablestem.web.db import SOURCE_MEDIA_PREFIX, WORD_SOURCE_MEDIA_TYPE, Blob, Job, JobStatus
 from readablestem.web.free_memory import processors
 
 # Documents converted at the same time. A conversion mostly waits for the model's replies, and a
@@ -82,6 +83,8 @@ class _Sized(Protocol):
     def from_source(self) -> bool: ...
     @property
     def word_source(self) -> bool: ...
+    @property
+    def put_back(self) -> bool: ...
 
 
 def is_long(page_count: int) -> bool:
@@ -93,7 +96,8 @@ def _alone(job: _Sized) -> bool:
     """Whether nothing converts beside it."""
     if job.word_source or not job.from_source:
         return job.word_source
-    return not 0 < job.page_count <= LATEX_BESIDE_PAGES and processors() < LATEX_PROCESSORS
+    short = 0 < job.page_count <= LATEX_BESIDE_PAGES
+    return job.put_back or (not short and processors() < LATEX_PROCESSORS)
 
 
 def reads(job: _Sized) -> int:
@@ -150,6 +154,7 @@ class Queued:
     from_source: bool = False
     word_source: bool = False
     queued_at: datetime | None = None
+    put_back: bool = False
 
 
 def from_source() -> ColumnElement[bool]:
@@ -161,6 +166,13 @@ def from_source() -> ColumnElement[bool]:
 def word_source() -> ColumnElement[bool]:
     """For a query over `Job`: its upload is a Word file read from the file itself."""
     return _upload_is(Blob.media_type == WORD_SOURCE_MEDIA_TYPE).label("word_source")
+
+
+def put_back() -> ColumnElement[bool]:
+    """For a query over `Job`: an attempt before this one (or before the next, when it is queued)
+    was begun and not finished. One a deploy cut short does not count (`Worker._give_back`)."""
+    this = case((Job.status == JobStatus.RUNNING, 1), else_=0)
+    return (Job.attempts - Job.attempts_at_retry > this).label("put_back")
 
 
 def _upload_is(kind: ColumnElement[bool]) -> ColumnElement[bool]:
