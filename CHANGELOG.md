@@ -183,6 +183,8 @@
   next day's money. It has them from the moment it is converted, or its conversion stops. One that still waits 7 days after
   its upload is deleted. A time that a person chose does not change, and neither do documents uploaded before. The
   privacy page states the change until then, and the pages that say “24 hours” say it from that day.
+- When the database restarts or drops a connection during a conversion, the pages being read at that moment are read all
+  the same, and answers that were paid for are kept and counted. A break of 5 seconds left 14 of 20 pages as pictures.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
