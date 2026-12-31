@@ -154,6 +154,8 @@
 - The first look at a draft after an answer or a correction takes less than half the time (100 pages: 2.5 to 1.0 s on the
   server). It also made the student file, which nobody sees while questions are open. That file is now made for the job
   page, or once the last question is answered.
+- The next question of a long document appears sooner (server time at 100 pages 295 to 205 ms). The names of all its items
+  were made again for each line of the page that holds an equation.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

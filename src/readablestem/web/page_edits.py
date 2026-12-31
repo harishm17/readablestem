@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from typing import Any
@@ -431,17 +431,18 @@ def _fid(prefix: str, element_id: str) -> str:
 
 
 def equation_tokens(
-    result: DocumentResult, element: Element
+    result: DocumentResult, element: Element, labels: Mapping[str, str] | None = None
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The inline equations of an element's text, named as the review names them: marker
     id -> "[equation 2.4]" or "[unnumbered equation 3]" and back. A reviewer types the name; the
-    marker (which no one could type) is put back when the text is saved."""
+    marker (which no one could type) is put back when the text is saved. `labels`: the document's
+    names (`item_labels`), from a caller that has them. They are read from the whole document, so
+    a screen that shows many lines makes them once."""
     to_token: dict[str, str] = {}
     from_token: dict[str, str] = {}
-    labels: dict[str, str] | None = None  # the whole document's names: only when needed
     for match in INLINE_MARKER_RE.finditer(element.text or ""):
         marker_id = match.group(1)
-        if labels is None:
+        if labels is None:  # only when needed
             labels = item_labels(result)
         label = labels.get(marker_id) or f"Equation {marker_id}"
         token = f"[{label[0].lower()}{label[1:]}]"
@@ -450,13 +451,18 @@ def equation_tokens(
     return to_token, from_token
 
 
-def friendly_text(result: DocumentResult, element: Element, fix: Fix | None = None) -> str:
+def friendly_text(
+    result: DocumentResult,
+    element: Element,
+    fix: Fix | None = None,
+    labels: Mapping[str, str] | None = None,
+) -> str:
     """The words to show in the box: an inline equation as "[equation 3]". A heading shows
-    the text students get (the fix's), else the element's."""
+    the text students get (the fix's), else the element's. `labels`: as `equation_tokens`."""
     text = element.text or ""
     if element.kind is Kind.HEADING and fix is not None and fix.heading is not None:
         text = fix.heading.text or text
-    to_token, _ = equation_tokens(result, element)
+    to_token, _ = equation_tokens(result, element, labels)
     return INLINE_MARKER_RE.sub(lambda m: to_token.get(m.group(1), m.group(0)), text)
 
 
