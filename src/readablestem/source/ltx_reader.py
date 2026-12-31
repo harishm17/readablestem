@@ -1204,7 +1204,9 @@ class _Reader:
     def _figure(self, node: Node, depth: int) -> None:
         """A float: its tables (a table float) or pictures, the first with the caption, then
         everything else in it in order (words beside the picture, a note under the table,
-        subfigures). A float with neither, and no subfigure, is a figure with no picture."""
+        subfigures). A float with neither, and no subfigure, is a figure with no picture. Of
+        several captions each goes to its own picture or table (`_own_captions`), and one that
+        has none is a line of its own."""
         if "ltx_transformed_outer" in _classes(node):  # a `sidewaysfigure`: the same, turned
             node[:] = [part for turned in node for figure in turned for part in figure]
         captions = [
@@ -1217,19 +1219,30 @@ class _Reader:
         nested = self._outermost(node, _is_figure)
         inside = {id(n) for sub in nested for n in sub.iter()}
         holders: list[Element] = []
+        tables: list[Node] = []
         if "ltx_table" in _classes(node):
             tables = self._outermost(
                 node, lambda n: _local(n.tag) == "table" and "ltx_tabular" in _classes(n)
             )
-            for table in (t for t in tables if id(t) not in inside):
-                element = self._table(table, None if holders else caption)
-                self.done.update(id(n) for n in table.iter())
-                if element is not None:
-                    holders.append(element)
-                self._flush_pictures()  # a picture in a cell follows its table
+            tables = [t for t in tables if id(t) not in inside]
+        owners = tables or [p for p in self._pictures_in(node) if id(p) not in inside]
+        own = _own_captions(node, captions, owners)
+        taken = {id(cap) for cap in own.values()}
+        for table in tables:
+            element = self._table(table, own.get(id(table)))
+            self.done.update(id(n) for n in table.iter())
+            if element is not None:
+                holders.append(element)
+                if id(table) in own:
+                    element.printed = _printed_tag(own[id(table)])
+            self._flush_pictures()  # a picture in a cell follows its table
         for picture in self._pictures_in(node):
             if id(picture) not in inside:
-                holders.append(self._picture_element(picture, None if holders else caption))
+                element = self._picture_element(picture, own.get(id(picture)))
+                holders.append(element)
+                if id(picture) in own:
+                    element.printed = _printed_tag(own[id(picture)])
+        left = [cap for cap in captions if id(cap) not in taken]
         previous = self.out.elements[-1] if self.out.elements else None
         if (
             not holders
@@ -1242,14 +1255,17 @@ class _Reader:
         ):
             # `\captionof` after a picture: a float that is only a caption, the picture's own
             self._figure_caption(previous, caption)
+            previous.printed = _printed_tag(caption)
             holders.append(previous)
+            left = captions[:-1]
         if not holders and not nested and not _float_words(node, captions):
             # a float with nothing in it but its caption (a drawing LaTeX could not make): a
             # figure with no picture. One with words of its own is read as those words.
             holders.append(self._picture_element(None, caption))
-        if holders:
-            if caption is not None:  # it went to the first
+            if caption is not None:
                 holders[0].printed = _printed_tag(caption)
+            left = captions[:-1]
+        if holders:
             # an error in the float's text that is not a formula is the float's own (`_mark`
             # keeps the first tie)
             in_formula = {id(n) for m in node.iter() if _local(m.tag) == "math" for n in m.iter()}
@@ -1259,11 +1275,10 @@ class _Reader:
         for child in _children(node):
             if child not in captions:
                 self.walk(child, depth + 1)
-        if not holders and caption is not None:
-            # subfigures, or words, with no picture of the float's own: its caption follows
-            line = self._paragraph(caption, skip_tags=True)
+        for cap in left:  # subfigures or words with no picture of the float's own, for one
+            line = self._paragraph(cap, skip_tags=True)
             if line is not None:
-                line.printed = _printed_tag(caption)
+                line.printed = _printed_tag(cap)
 
     def _figure_caption(self, element: Element, caption: Node) -> None:
         words, spans = self._inline_text(caption, element, skip_tags=True, marks=False)
@@ -1354,6 +1369,37 @@ def _float_words(node: Node, captions: list[Node]) -> bool:
 
 def _is_figure(node: Node) -> bool:
     return _local(node.tag) == "figure" or bool(_classes(node) & {"ltx_figure", "ltx_table"})
+
+
+def _own_captions(node: Node, captions: list[Node], owners: list[Node]) -> dict[int, Node]:
+    """The caption of each of a float's `owners` (its pictures or tables) that has one, by the
+    owner's `id`. One caption goes to the first owner. As many as there are owners go one to one.
+    Fewer go each to the first of the owners before it, or after it when the float starts with a
+    caption. In any other order the last caption is the float's, on its first owner."""
+    if not captions or not owners:
+        return {}
+    if len(captions) == 1:
+        return {id(owners[0]): captions[0]}
+    if len(captions) == len(owners):
+        return {id(owner): cap for owner, cap in zip(owners, captions, strict=True)}
+    parts = {id(n) for n in [*captions, *owners]}
+    heads = {id(cap) for cap in captions}
+    order = [n for n in node.iter() if id(n) in parts]
+    own: dict[int, Node] = {}
+    first: Node | None = None  # of the owners since the last caption, or that caption
+    if id(order[0]) not in heads:
+        for n in order:
+            if id(n) not in heads:
+                first = n if first is None else first
+            elif first is not None:
+                own[id(first)], first = n, None
+    else:
+        for n in order:
+            if id(n) in heads:
+                first = n
+            elif first is not None:
+                own[id(n)], first = first, None
+    return own if len(own) == len(captions) else {id(owners[0]): captions[-1]}
 
 
 def _children_blocks(node: Node) -> bool:

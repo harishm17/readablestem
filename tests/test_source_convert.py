@@ -554,6 +554,31 @@ def test_a_figure_or_table_turned_sideways_has_its_caption():
     assert result.source_report.unread_words == 0
 
 
+@pytest.mark.parametrize(
+    ("pictures", "captions"),
+    [
+        (1, [("Figure 2:", "Decay")]),
+        (2, [("Figure 1:", "Growth"), ("Figure 2:", "Decay")]),
+        (3, [("Figure 1:", "Growth"), ("Figure 2:", "Decay"), ("", None)]),
+    ],
+)
+def test_a_float_with_two_captions_has_both_each_at_its_own_picture(pictures, captions):
+    picture = "\\includegraphics{fig1}"
+    main = (
+        "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\n"
+        f"\\begin{{figure}}{picture}\\caption{{Growth}}{picture * (pictures - 1)}"
+        "\\caption{Decay}\\end{figure}\n\\end{document}\n"
+    )
+    blob = envelope.wrap(
+        "zip", "p.zip", "main.tex", make_zip({"main.tex": main, "fig1.png": png_bytes()})
+    )
+    result = convert_source(blob, settings=get_settings(), client=FakeVisionClient()).result
+    figures = [e for e in result.elements if e.kind is Kind.FIGURE]
+    assert [((e.printed or "").strip(), e.caption) for e in figures] == captions
+    words = " ".join(f"{e.text or ''} {e.caption or ''}" for e in result.elements)
+    assert "Growth" in words and "Decay" in words
+
+
 # ------------------------------------------------------------------ what LaTeXML reported
 
 
