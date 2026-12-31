@@ -194,6 +194,9 @@
   offers a description in words, which reached no file.
 - A document that was canceled and is converted again counts its pages once. Canceled on a later day than its upload, it
   counted them twice, and the notice said that nothing was counted when it was.
+- The web process checks what a conversion sends it in little memory. The check ends at the first wrong item, and a
+  message with more than 3 million values is refused before it is read, as one over 64 MB was. The densest document
+  measured has about a third of that in 100 pages.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

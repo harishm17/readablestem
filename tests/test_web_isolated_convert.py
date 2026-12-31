@@ -40,6 +40,7 @@ from readablestem.web.isolated_convert import (
     ConversionCrashed,
     ConversionOom,
     ConversionTimeout,
+    ConversionTooLarge,
     ConversionUnavailable,
     _Conversion,
     _Protocol,
@@ -278,6 +279,45 @@ def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
         convert_isolated(
             b"%PDF-1.4", settings=settings, client=client, progress=lambda *_: None, limit_s=60
         )
+    assert spawned.all_gone()
+
+
+@pytest.mark.skipif(not Path("/proc/self/clear_refs").exists(), reason="reads /proc")
+def test_a_last_message_made_to_fill_the_memory_ends_its_conversion_only(spawned, monkeypatch):
+    """An error was kept for every wrong item, in the web process."""
+    sends = (
+        "import socket, sys\n"
+        "from readablestem.web import conversion_child as protocol\n"
+        "result = {'pipeline_version': 'x', 'elements': [{}] * int(sys.argv[2]), 'stats':\n"
+        "          {'pages': 1, 'cost_usd': 0, 'latency_ms': 0, 'model_calls': 0}}\n"
+        "facts = {'calls': [{}] * int(sys.argv[3])}\n"
+        "last = {'op': 'done', 'crops': 0, 'result': result, 'facts': facts}\n"
+        "protocol.write_frame(socket.socket(fileno=int(sys.argv[1])), protocol.encode(last))\n"
+    )
+    settings = offline_settings()
+    client, _ = offline_client(settings)
+
+    def memory(field: str) -> int:
+        status = Path("/proc/self/status").read_text()
+        return int(re.search(rf"{field}:\s+(\d+) kB", status)[1]) // 1024  # type: ignore[index]
+
+    many = isolated_convert.MAX_JSON_VALUES
+    for elements, calls, error in (
+        (350_000, 0, ConversionCrashed),
+        (0, 350_000, ConversionCrashed),
+        (many // 2, 0, ConversionTooLarge),
+    ):
+        command = [sys.executable, "-c", sends]
+        monkeypatch.setattr(
+            isolated_convert,
+            "child_command",
+            lambda fd, *_, n=(elements, calls): [*command, str(fd), *map(str, n)],  # noqa: B023
+        )
+        Path("/proc/self/clear_refs").write_text("5")  # the highest use counts from here
+        before = memory("VmRSS")
+        with pytest.raises(error):
+            convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
+        assert memory("VmHWM") - before < 100
     assert spawned.all_gone()
 
 

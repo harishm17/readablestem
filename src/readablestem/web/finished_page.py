@@ -39,6 +39,7 @@ from pydantic import BaseModel
 
 from readablestem.core import sandbox
 from readablestem.core.types import ConversionOptions, DocumentResult
+from readablestem.core.untrusted import validator
 from readablestem.models.pricing import png_size
 from readablestem.pipeline.assemble import Stamp
 
@@ -48,8 +49,8 @@ from readablestem.pipeline.assemble import Stamp
 LIMIT_S = 240.0
 # What the child may answer beside the pictures, which are at most the crops as they are.
 MAX_TEXT_BYTES = 64 * 1024 * 1024
-# The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 50
-# times its size once read (measured).
+# The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 95
+# times its size once read (small right objects, measured).
 MAX_HEAD_BYTES = 16 * 1024 * 1024
 # The page of a short document is made in the web process, as a first view makes it: starting the
 # child alone takes over a second. Nothing stops it there, so its time is estimated before it
@@ -180,7 +181,7 @@ def make_isolated(
     head, _, html = done.stdout.partition(b"\n")
     if len(head) > MAX_HEAD_BYTES:
         raise PageFailed("answer too large")
-    answer = _Answer.model_validate_json(head)
+    answer = validator(_Answer).validate_json(head)
     return FinishedPage(inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures)
 
 
