@@ -609,6 +609,16 @@ def carry_decisions(
         old_fix, fix = old_fixes[old_id], new_fixes[new_id]
         if not _decided(old_fix):
             continue
+        if (
+            old_fix.status is Status.REJECTED
+            and fix.kind is Kind.EQUATION
+            and review.reject_keeps(new.origin, fix, new_elements[new_id]) == "nothing"
+        ):
+            # No picture to keep: the equation would be in no file, so the person is asked.
+            report.changed.append(new_id)
+            fix.status, fix.reviewed, fix.review = Status.NEEDS_REVIEW, False, "required"
+            triage.stamp([fix])
+            continue
         waited = old_fix.pending
         if old_fix.by_hand and old_fix.status is not Status.REJECTED:
             old_fix = old_fix.model_copy(update={"status": Status.EDITED})

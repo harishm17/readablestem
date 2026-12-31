@@ -361,6 +361,12 @@ class TestRealConversion:
         after = DocumentResult.model_validate(env.job(job_id).result_json)
         assert after.fix_for(table.element_id).status is Status.ACCEPTED  # ty: ignore[possibly-missing-attribute]
         assert after.fix_for(formula.element_id).status is Status.REJECTED  # ty: ignore[possibly-missing-attribute]
+        # No picture, so no alt text: a description would be in no file, and is refused.
+        described = env.browser.post(
+            f"/jobs/{job_id}/review/{formula.element_id}",
+            data={"csrf_token": token, "action": "describe", "description": "Speed over time."},
+        )
+        assert described.status_code == 422
         student = env.browser.get(f"/jobs/{job_id}/view").text
         assert "not available" not in student and "\\badmacro" in student
         assert "web version of a LaTeX source from your course" in student

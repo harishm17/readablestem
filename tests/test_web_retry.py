@@ -177,7 +177,8 @@ def fixes_json(result: DocumentResult) -> list[dict]:
 
 def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(site, monkeypatch):
     """Cancel on a waiting document stops it at once and returns the pages counted at upload;
-    "Convert it" queues it again without using a try, and counts the pages again. Cancel on one
+    "Convert it" queues it again without using a try, counts the pages again and says so, but
+    only when the cancel had returned them. Cancel on one
     a worker began asks it to stop and returns nothing (what `pages_rule` says), up to its last
     step, the finished page."""
     job_id = job_id_from(upload(site.browser, PDF, filename="waiting.pdf"))
@@ -198,6 +199,19 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     job = site.job(job_id)
     assert (job.status, job.retries, job.error_code) == ("queued", 0, None)
     assert site.pages_used() == counted
+    assert "nothing was counted" not in text_of(site.browser.get(page).text)
+    # Canceled again after midnight: the upload's day is over, so nothing comes back, and
+    # converting it once more does not count the same pages twice.
+    with session_scope(site.ctx.factory) as session:
+        row, day = session.get(Job, job_id), session.scalar(select(QuotaDay))
+        assert row is not None and day is not None
+        row.created_at -= timedelta(days=1)
+        day.day -= timedelta(days=1)
+    site.browser.post(f"{page}/cancel", data={"csrf_token": csrf_from(site.browser.get(page).text)})
+    assert site.pages_used() == counted
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.pages_used() == counted
+    assert "nothing was counted" in text_of(site.browser.get(page).text)
     assert site.run_worker() == job_id and site.job(job_id).status == "done"
     # Not an upload of someone else's: only the owner may cancel.
     other = site.bob.post(

@@ -518,11 +518,11 @@ RETRY_REFUSED = {
 def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     """ "Try again" on a stopped or partly converted document (`web.retry`): the same
     job goes back in the queue. "Convert it again" on a finished document made by an older
-    converter is the same route, with a spend limit of its own. Nothing is counted
-    against the daily pages (this is not an
-    upload), the finished steps and the decisions made are kept, and every limit holds: the
-    daily budget (a queued job waits for it), the job's own spend caps, the documents
-    waiting or converting at once, the tries per job and the rate limit."""
+    converter is the same route, with a spend limit of its own. Nothing is counted against the
+    daily pages (this is not an upload), unless a cancel gave them back. The finished steps and
+    the decisions made are kept, and every limit holds: the daily budget (a queued job waits for
+    it), the job's own spend caps, the documents waiting or converting at once, the tries per job
+    and the rate limit."""
     ctx = get_ctx(request)
     enforce(request, "retry_user", user.id)
     refused = ""
@@ -531,9 +531,9 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
         others = _active_others(session, user, job)
-        # A document canceled before any worker began it had its pages given back: converting
-        # it counts them again (a canceled one that had begun kept them counted).
-        recount = job.error_code == states.CANCELED and not job.attempts
+        # Only pages the cancel gave back are counted again. One canceled after a worker began
+        # it, or on a later day than its upload, kept them counted.
+        recount = job.error_code == states.CANCELED and retry_rules.gave_pages_back(job)
         try:
             started = retry_rules.start(
                 job, active_others=others, max_active=access.files_per_upload(user.access_tier)
@@ -571,16 +571,22 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
     log_event(
         logger, "job_rerun" if started == "rerun" else "job_retried", job_id=job_id, tries=tries
     )
-    flash(
-        request,
-        "Your document is queued again. What was already converted is kept, and nothing "
-        "was counted against your daily pages."
-        if started == "retry"
-        else "Your document is queued to be converted again with the current version. Your "
-        "decisions are kept, and nothing was counted against your daily pages.",
-        undo=False,
-        kind="success",
-    )
+    if recount:
+        said = (
+            "Your document is queued again. Its pages count toward your daily pages again, "
+            "because they were returned when you canceled."
+        )
+    elif started == "retry":
+        said = (
+            "Your document is queued again. What was already converted is kept, and nothing "
+            "was counted against your daily pages."
+        )
+    else:
+        said = (
+            "Your document is queued to be converted again with the current version. Your "
+            "decisions are kept, and nothing was counted against your daily pages."
+        )
+    flash(request, said, undo=False, kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
@@ -620,10 +626,11 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
         owned_id = job.id
         if job.status == JobStatus.QUEUED:
             at_once = True
-            kept_file = not retry_rules.stop(job, states.CANCELED, now)
-            retention.after_waiting(job, ctx.settings, now)
             if not job.attempts and utc_today(as_utc(job.created_at)) == utc_today(now):
                 gave_back = give_back_pages(session, user.id, job.page_count, day=utc_today(now))
+            detail = retry_rules.PAGES_GIVEN_BACK if gave_back else None
+            kept_file = not retry_rules.stop(job, states.CANCELED, now, detail)
+            retention.after_waiting(job, ctx.settings, now)
             stopped = True
         elif job.status == JobStatus.RUNNING:
             job.cancel_requested_at = job.cancel_requested_at or now
