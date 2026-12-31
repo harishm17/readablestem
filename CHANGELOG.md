@@ -227,6 +227,9 @@
   processors or more it is now up to five at once. Ten chapters of an 82 MB book take 4 seconds, where they took 12.
   The files of one upload are checked the same way, so 28 files take 4 seconds, not 6. The parts and their order are the
   same. A smaller server works as before, and so do parts with “Shrink large pictures first”.
+- A passage in another language stays marked when the person sets the document's language. Tamil or Norwegian in an English
+  document lost its mark, also when English was only confirmed, so a screen reader read it in the English voice. A
+  passage that the page reader marked now keeps its language, unless that is the language chosen.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

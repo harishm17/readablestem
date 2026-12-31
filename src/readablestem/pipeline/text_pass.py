@@ -1967,7 +1967,8 @@ def set_document_language(result: DocumentResult, tag: str) -> DocumentResult:
     `language.LANGUAGE_NAMES` ("French"); `lang` becomes its usual form ("fr", "pt-BR")
     and `lang_source` "user". The `lang_detected`, `lang_assumed` and `lang_mixed` notices go (the
     instructor has answered them), and the passage languages are worked out again
-    against the new language, so a passage is marked only where it differs from it.
+    against the new language, so a passage is marked only where it differs from it. A mark the
+    detector does not make is the page reader's, and stands as in `annotate`.
     Raises ValueError for anything else, including tags that name no language ("und",
     "x-none"). Fixes are unchanged and so is the input result; the caller re-renders the
     HTML from the returned result (`web.review.rerender_html`) and stores both, as after
@@ -1976,7 +1977,11 @@ def set_document_language(result: DocumentResult, tag: str) -> DocumentResult:
     lang = language.document_tag(tag)
     if lang is None:
         raise ValueError("not a language tag")
+    detected = passages([e for e in result.elements if e.lang], result.lang)
     langs = passages(result.elements, lang)
+    for e in result.elements:
+        if e.lang and e.lang != detected.get(e.id):
+            langs[e.id] = None if language.same_language(e.lang, lang) else e.lang
     elements = [
         e.model_copy(update={"lang": langs.get(e.id)}) if e.id in langs or e.lang else e
         for e in result.elements

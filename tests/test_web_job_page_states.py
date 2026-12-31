@@ -357,6 +357,16 @@ def test_the_language_can_be_confirmed_or_changed(web, caplog):
     assert "SECRET" not in caplog.text
 
 
+def test_a_passage_the_page_reader_marked_keeps_its_language(web):
+    """The detector knows no Tamil, so only the reader's mark says what voice to read it in."""
+    passage = web.converter.output.result.elements[1]
+    passage.text, passage.lang = "இது ஒரு துகளின் திசைவேகம்.", "ta"
+    job_id = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
+    for lang, marked in (("en", True), ("fr", True), ("ta", False)):
+        assert post_language(web, job_id, lang).status_code == 303
+        assert ('<p id="p1-e1" lang="ta"' in (web.job(job_id).html or "")) is marked
+
+
 def test_only_a_listed_language_is_taken(web):
     job_id = convert(web)
     response = post_language(web, job_id, "javascript:alert(1)")
