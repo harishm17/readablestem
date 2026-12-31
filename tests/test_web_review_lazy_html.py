@@ -14,11 +14,12 @@ import pytest
 from sqlalchemy import event, select
 
 from fixtures.web.support import fetch, job_id_from, statement_values, upload
-from readablestem.core.types import DocumentResult
+from readablestem.core.types import Check, DocumentResult
 from readablestem.ops import retention
 from readablestem.pipeline import assemble, figure_images
 from readablestem.web import drafts, finished_page, output, page_cut, page_images
 from readablestem.web.db import Blob, Job, session_scope
+from readablestem.web.messages import explain_check
 from readablestem.web.worker import Worker
 from test_assemble_figures import png
 from test_web_pipeline import PDF, Site, csrf_from, paragraph, review, site  # noqa: F401
@@ -40,6 +41,33 @@ def test_every_way_to_get_the_file_or_its_checks_refreshes_it(site, path):
     response = fetch(site.browser, f"/jobs/{site.job_id}{path}")
     assert response.status_code == 200, path
     assert site.job(site.job_id).html_stale is False, path
+
+
+MISSING_LANG = {"name": "html.lang", "passed": False, "severity": "error", "code": "missing_lang"}
+
+
+def test_while_questions_are_open_the_job_page_keeps_a_failed_check_and_says_it_is_older(site):
+    """The page of a long document does not wait for the student file after each answer. What a
+    check found before it stays listed, with the way to run the checks now."""
+    job, run = f"/jobs/{site.job_id}", f"/jobs/{site.job_id}?checks=1"
+    fault = explain_check(Check.model_validate(MISSING_LANG)).text
+
+    def shown() -> tuple[bool, bool]:
+        """Is the fault listed, and are the checks said to be older, with a way to run them?"""
+        page = site.browser.get(job).text
+        return fault in page, run in page
+
+    with session_scope(site.ctx.factory) as session:
+        row = session.get(Job, site.job_id)
+        assert row is not None and row.result_json is not None
+        row.result_json = {**row.result_json, "html_checks": [MISSING_LANG]}
+    assert shown() == (True, False)
+    review(site, "p1-e4", action="reject")  # a heading: questions stay open
+    assert shown() == (True, True)
+    assert site.job(site.job_id).html_stale is True
+    assert site.browser.get(run).status_code == 200
+    assert shown() == (False, False)
+    assert site.job(site.job_id).html_stale is False
 
 
 def convert_again(site: Site) -> str:
@@ -126,7 +154,7 @@ def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypa
 
     figure_images.clear_cache()
     review(site, "p1-e4", action="reject")  # a heading
-    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert site.browser.get(f"/jobs/{site.job_id}/record").status_code == 200
     assert encoded == []
     assert (site.job(site.job_id).html or "") != before
 
@@ -139,7 +167,7 @@ def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypa
         job = session.get(Job, site.job_id)
         assert crop is not None and job is not None
         crop.content, job.html_stale = png(90, 60), True
-    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert site.browser.get(f"/jobs/{site.job_id}/record").status_code == 200
     assert encoded == [1]
 
 

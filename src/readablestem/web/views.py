@@ -257,7 +257,7 @@ class ResultSummary:
     # toward "done".
     optional: int = 0
     list_items: int = 0  # list item elements (no fixes: lists are rebuilt as they are)
-    # Static checks of the stored HTML (re-run after every review decision): how many
+    # Static checks of the student file last made (`JobView.checks_older`): how many
     # ran, and the ones that failed. `checks_run` is 0 for results stored without them.
     checks_run: int = 0
     failed_checks: list[check_lines.CheckLine] = field(default_factory=list)
@@ -284,6 +284,9 @@ class JobView:
     # A stopped source job: the files and commands that stopped it (`Job.error_detail`).
     error_detail: dict[str, Any] | None = None
     summary: ResultSummary | None = None
+    # The structure checks in `summary` are of a file made before the latest changes
+    # (`routes.jobs.load_job_status`).
+    checks_older: bool = False
     # `jobs.result_version` as loaded with the result: review forms send it back, so a
     # form made before another tab changed the review is refused (web.review).
     result_version: int = 0
@@ -750,6 +753,7 @@ def job_view(
         queue_ahead=ahead,
         retries=job.retries or 0,
         summary=summary,
+        checks_older=summary is not None and not job.file_current,
         result_version=job.result_version or 0,
         waiting_since=since,
         slow_after_s=slow_s,

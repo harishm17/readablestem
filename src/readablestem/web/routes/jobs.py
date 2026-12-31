@@ -141,9 +141,16 @@ def _job_suggestions(request: Request, job_id: str, user: CurrentUser) -> dict[s
         }
 
 
-def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView:
+def load_job_status(
+    request: Request, job_id: str, user: CurrentUser, *, run_checks: bool = False
+) -> JobView:
     """The job's view model with the job page's data and its state (`web.states`), from one
-    version of the job (`current_file`), whatever state it is in."""
+    version of the job (`current_file`), whatever state it is in.
+
+    Of the student file the page shows only its structure checks. While questions are open they
+    stay those of the last file made, and the page says so (`JobView.checks_older`), unless the
+    person asks for them (`run_checks`): the file is made again after each answer otherwise, which
+    is most of the wait for the page of a long document."""
     ctx = get_ctx(request)
 
     def viewed(job: Job, _state: output.ExportState) -> JobView:
@@ -162,7 +169,13 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
     with session_scope(ctx.factory) as session:
         try:
             return current_file(
-                ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
+                ctx,
+                session,
+                job_id,
+                user,
+                lambda job, _role: output.export_state(job),
+                viewed,
+                draft_alone=not run_checks,
             ).taken
         except ValidationError:  # a newer version's result, with a change its file does not have
             job = job_access(session, job_id, user, VIEW)
@@ -237,14 +250,17 @@ def job_page_context(
 
 
 @router.get("/jobs/{job_id}")
-def job_page(request: Request, job_id: str, user: UserDep, auto: str = "") -> Response:
+def job_page(
+    request: Request, job_id: str, user: UserDep, auto: str = "", checks: str = ""
+) -> Response:
     """Status page. Without JavaScript it reloads itself only if the user opted in
     (`?auto=1`, offered in a <noscript> link); htmx polls otherwise.
 
     `state` (`web.states`) is in the context: the status box, the tab title and the next
-    steps all print it.
+    steps all print it. `?checks=1` ("Run them now") runs the structure checks while questions
+    are open.
     """
-    job = load_job_status(request, job_id, user)
+    job = load_job_status(request, job_id, user, run_checks=checks == "1")
     context = job_page_context(request, job_id, user, job) | {"auto_reload": auto == "1"}
     # A person the document was shared with to read gets their own page, not the owner's
     # ; a reviewer gets the owner's page without the owner's blocks.

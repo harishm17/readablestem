@@ -158,14 +158,17 @@
 - PDFs sent together with a LaTeX file are checked as fast as PDFs alone, and a choice of far too many files is refused
   for their number, no longer as an upload that “did not arrive complete”.
 - The first look at a draft after an answer or a correction takes a third of the time (100 pages: 2.4 to 0.8 s on the
-  server). It also made the student file, which nobody sees while questions are open. That file is now made for the job
-  page, whose first view after such a draft takes longer instead, or once the last question is answered.
+  server). It also made the student file, which nobody sees while questions are open. That file is now made once the
+  last question is answered, or when somebody asks for something that needs it.
 - The next question of a long document appears a little sooner (100 pages: 320 to 235 ms on the server). The names of all
   its items were made again for each line of the page that holds an equation.
 - Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
   page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
   headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels
   of its bookmarks: they were wrong when the part began in the middle of a chapter.
+- The job page opens sooner after an answer or a draft while questions are open (100 pages: 1.8 to 0.4 s on the server).
+  It made the student file only to list its structure checks. It now lists those of the last file made, says that they
+  are from before the latest changes, and has a link that runs them now. It also opens when that file cannot be made.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

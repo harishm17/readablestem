@@ -401,14 +401,16 @@ def remains(s: CheckedSummary) -> str:
     return " ".join(p for p in parts if p)
 
 
-def checks_line(s: CheckedSummary, open_decisions: int = 0) -> str:
-    """The job page's line over its list of structure checks ("" when none are stored)."""
+def checks_line(s: CheckedSummary, *, older: bool = False) -> str:
+    """The job page's line over its list of structure checks ("" when none are stored). `older`:
+    they are of a file made before the latest changes to the document."""
     if not s.checks_run:
         return ""
+    before = "Before the latest changes, " if older else ""
     if not s.checks_failed:
-        return f"All {s.checks_run} structure checks passed. {CHECKS_SCOPE}"
-    again = " (they run again after each review decision)" if open_decisions else ""
-    return f"{len(s.checks_failed)} of {s.checks_run} structure checks did not pass{again}:"
+        every = f"{before}all" if older else "All"
+        return f"{every} {s.checks_run} structure checks passed. {CHECKS_SCOPE}"
+    return f"{before}{len(s.checks_failed)} of {s.checks_run} structure checks did not pass:"
 
 
 def checks_ran(s: CheckedSummary) -> str:
