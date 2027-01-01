@@ -31,7 +31,7 @@ import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from functools import cache
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel
 
@@ -39,9 +39,13 @@ from readablestem.config import Settings
 from readablestem.core.images import open_within_budget
 from readablestem.models.base import VisionRequest, sent_context, sent_system
 
+if TYPE_CHECKING:
+    from PIL.Image import Image
+
 KEY_VERSION: Final = 2
 # The "answer format" of a free-text request (`VisionRequest.free_text`): never a schema hash.
 FREE_TEXT_FORMAT: Final = "free_text"
+_ROWS_AT_ONCE: Final = 64
 
 
 def _sha(text: str) -> str:
@@ -51,16 +55,39 @@ def _sha(text: str) -> str:
 # --------------------------------------------------------------------------- images
 
 
+class EncodedPicture(bytes):
+    """A PNG made here from an image in RGB, with its `image_identity`: known from the pixels, so
+    the PNG is not decoded again for each question asked about it."""
+
+    identity: str
+
+    @classmethod
+    def of(cls, png: bytes, image: Image) -> EncodedPicture:
+        made = cls(png)
+        made.identity = _pixels_identity(image)
+        return made
+
+
 def image_identity(png: bytes) -> str:
     """SHA-256 of the decoded pixels ("px:..."), or of the bytes ("raw:...") when the
     data is not an image PIL can read."""
+    if isinstance(png, EncodedPicture):
+        return png.identity
     try:
         with open_within_budget(png) as image:
-            rgba = image.convert("RGBA")
+            image.load()
+            return _pixels_identity(image)
     except (OSError, ValueError, SyntaxError):
         return "raw:" + hashlib.sha256(png).hexdigest()
-    digest = hashlib.sha256(f"{rgba.width}x{rgba.height}".encode())
-    digest.update(rgba.tobytes())
+
+
+def _pixels_identity(image: Image) -> str:
+    """The pixels are taken some rows at a time: 16 MB in one piece takes three times as long."""
+    width, height = image.size
+    digest = hashlib.sha256(f"{width}x{height}".encode())
+    for top in range(0, height, _ROWS_AT_ONCE):
+        rows = image.crop((0, top, width, min(height, top + _ROWS_AT_ONCE)))
+        digest.update(rows.convert("RGBA").tobytes())
     return "px:" + digest.hexdigest()
 
 

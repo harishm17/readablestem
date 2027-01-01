@@ -44,6 +44,7 @@ from readablestem.core.types import ModelCall
 from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
+from readablestem.models.question import EncodedPicture
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
 from readablestem.pipeline import hyphens, page_type
 from readablestem.pipeline.pdf_pages import access
@@ -144,7 +145,7 @@ def encode_picture(image: Image.Image) -> tuple[Image.Image, bytes]:
         if len(data) > MAX_PICTURE_BYTES:
             data = _png(image, optimize=True)
         if len(data) <= MAX_PICTURE_BYTES or min(image.size) < 64:
-            return image, data
+            return image, EncodedPicture.of(data, image)
         image = image.resize(
             (max(1, image.size[0] * 9 // 10), max(1, image.size[1] * 9 // 10)),
             Image.Resampling.LANCZOS,

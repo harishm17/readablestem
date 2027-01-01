@@ -287,6 +287,44 @@ def _leave_out(blocks: list[dict[str, Any]], keep: Callable[[dict[str, Any]], bo
             block["bbox"] = _union(line["bbox"] for line in block["lines"])
 
 
+# Pages found to hold no character, by the hash of the file's bytes, their length and the page.
+_TEXTLESS: OrderedDict[tuple[int, int, int], None] = OrderedDict()
+TEXTLESS_KEPT = 4096  # pages
+
+
+def textless(page: pymupdf.Page) -> bool:
+    """Whether an earlier read found that the page holds no character at all, on it or beside it: a
+    page of pen strokes, or a scan. A conversion opens the file in several steps and reads the text
+    of each page some 30 times, and MuPDF runs all the drawing of the page each time: 45 ms and
+    more for a page of handwriting. So one full look is kept for every document opened from the
+    same bytes. Nothing here writes text on a page of an opened file, or reads one after its pages
+    were moved: such a file is opened again from its new bytes."""
+    return _page_key(page) in _TEXTLESS
+
+
+def _page_key(page: pymupdf.Page) -> tuple[int, int, int] | None:
+    data = getattr(page.parent, "stream", None)
+    if not isinstance(data, bytes) or not data:  # a document made here, not opened
+        return None
+    return hash(data), len(data), page.number or 0
+
+
+def look_for_text(page: pymupdf.Page) -> bool:
+    """Whether the page holds any character, for a page whose plain read has none. The answer "none"
+    is kept (`textless`). Read both ways, since ActualText can put characters in and take them
+    away."""
+    plain = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_IGNORE_ACTUALTEXT
+    for flags in (0, plain):
+        if read_text(page, "dict", flags=flags, clip=EVERYWHERE)["blocks"]:
+            return True
+    key = _page_key(page)
+    if key is not None:
+        _TEXTLESS[key] = None
+        if len(_TEXTLESS) > TEXTLESS_KEPT:
+            _TEXTLESS.popitem(last=False)
+    return False
+
+
 def _flags(kwargs: dict[str, Any], default: int) -> int:
     flags = kwargs.get("flags")
     return default if flags is None else int(flags)
@@ -296,6 +334,8 @@ def raw_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict[str, Any]]:
     """`page.get_text("rawdict", **kwargs)["blocks"]` without the pictures (`read_text`), its
     boxes fitted, and the glyphs MuPDF lost to a wrong box given back where the fitted box is on
     the page (module text)."""
+    if textless(page):
+        return []
     blocks = read_text(page, "rawdict", **kwargs)["blocks"]
     fit(blocks)
     return _lost(page, blocks, _flags(kwargs, pymupdf.TEXTFLAGS_RAWDICT), kwargs) or blocks

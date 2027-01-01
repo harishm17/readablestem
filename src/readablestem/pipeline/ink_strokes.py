@@ -52,7 +52,7 @@ class Prim:
     """A subpath that may be ink, in paint order."""
 
     kind: str  # "stroked", "short" or "outline"
-    pts: list[Point]
+    box: BBox
     colour: str
     opacity: float
     width: float
@@ -63,22 +63,16 @@ class Prim:
     elong: float = 1.0  # short: mean width over longest side (small: a tick, not a dot)
 
 
-def _bbox(pts: Sequence[Point]) -> BBox:
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    return (min(xs), min(ys), max(xs), max(ys))
-
-
-def _shape(pts: Sequence[Point]) -> tuple[float, float, float]:
-    """Longest bbox side, perimeter and area of a closed polygon."""
-    x0, y0, x1, y1 = _bbox(pts)
+def _shape(pts: Sequence[Point]) -> tuple[float, float]:
+    """Perimeter and area of a closed polygon."""
     perimeter = area2 = 0.0
-    n = len(pts)
-    for i in range(n):
-        a, b = pts[i], pts[(i + 1) % n]
-        perimeter += math.dist(a, b)
+    dist = math.dist
+    a = pts[0]
+    for b in (*pts[1:], a):
+        perimeter += dist(a, b)
         area2 += a[0] * b[1] - b[0] * a[1]
-    return max(x1 - x0, y1 - y0), perimeter, abs(area2) / 2
+        a = b
+    return perimeter, abs(area2) / 2
 
 
 def _exact_rect(pts: Sequence[Point]) -> bool:
@@ -92,6 +86,7 @@ def _exact_rect(pts: Sequence[Point]) -> bool:
 
 def filled_prim(
     pts: list[Point],
+    box: BBox,
     colour: str,
     opacity: float,
     order: int,
@@ -100,10 +95,11 @@ def filled_prim(
     dropped: Counter,
 ) -> Prim | None:
     """Classify a filled subpath: a short shape (a pen sample or tick), a whole-stroke
-    outline, or something that is not ink."""
+    outline, or something that is not ink. `box` is the box of `pts`."""
     if len(pts) < 3:
         return None
-    longest, perimeter, area = _shape(pts)
+    longest = max(box[2] - box[0], box[3] - box[1])
+    perimeter, area = _shape(pts)
     if perimeter <= 0 or longest <= 0:
         return None
     mean_width = 2 * area / perimeter
@@ -112,9 +108,9 @@ def filled_prim(
         dropped["background"] += 1  # rules drawn as filled bars, shaded areas, paper
         return None
     if longest <= SHORT_MAX and perimeter <= SHORT_PERIMETER * longest:
-        return Prim("short", pts, colour, opacity, mean_width, order, di, True, longest, elong)
+        return Prim("short", box, colour, opacity, mean_width, order, di, True, longest, elong)
     if elong <= RIBBON_MAX_RATIO and (len(pts) >= RIBBON_MIN_POINTS or _exact_rect(pts)):
-        return Prim("outline", pts, colour, opacity, mean_width, order, di, True, longest, elong)
+        return Prim("outline", box, colour, opacity, mean_width, order, di, True, longest, elong)
     dropped["blob"] += 1  # a disc, a region, a shaded shape: not a pen outline
     return None
 
@@ -144,7 +140,7 @@ def dot_grid_members(
     centres: dict[int, Point] = {}
     for i, p in enumerate(prims):
         if p is not None and p.kind == "short" and i not in gone:
-            centres[i] = centre(p.pts)
+            centres[i] = centre(p.box)
             by_key.setdefault(("d", p.drawing), []).append(i)
             by_key.setdefault(("c", p.colour, round(p.size, 1)), []).append(i)
     found: set[int] = set()
@@ -160,14 +156,14 @@ def dot_grid_members(
 # ---------------------------------------------------------------------------- strokes
 
 
-def centre(pts: Sequence[Point]) -> Point:
-    x0, y0, x1, y1 = _bbox(pts)
+def centre(box: BBox) -> Point:
+    x0, y0, x1, y1 = box
     return ((x0 + x1) / 2, (y0 + y1) / 2)
 
 
 def _touch(a: Prim, b: Prim) -> bool:
-    ax0, ay0, ax1, ay1 = _bbox(a.pts)
-    bx0, by0, bx1, by1 = _bbox(b.pts)
+    ax0, ay0, ax1, ay1 = a.box
+    bx0, by0, bx1, by1 = b.box
     gap = max(JOIN_TOL, RUN_GAP * min(a.size, b.size))
     return ax0 - gap <= bx1 and bx0 - gap <= ax1 and ay0 - gap <= by1 and by0 - gap <= ay1
 

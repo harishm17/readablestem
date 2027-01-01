@@ -392,8 +392,8 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
                     links = _pdf_links(doc, number, annotations, in_doc)
                     if links:
                         found.links[number] = links
-                    strikes, lit = pdf_pages.page_paint(doc[number])
-                    found.glyphs[number] = pdf_pages.page_glyphs(doc[number])
+                    glyphs = found.glyphs[number] = pdf_pages.page_glyphs(doc[number])
+                    strikes, lit = pdf_pages.page_paint(doc[number], drawn=bool(glyphs))
                     if lit:
                         found.highlights[number] = lit
                     if strikes:

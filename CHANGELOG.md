@@ -300,6 +300,10 @@
 - The first look at a document after an update that changed how pages are written is quicker. Its pictures are taken from
   the file that is stored, not prepared again: on our test machine a document of 10 pages opens in 0.2 seconds, where it
   took 1.7, and one of 30 pages with many pictures in 0.9, where it took 5. The page is the same as before.
+- Handwritten notes saved as pen strokes take less processor time to convert, most of them a third to a half less, with
+  the same result: on our test machine 6 pages take 18 seconds of it, where they took 30. The text of a page that holds
+  none was read some 35 times, and each time the page's thousands of strokes were gone through. Any page is also
+  converted with a little less work, since the picture sent to be read is not decoded again to look up its kept answer.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
