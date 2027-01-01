@@ -370,7 +370,9 @@ def _quads(annot: pymupdf.Annot, display: _Display) -> list[BBox]:
     return boxes
 
 
-def page_paint(page: pymupdf.Page) -> tuple[list[Strike], list[Highlight]]:
+def page_paint(
+    page: pymupdf.Page, *, drawn: bool = True
+) -> tuple[list[Strike], list[Highlight]]:
     """The marks on `page` that may strike text through and the ones that may highlight it,
     for the text pass, from one read of the page's drawings and annotations.
 
@@ -380,7 +382,8 @@ def page_paint(page: pymupdf.Page) -> tuple[list[Strike], list[Highlight]]:
     within `HIGHLIGHT_MAX_PT`, with its colour. A page too complex to read its drawings
     (`page_type.too_complex`) gives its annotations only. The drawings are read as layout
     reads them (`page_type.page_drawings`): a line or a fill that a clip lets nowhere through is
-    no strike and no highlight. The caller holds `_LOCK`."""
+    no strike and no highlight. Without `drawn` the annotations only: a drawn mark says nothing on
+    a page with no character for it to strike or highlight. The caller holds `_LOCK`."""
     display = _Display.of(page)
     marks: list[Strike] = []
     lit: list[Highlight] = []
@@ -388,6 +391,8 @@ def page_paint(page: pymupdf.Page) -> tuple[list[Strike], list[Highlight]]:
         marks.extend(Strike(box, True) for box in _quads(annot, display))
     for annot in page_type.annotations(page, pymupdf.mupdf.PDF_ANNOT_HIGHLIGHT):
         lit.extend(Highlight(box) for box in _quads(annot, display))
+    if not drawn:
+        return marks, lit
     drawings = page_type.page_drawings(page)
     if page_type.too_complex(drawings):
         return marks, lit

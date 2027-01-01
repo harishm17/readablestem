@@ -880,6 +880,8 @@ def unseen(page: pymupdf.Page) -> Unseen:
     """`Unseen` of a page read outside layout. The boxes are the fitted ones (`glyph_boxes`): a
     large integral hangs below the box its font states."""
     raw = glyph_boxes.raw_blocks(page)
+    if not raw:  # a page of pen strokes, or a scan: no character for a picture or a fill to hide
+        return Unseen(frozenset(), (), ())
     stats = text_stats(page, raw, image_boxes(page)[0], page_drawings(page))
     spans = [s for block in raw for line in block.get("lines", ()) for s in line["spans"]]
     chars = (ch for span in spans for ch in span["chars"]) if stats.covered else ()
