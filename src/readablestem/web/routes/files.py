@@ -27,6 +27,7 @@ from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.exc import ObjectDeletedError
+from starlette.background import BackgroundTask
 
 from readablestem.core import uid
 from readablestem.core.types import DocumentResult
@@ -229,6 +230,7 @@ def current_file[T](
     read: Callable[[Job, output.ExportState], T],
     *,
     draft_alone: bool = False,
+    older_alone: bool = False,
 ) -> CurrentFile[T]:
     """The one way a route takes a finished document: brought up to date, allowed, and read,
     all from one version of it.
@@ -243,7 +245,8 @@ def current_file[T](
     `draft_alone`: `read` takes nothing of the student file but the draft's page (`served_html`,
     `served_page`), or says that what it takes is of an earlier one (the job page's structure
     checks). The file is then left out of date while questions are open (`_can_wait`), and made
-    when the last one is answered: at 100 pages it is more than half of the wait.
+    when the last one is answered: at 100 pages it is more than half of the wait. `older_alone`:
+    the same of a finished document, for the page shown while its file is made (`made_next`).
 
     A review write changes the stored result and only marks the file out of date
     (`Job.html_stale`): a run of clicks costs one render, made here when somebody asks for the
@@ -277,14 +280,15 @@ def current_file[T](
         session.info[drawing.KEEPS_ROW] = last
         job, state = asked(lock=last)
         try:
-            left = draft_alone and state.draft and not last and _can_wait(job)
+            alone = draft_alone if state.draft else older_alone
+            left = alone and not last and _can_wait(job)
             if job.status == JobStatus.DONE and _out_of_date(job) and not left:
                 if not _remade(ctx, session, job, asked):
                     continue
                 state = allowed(job)
             taken = read(job, state)
         except FileNeeded:  # never on the last try, which makes the file
-            draft_alone = False
+            draft_alone = older_alone = False
             continue
         except ObjectDeletedError:  # deleted while it waited to be drawn: `job_access` says so
             continue
@@ -293,6 +297,39 @@ def current_file[T](
             job_access(session, job_id, user, VIEW)
             return CurrentFile(job, allowed(job), taken)
     raise RuntimeError("the job's row changed under a lock")
+
+
+def made_next(request: Request, job_id: str, user: CurrentUser) -> BackgroundTask:
+    """For the page after a change to a finished document (its last answer, a new title): makes the
+    file as soon as that page is sent, because most people ask for it next. After the page, not
+    beside it: a drawing makes a page beside it take twice as long or more. Whoever asks meanwhile
+    waits for this one (`_remade`), and a change that comes meanwhile leaves nothing stored
+    (`output.store_file`). Only when a turn to draw is free at once. What is not made here is made
+    when somebody asks."""
+    ctx = get_ctx(request)
+
+    def make() -> None:
+        with (
+            contextlib.suppress(PageError, SATimeoutError, ObjectDeletedError),
+            session_scope(ctx.factory) as session,
+        ):
+
+            def asked() -> tuple[Job, output.ExportState]:
+                job = job_access(session, job_id, user, VIEW, again=True)
+                return job, output.export_state(job)
+
+            drawing.never_wait(session)
+            job, state = asked()
+            if job.status != JobStatus.DONE or state.draft or not _out_of_date(job):
+                return
+            try:
+                _remade(ctx, session, job, asked)
+            except (PageError, SATimeoutError, ObjectDeletedError):
+                raise
+            except Exception as exc:  # whoever asks for the file is told
+                log_exception(logger, "file_not_made_next", exc, job_id=job_id)
+
+    return BackgroundTask(make)
 
 
 def served_html(ctx: AppContext, session: Session, job: Job, state: output.ExportState) -> str:

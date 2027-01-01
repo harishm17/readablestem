@@ -89,6 +89,12 @@ def wait_for(
         raise NoTurn
 
 
+def never_wait(session: Session) -> None:
+    """Nobody waits for what `session` draws: a turn that is not free now is not waited for
+    (`NoTurn`)."""
+    session.info[_WAIT_LEFT] = 0.0
+
+
 def is_short(session: Session, job: Job) -> bool:
     """Is `job` drawn in a moment? By its pages and the bytes of its stored pictures."""
     if job.page_count > SHORT_PAGES:

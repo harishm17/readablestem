@@ -707,11 +707,19 @@ nothing it was made from has changed; the third try holds the row, so it always 
 
 A draft is drawn from the stored result and is not the student file. While questions are open, the
 routes that show or hand out a draft leave the student file out of date (`draft_alone`), and a title,
-a contact line or a language that is saved only marks it so, as an answer does
-(`routes.jobs.remake_html`). The job page leaves it too: it lists the structure checks of the last
-file made, says that they are from before the latest changes, and has a link that runs them now. The
-file is made for that link, for the review record, which lists its checks, for Listen, and once the
-last question is answered.
+a contact line or a language that is saved only marks it so, as an answer does. The job page leaves
+it too: it lists the structure checks of the last file made, says that they are from before the
+latest changes, and has a link that runs them now. The file is made for that link, for the review
+record, which lists its checks, for Listen, and once the last question is answered.
+
+After the last answer, and after a new title, contact line, language or read-through of a finished
+document, the next page does not wait for the file. The file is made once that page is sent
+(`files.made_next`), because most people ask for it next; a drawing beside the page would make it
+slower. Somebody who asks meanwhile waits for the one being made, and a change that comes meanwhile
+leaves nothing stored, so nobody is given the file from before it. It is not made this way when no
+turn to draw is free: then the next request makes it. Until then the job page lists the older checks
+with the same words and link (`?checks=0`). It waits for the file, as on any other visit, when one of
+them did not pass that must, because the change may have been its cure.
 
 `RENDER_VERSION` (`pipeline/assemble.py`) is raised with any change to the markup, the styles, the
 words or the speech rules. A file made by an older version is out of date. Idle workers make those

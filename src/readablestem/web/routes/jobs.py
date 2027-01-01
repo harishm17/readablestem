@@ -25,14 +25,12 @@ from readablestem.pipeline import (
     assemble,
     export_canvas,
     export_docx,
-    figure_images,
     text_pass,
 )
 from readablestem.pipeline import language as languages
 from readablestem.web import (
     access,
     documents,
-    drafts,
     events,
     export_store,
     notation,
@@ -80,8 +78,8 @@ from readablestem.web.quota import (
 from readablestem.web.routes.files import (
     FileNeeded,
     _can_wait,
-    _crops,
     current_file,
+    made_next,
 )
 from readablestem.web.routes.job_access import (
     is_owner,
@@ -90,7 +88,7 @@ from readablestem.web.routes.job_access import (
     role_of,
 )
 from readablestem.web.shares import OWNER, VIEW
-from readablestem.web.views import JobView, job_view, last_decision
+from readablestem.web.views import JobView, job_view
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -146,7 +144,12 @@ def _job_suggestions(request: Request, job_id: str, user: CurrentUser) -> dict[s
 
 
 def load_job_status(
-    request: Request, job_id: str, user: CurrentUser, *, run_checks: bool = False
+    request: Request,
+    job_id: str,
+    user: CurrentUser,
+    *,
+    run_checks: bool = False,
+    file_comes: bool = False,
 ) -> JobView:
     """The job's view model with the job page's data and its state (`web.states`), from one
     version of the job (`current_file`), whatever state it is in.
@@ -154,7 +157,9 @@ def load_job_status(
     Of the student file the page shows only its structure checks. While questions are open they
     stay those of the last file made, and the page says so (`JobView.checks_older`), unless the
     person asks for them (`run_checks`): the file is made again after each answer otherwise, which
-    is most of the wait for the page of a long document."""
+    is most of the wait for the page of a long document. `file_comes`: so they do just after a
+    change to a finished document, while its file is made (`files.made_next`), unless one that
+    must pass did not: it stands above the download, and the change may have been its cure."""
     ctx = get_ctx(request)
 
     def viewed(job: Job, state: output.ExportState) -> JobView:
@@ -173,6 +178,9 @@ def load_job_status(
         # reads the stored one, which is made again with the file.
         if view.page and _can_wait(job) and view.page.counts.decisions != state.open_decisions:
             raise FileNeeded
+        failed = view.summary.failed_checks if view.summary else []
+        if not state.draft and _can_wait(job) and any(c.ask and not c.item for c in failed):
+            raise FileNeeded
         return view
 
     with session_scope(ctx.factory) as session:
@@ -185,6 +193,7 @@ def load_job_status(
                 lambda job, _role: output.export_state(job),
                 viewed,
                 draft_alone=not run_checks,
+                older_alone=file_comes,
             ).taken
         except ValidationError:  # a newer version's result, with a change its file does not have
             job = job_access(session, job_id, user, VIEW)
@@ -274,15 +283,18 @@ def job_page(
     (`?auto=1`, offered in a <noscript> link); htmx polls otherwise.
 
     `state` (`web.states`) is in the context: the status box, the tab title and the next
-    steps all print it. `?checks=1` ("Run them now") runs the structure checks while questions
-    are open.
+    steps all print it. `?checks=1` ("Run them now") runs the structure checks on the document as
+    it is; `?checks=0` does not wait for them (`saved_page`).
     """
-    job = load_job_status(request, job_id, user, run_checks=checks == "1")
+    job = load_job_status(request, job_id, user, run_checks=checks == "1", file_comes=checks == "0")
     context = job_page_context(request, job_id, user, job) | {"auto_reload": auto == "1"}
     # A person the document was shared with to read gets their own page, not the owner's
     # ; a reviewer gets the owner's page without the owner's blocks.
     template = "job_reader.html" if job.audience == "reader" else "job.html"
-    return render(request, template, context | {"auto_reload_s": AUTO_RELOAD_S})
+    response = render(request, template, context | {"auto_reload_s": AUTO_RELOAD_S})
+    if job.checks_older and checks == "0":
+        response.background = made_next(request, job.id, user)
+    return response
 
 
 @router.get("/jobs/{job_id}/status")
@@ -400,32 +412,11 @@ def confirm_draft(
     return RedirectResponse(target, status_code=303)
 
 
-def remake_html(
-    session: Session, job: Job, cause: str, result: DocumentResult | None = None
-) -> bool:
-    """Make the HTML file again with the job's own choices (the caller holds the job), from the
-    stored result or from `result`, the stored one with a change. `cause` is one of
-    `output.CAUSES`: the change is counted first, so the file is made with its new version id.
-
-    False: only marked out of date, as after an answer. While questions are open nobody is given
-    the student file, and the draft is drawn from the stored result: at 77 pages the person waited
-    more than a second for a file that the next answer put out of date again."""
-    from readablestem.web.review import rerender_job_html
-
-    needed = not output.export_state(job).draft
-    output.output_changed(job, cause)
-    if needed:
-        result = result or DocumentResult.model_validate(job.result_json or {})
-        with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
-            job.html = rerender_job_html(
-                job, result, _crops(session, job.id), checked_on=last_decision(session, job)
-            )
-        job.pictures = pictures
-        job.html_stale = False  # made from the stored result, review writes included
-    if result is not None:
-        # With the static checks of the new file, if one was made (they ran in the render).
-        job.result_json = result.model_dump(mode="json", exclude={"html"})
-    return needed
+def saved_page(job_id: str) -> RedirectResponse:
+    """To the document's page after a change that is in its file. At 77 pages the person waited two
+    to four seconds for the file first: now it is made once the page is sent (`job_page`), which
+    says that its structure checks are from before the change."""
+    return RedirectResponse(f"/jobs/{job_id}?checks=0", status_code=303)
 
 
 @router.post("/jobs/{job_id}/language", dependencies=[Depends(require_csrf)])
@@ -435,7 +426,7 @@ def set_language(
 ) -> Response:
     """The instructor confirms or changes the document language (lang_source "user"):
     the stored result changes, the notices that asked for it are answered, and the HTML
-    file is made again with the new language (`remake_html`). Only a language the control
+    file is made again with the new language (`saved_page`). Only a language the control
     offers, or the one the document already has, is taken."""
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
@@ -458,19 +449,19 @@ def set_language(
         from readablestem.web.review import bump_result_version, take_back_reading
 
         take_back_reading(request, result)  # `store_change`'s rule, before the file is made
-        made = remake_html(session, job, output.LANGUAGE, result)
+        output.output_changed(job, output.LANGUAGE)
+        job.result_json = result.model_dump(mode="json", exclude={"html"})
         bump_result_version(job)  # review forms open in other tabs are now stale
         say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "language_set", job_id=job_id)
     flash(
         request,
-        f"The language is now {page_rules.language_label(result.lang)}."
-        + (" The HTML file was made again with it." if made else ""),
+        f"The language is now {page_rules.language_label(result.lang)}.",
         kind="success",
     )
     # No fragment: the confirmation (the flash at the top) takes focus on load, as after
     # any other change; a fragment would scroll past it and keep focus on the page.
-    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    return saved_page(owned_id)
 
 
 @router.post("/jobs/{job_id}/cut-off", dependencies=[Depends(require_csrf)])

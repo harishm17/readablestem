@@ -301,6 +301,7 @@ on cancellation and at shutdown.
 | `conversion_child_unreaped` | A child did not die within 5 seconds of SIGKILL. Look at the host |
 | `second_conversion_waits reason=memory` | Too little memory free (5 GB beside one document, 0.5 GB more beside each further one), so no document starts beside another. Nothing to do unless it is there most of the time |
 | `page_ahead_failed` | The finished page could not be made ahead; the first view makes it, more slowly. Many at once: short of memory or processor |
+| `file_not_made_next` | The student file could not be made right after a last answer or a new title. The next request for it tries again and shows the error to the person |
 | `older_page_not_remade`, `older_facts_not_renewed` | After a release, an old document could not be brought up to date in advance. Many at once: the new code cannot read stored results. Look before people open them |
 | `sample_file_not_used` | The sample made with the image is damaged or from other code. The app makes it itself; build the image again |
 
