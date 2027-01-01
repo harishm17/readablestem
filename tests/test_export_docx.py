@@ -468,15 +468,16 @@ def test_formulas_and_pictures_are_put_back_in_their_places():
         f'<html lang="en"><head><title>T</title></head><body><h1>About {x}</h1>'
         f"<p>a {y}, b <strong>{x}</strong> and {y}{struck}</p>"
         f'<math display="block"><mi>x</mi></math>'
-        f"<table><caption>Values of {square}</caption><tr><th>{y}</th></tr></table>"
-        f'<table aria-label="Values of x squared"><caption>Values of {square}</caption>'
+        f"<table><caption>Values of {square}3</caption><tr><th>{y}</th></tr></table>"
+        f'<table aria-label="Blank, x squared"><caption><span>Blank'
+        f'<span aria-hidden="true">____</span></span>, {square}</caption>'
         f"<tr><th>{y}</th></tr></table>{shown}</body></html>"
     ).data
     body = open_docx(data).element.body
     shown_maths = ["".join(m.itertext()) for m in body.iter(f"{M}oMath")]
     assert shown_maths == [*"xyxy", "", "x", "x2", "y", "x2", "y"]
     names = [c.get(f"{W}val") for c in body.iter(f"{W}tblCaption")]
-    assert names == ["Values of x squared"] * 2  # as the page names it, never TeX
+    assert names == ["Values of x23", "Blank, x squared"]  # the page's name if any, never TeX
     sizes = [(int(e.get("cx")), int(e.get("cy"))) for e in body.iter(f"{WP}extent")]
     assert sizes == [(914400, 457200), (457200, 1371600)]
     with zipfile.ZipFile(io.BytesIO(data)) as archive:

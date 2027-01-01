@@ -77,7 +77,7 @@ import zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 from xml.etree import ElementTree as ET  # only serialises what defusedxml parsed
 
@@ -494,7 +494,7 @@ def _number_formulas(equations: list[_Equation], token: str) -> dict[str, str]:
     for equation in equations:
         node = equation.node
         node.attrs = {k: v for k, v in node.attrs.items() if k == "display"}
-        equation.number = numbers.setdefault(_write(node), f"{token}q{len(numbers)}")
+        equation.number = numbers.setdefault(_write(node), f"{token}q{len(numbers)}e")
         holder = node.parent
         while holder is not None and holder.tag not in _ALSO_TEXT:
             holder = holder.parent
@@ -530,13 +530,15 @@ def _formulas(data: bytes) -> dict[str, ET.Element]:
 
 def _table_names(body: _Node) -> dict[str, str]:
     """The names the page gives its tables in words (one whose caption holds a formula,
-    `table_html`), by the words of their captions as pandoc is given them."""
+    `table_html`), by what pandoc is given of their captions, without spaces (a blank's printed
+    line too, which `_text` leaves out)."""
     names: dict[str, str] = {}
     for table in body.walk():
         name = _normal(table.attrs.get("aria-label", "")) if table.tag == "table" else ""
         for part in table.children if name else ():
             if isinstance(part, _Node) and part.tag == "caption":
-                names[_normal(_text(part))] = name
+                given = unescape(re.sub(r"<[^>]*>", "", _write(part)))
+                names["".join(given.split())] = name
     return names
 
 
@@ -544,10 +546,10 @@ def _name_tables(root: ET.Element, words: dict[str, str], token: str) -> None:
     """Word reads a table's name from its properties, where pandoc writes the caption as text. A
     caption with a formula is there as the page's name for the table, else with the formula's
     characters. `words` has both (`_table_names`, and the characters by the formula's number)."""
-    number = re.compile(rf"\\text\{{({token}q\d+)\}}|({token}q\d+)")
+    number = re.compile(rf"\\text\{{({token}q\d+e)\}}|({token}q\d+e)")
     for name in root.iter(f"{{{W}}}tblCaption"):
         said = name.get(f"{{{W}}}val", "")
-        named = words.get(_normal(said))
+        named = words.get("".join(said.split()))
         said = named or number.sub(lambda n: words.get(n[1] or n[2], n[0]), said)
         name.set(f"{{{W}}}val", said)
 
