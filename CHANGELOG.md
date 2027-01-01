@@ -80,6 +80,8 @@
 - A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
   words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
   said as memory, and a document class that cannot be read is named before the errors that follow from it.
+- A Word file with a raised digit typed as a character (`²`) between two element symbols in an equation converts. The
+  conversion failed. A PDF page with one was left as a picture.
 - Three more kinds of LaTeX project convert: one whose class options begin on their own line (REVTeX), one with
   `\UseRawInputEncoding`, and one with a term that ends in an emphasised colon, which failed the whole document. Bold words
   or a link that end a paragraph with a space inside keep their mark.
@@ -256,6 +258,9 @@
   round trip of 100 ms a help page shows in about 0.04 seconds in Chrome and Edge, where it took 0.15, because the page is
   fetched while the mouse rests on its link. Safari fetches it when the button goes down and gains less; Firefox does
   neither. Nothing is fetched ahead for a signed-in person, because their pages could then be shown old.
+- The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
+  machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
+  they took 0.17. The pages are the same as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

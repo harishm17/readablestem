@@ -27,6 +27,7 @@ from readablestem.pipeline.assemble import (
     sanitize_mathml,
 )
 from readablestem.pipeline.html_checks import static_checks
+from readablestem.pipeline.safe_html import accepts_mathml
 
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source"}
@@ -257,6 +258,8 @@ def shape(mathml: str) -> list[tuple[str, str]]:
         r"v = \frac{d}{t}",
         r"{}^{14}_{6}\mathrm{C}",
         r"x = \text{" + "(" * 600 + "m}",  # no text is too much for the search for units
+        r"\mathrm{H}^{²}\mathrm{O}",  # digits that are not numbers
+        r"\mathrm{H}_{\text{²}}\mathrm{O}",
     ],
 )
 def test_sanitizer_keeps_converter_output_intact(latex):
@@ -283,10 +286,18 @@ def test_sanitizer_strips_what_is_not_allowed(mathml, expected):
     [
         "<svg><mi>x</mi></svg>",
         "",
+        "<math><mi>x</mi><svg><mi>y</mi></svg></math>",
+        "<math><mrow><mo> </mo></mrow></math>",  # nothing to say
+        "<math>" + "<mrow>" * 70 + "<mi>x</mi>" + "</mrow>" * 70 + "</math>",
+        "<math>" + "<mi>x</mi>" * 5001 + "</math>",
+        # the rewriting nests these too deep, and takes this letter away
+        "<math><mn>3</mn>" + "<msup><mrow/><mo>°</mo></msup>" * 70 + "</math>",
+        '<math intent=":chemical-formula"><mo>&#x2061;<mi>x</mi></mo></math>',
     ],
 )
 def test_sanitizer_rejects_unusable_mathml(mathml):
     assert sanitize_mathml(mathml, display="block") is None
+    assert not accepts_mathml(mathml)  # the job page counts the equations that the page shows
 
 
 def equation(eid: str, order: int, *, parent: str | None = None, text=None) -> Element:

@@ -1100,7 +1100,7 @@ def _belongs_after(row: list[ET.Element], index: int) -> bool:
         name
         for name in _symbols_after(row, index)
         if (name in ELEMENTS or number is not None or (name in {"n", "p"} and mass == "1"))
-        and mass.removesuffix("m").isdigit()
+        and mass.removesuffix("m").isdecimal()
         and nuclide_words(name, mass, number)
     ]
     if not names:

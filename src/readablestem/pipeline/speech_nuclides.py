@@ -74,7 +74,7 @@ def _nuclide_words(symbol: str, mass: str | None, number: str | None) -> str | N
     if mass is None and number is None:
         return None
     for value in (mass, number):
-        if value is not None and not value.lstrip("+-−").removesuffix("m").isdigit():
+        if value is not None and not value.lstrip("+-−").removesuffix("m").isdecimal():
             return None
     if symbol in ELEMENTS:
         if mass and int(mass.lstrip("+-−").rstrip("m")) < 1 + list(ELEMENTS).index(symbol):

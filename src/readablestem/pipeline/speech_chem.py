@@ -561,7 +561,7 @@ def _species_words(node: ET.Element) -> list[str]:
 
 def _is_count(node: ET.Element) -> bool:
     """A count: digits, as a number or, in a book's `NO_2`, as text."""
-    return node.tag in {"mn", "mtext"} and _text(node).isdigit()
+    return node.tag in {"mn", "mtext"} and _text(node).isdecimal()
 
 
 def _is_script_count(node: ET.Element) -> bool:
