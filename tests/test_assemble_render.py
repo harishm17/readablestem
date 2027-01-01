@@ -288,6 +288,9 @@ def test_sanitizer_strips_what_is_not_allowed(mathml, expected):
         "<math><mrow><mo> </mo></mrow></math>",  # nothing to say
         "<math>" + "<mrow>" * 70 + "<mi>x</mi>" + "</mrow>" * 70 + "</math>",
         "<math>" + "<mi>x</mi>" * 5001 + "</math>",
+        # the rewriting nests these too deep, and takes this letter away
+        "<math><mn>3</mn>" + "<msup><mrow/><mo>°</mo></msup>" * 70 + "</math>",
+        '<math intent=":chemical-formula"><mo>&#x2061;<mi>x</mi></mo></math>',
     ],
 )
 def test_sanitizer_rejects_unusable_mathml(mathml):

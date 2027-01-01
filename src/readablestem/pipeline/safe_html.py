@@ -29,7 +29,7 @@ import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
 from readablestem.core.mathml_intent import CASES, SLASHED, TYPED_EMPTY_CELL, intent_allowed
-from readablestem.pipeline.mathml_shape import ALIGNED_ROWS, normal_form
+from readablestem.pipeline.mathml_shape import ALIGNED_ROWS, DEGREE, RING, normal_form
 from readablestem.pipeline.speech import spoken_hints
 
 Display = Literal["block", "inline"]
@@ -86,6 +86,7 @@ _SURE_TAGS = frozenset(
     tag for name in MATHML_ELEMENTS - {"math"} for tag in (name, f"{{{MATHML_NS}}}{name}")
 )
 _LETTER_OR_DIGIT = re.compile(r"[^\W_]")
+_DEGREES = frozenset({DEGREE, RING})
 
 
 class _Unusable(Exception):
@@ -161,8 +162,10 @@ def _surely_accepted(root: XmlElement) -> bool:
     """Is `_rebuilt` certain to take this tree, seen before the rewriting, which is most of its
     time? Every element is one of the allowed ones, the tree is small and shallow, and some
     element's text has a letter or a digit. `normal_form` keeps all three: it makes allowed
-    elements only, and what it joins or takes away leaves the letters and digits. False says
-    nothing: the equation is then rebuilt to find out."""
+    elements only, and what it joins or takes away leaves the letters and digits. Two things it
+    does not keep are no quick yes: what stands inside a token it takes away, and the depth of a
+    row of degree signs, each of which goes around the one before. False says nothing: the
+    equation is then rebuilt to find out."""
     size, spoken, level = 0, False, list(root)
     for _ in range(SURE_DEPTH):
         if not level:
@@ -172,6 +175,8 @@ def _surely_accepted(root: XmlElement) -> bool:
             if node.tag not in _SURE_TAGS:
                 return False
             text = node.text or ""
+            if (said := text.strip()) and (len(node) or said in _DEGREES):
+                return False
             size += 1 + len(text)
             spoken = spoken or _LETTER_OR_DIGIT.search(text) is not None
             below.extend(node)
