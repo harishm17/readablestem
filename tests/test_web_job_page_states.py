@@ -348,7 +348,7 @@ def test_the_language_can_be_confirmed_or_changed(web, caplog):
     after = stored(web, job_id)
     assert (after.lang, after.lang_source, after.notices) == ("fr", "user", [])
     job = web.job(job_id)
-    assert '<html lang="fr">' in (job.html or "")  # the file was made again
+    assert '<html lang="fr">' in web.browser.get(f"/jobs/{job_id}/view").text
     assert job.result_version == before + 1
     page = web.browser.get(f"/jobs/{job_id}").text
     assert "The language is now French." in page
@@ -369,10 +369,11 @@ def test_a_passage_the_page_reader_marked_keeps_its_language(web):
     job_id = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
     for lang, marked in (("en", True), ("fr", True), ("ta", False)):
         assert post_language(web, job_id, lang).status_code == 303
-        assert ('<p id="p1-e1" lang="ta"' in (web.job(job_id).html or "")) is marked
-    assert 'id="p1-e90" lang="zh"' in (web.job(job_id).html or "")
+        html = web.browser.get(f"/jobs/{job_id}/view").text
+        assert ('<p id="p1-e1" lang="ta"' in html) is marked
+    assert 'id="p1-e90" lang="zh"' in html
     assert post_language(web, job_id, "ja").status_code == 303
-    assert '<p id="p1-e90">' in (web.job(job_id).html or "")
+    assert '<p id="p1-e90">' in web.browser.get(f"/jobs/{job_id}/view").text
 
 
 def test_only_a_listed_language_is_taken(web):

@@ -2083,12 +2083,13 @@ def rerender_job_html(
     document it is, whoever asks for it and whenever.
 
     The pictures that did not change since the stored file was made are taken from that file
-    (`figure_images.take_back`), not encoded again, unless another renderer made it. `page`
-    reads that file, for a caller with something to do after the read (`routes.files._drawn`)."""
-    from readablestem.pipeline import assemble, figure_images
+    (`figure_images.take_back`), not encoded again, also when an older renderer made it: the first
+    view after a release waited for all of them. `page` reads that file, for a caller with
+    something to do after the read (`routes.files._drawn`)."""
+    from readablestem.pipeline import figure_images
     from readablestem.web import output
 
-    if job.html_version == assemble.RENDER_VERSION and job.pictures:
+    if job.pictures:
         figure_images.take_back(job.pictures, page or (lambda: job.html), crops.values())
     return rerender_html(
         result,

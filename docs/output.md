@@ -20,7 +20,9 @@ reaches all of them.
 - **Element ids do not change** (`p3-e7`: page 3, element 7). Review decisions, links and stored crops use them.
 
 **Raise `assemble.RENDER_VERSION` when a change alters the HTML of a stored result.** Pages made by an older version are then written
-again when they are next opened, and the version is part of the key of every stored export.
+again when they are next opened, and the version is part of the key of every stored export. The pictures in
+them are not prepared again: they are taken from the older file when it was made with the same settings (`figure_images._encoder`).
+A change to how a picture is prepared changes that function's text too.
 
 ## Whether a file may leave
 
@@ -251,6 +253,7 @@ them, `pipeline/combine.py` joins).
 - If a part changes or is deleted while the file is made, nothing is sent.
 - HTML, Word and EPUB only. The joined HTML is kept on the first part, whichever type was asked for, and Word and EPUB are made from
   it, so the pages are drawn once for all three. A file over `export_store.MAX_BYTES` is not kept and is made again each time.
+- Its pictures are taken from the files of the parts (`figure_images.take_back`), where they were already prepared.
 - The joined files are deleted when any of the parts is.
 
 ## Checks

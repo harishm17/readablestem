@@ -346,10 +346,10 @@ def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monk
     assert [asked_after(share) for share in (0, 0.9, 0.9, 1.0)] == [1, 1, 1, 2]
 
 
-def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
+def test_a_page_made_by_an_older_renderer_is_made_again_once(site, monkeypatch):
     """A stored page with no render version (made before pages carried one, or by an older
     release) is made again from the stored result when it is next opened, once, and the
-    stored checks become those of the new page."""
+    stored checks become those of the new page. Its pictures are those of the page before."""
     import re
 
     from readablestem.pipeline import checked_words, html_checks
@@ -365,8 +365,14 @@ def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
             "html_checks": [],
             "pipeline_version": "0.4.0",  # converted by an older pipeline than this code
         }
+    figure_images.clear_cache()  # the release started a new process
+    encoded, encode = [], figure_images._student_image
+    monkeypatch.setattr(
+        figure_images, "_student_image", lambda *args: encoded.append(1) or encode(*args)
+    )
     first = site.browser.get(f"/jobs/{site.job_id}/view").text
     assert assemble.render_version(first) == assemble.RENDER_VERSION
+    assert "data:image/" in first and encoded == []
     stored = site.job(site.job_id)
     # The view of a draft carries the draft banner as it leaves, and is made fresh in the
     # checker's words (`audience="checker"`); the stored page has neither.

@@ -184,6 +184,9 @@
 - The job page opens sooner after an answer or a draft while questions are open (100 pages: 1.8 to 0.4 s on the server).
   It made the student file only to list its structure checks. It now lists those of the last file made, says that they
   are from before the latest changes, and has a link that runs them now. It also opens when that file cannot be made.
+- While questions are open, a title, a contact line or a language is saved without making the student file, which nobody is
+  given before the last answer: on our test machine the page of a 77-page document is back in 0.3 to 0.8 seconds, where it
+  took 1.6 to 1.9. The draft has the change at once, and a finished document's file is made with it on the spot, as before.
 - Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such
@@ -246,6 +249,10 @@
 - A file over 100 pages is converted in parts, and the parts are joined afterwards. The joined pages are now drawn once for
   HTML, Word and EPUB, not again for each: with 317 pages the EPUB after the HTML takes 3 seconds, where it took 10, and Word 13,
   where it took 20. Links pressed together wait for the same pages. The files are the same as before.
+- A file over 100 pages is converted in parts and joined afterwards. The joined file now takes its pictures from the files
+  of the parts, where each was already prepared for the page, and prepares only the others: on our test machine the first
+  joined file of 160 pages with 317 pictures comes in 3 seconds, where it took 12, and one of 317 pages in 6, where it
+  took 15. The file is the same as before, byte for byte.
 - The pages say beforehand that a long document gets no page to paste into Canvas. A Canvas page holds about 500 KB, often
   20 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
   download the zip again for a page that it cannot have.
@@ -265,6 +272,9 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
+- The first look at a document after an update that changed how pages are written is quicker. Its pictures are taken from
+  the file that is stored, not prepared again: on our test machine a document of 10 pages opens in 0.2 seconds, where it
+  took 1.7, and one of 30 pages with many pictures in 0.9, where it took 5. The page is the same as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
