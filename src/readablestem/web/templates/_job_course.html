@@ -14,6 +14,7 @@
 <ul>
 {% for phrase in course.applied %}<li>{{ phrase }}</li>
 {% endfor %}</ul>
+{% if course.hinted < course.applied|length %}<p class="hint">The list is long: only its first {{ course.hinted }} symbols were used to read the pages.</p>{% endif %}
 {% if job.is_owner %}<p class="hint">Symbols added since are not applied: upload the PDF again to use them.</p>{% endif %}
 {% else %}
 <p>Read with no symbols: {% if course.id %}<a href="/courses/{{ course.id }}">{{ course.name }}</a>{% else %}{{ course.name or "the course" }}{% endif %} had none when this document was converted.</p>

@@ -614,22 +614,17 @@ def readme(export: CanvasExport) -> str:
             ),
             "",
             *_wrap(
-                "To paste the content into a Canvas Page instead, download the zip again from "
+                "A Canvas Page holds about 500 KB of text and this document is longer, so the zip "
+                "has no page to paste, even with a course number."
+                if n.page_too_large
+                else "To paste the content into a Canvas Page instead, download the zip again from "
                 "the document page and enter your Canvas course number (the number after /courses/ "
                 "in the address of your course). You then also get canvas-page.html, and these "
-                "instructions explain how to use it.",
+                "instructions explain how to use it. A Canvas Page holds about 500 KB of text: a "
+                "longer document gets no canvas-page.html.",
                 "  ",
             ),
         ]
-        if n.page_too_large:
-            lines += [
-                "",
-                *_wrap(
-                    "A Canvas Page holds about 500 KB of text and this document is longer, so no "
-                    "page to paste is included, even with a course number.",
-                    "  ",
-                ),
-            ]
     changes = []
     if n.tables_with_headers:
         changes.append(
