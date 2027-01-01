@@ -261,6 +261,9 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
+- The first look at a document after an update that changed how pages are written is quicker. Its pictures are taken from
+  the file that is stored, not prepared again: on our test machine a document of 10 pages opens in 0.2 seconds, where it
+  took 1.7, and one of 30 pages with many pictures in 0.9, where it took 5. The page is the same as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

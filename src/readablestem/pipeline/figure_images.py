@@ -152,7 +152,9 @@ def _name(key: Key) -> str:
 
 def _encoder() -> str:
     """What makes the images: another MuPDF may write other bytes for the same crop, and a file
-    must not depend on which of its images were there before."""
+    must not depend on which of its images were there before. A change to `_student_image` that
+    writes other bytes must change this too: a new `RENDER_VERSION` alone takes the images of the
+    stored file as they are."""
     import pymupdf
 
     return f"{pymupdf.VersionBind}/{MAX_SIDE_PX}/{JPEG_QUALITY}/{JPEG_SHARE_FOR_LINE_ART}"
