@@ -1606,58 +1606,63 @@ def _near(p: Sequence[float], q: Sequence[float]) -> bool:
     return abs(p[0] - q[0]) <= 0.5 and abs(p[1] - q[1]) <= 0.5
 
 
-def _subpaths(items: Sequence[Any]) -> list[list[Any]]:
-    """Split a drawing's items where the pen jumps (a new moveto). Rectangles and quads
-    are subpaths of their own."""
-    out: list[list[Any]] = []
-    cur: list[Any] = []
-    last = None
-    for it in items:
-        if it[0] in ("re", "qu"):
-            if cur:
-                out.append(cur)
-            cur, last = [], None
-            out.append([it])
-            continue
-        start = it[1]
-        if last is not None and (abs(start[0] - last[0]) > 0.05 or abs(start[1] - last[1]) > 0.05):
-            out.append(cur)
-            cur = []
-        cur.append(it)
-        last = it[-1]
-    if cur:
-        out.append(cur)
-    return out
-
-
-def _flatten(sub: Sequence[Any]) -> tuple[list[tuple[float, float]], int, int]:
-    """Polyline of a subpath (a Bezier contributes its midpoint), its curves and lines."""
+def _polylines(
+    items: Sequence[Any],
+) -> Generator[tuple[list[tuple[float, float]], int, int]]:
+    """The polyline of each subpath of a drawing (a Bezier contributes its midpoint), its curves
+    and its lines. The items are split where the pen jumps (a new moveto); a rectangle or a quad is
+    a subpath of its own, with no points. One walk, since a page of pen strokes has 100,000
+    points."""
     pts: list[tuple[float, float]] = []
     curves = lines = 0
-    for it in sub:
+    end: Any = None  # where the pen is
+    x = y = 0.0  # the last point of `pts`
+    for it in items:
         op = it[0]
+        if op in ("re", "qu"):
+            if end is not None:
+                yield pts, curves, lines
+                pts, curves, lines, end = [], 0, 0, None
+            yield [], 0, 0
+            continue
+        start = it[1]
+        px, py = start
+        if end is not None:
+            dx, dy = px - end[0], py - end[1]
+            if dx > 0.05 or dx < -0.05 or dy > 0.05 or dy < -0.05:
+                yield pts, curves, lines
+                pts, curves, lines = [], 0, 0
+        if not pts:
+            pts.append((px, py))
+            x, y = px, py
+        else:
+            dx, dy = px - x, py - y
+            if dx > 1e-3 or dx < -1e-3 or dy > 1e-3 or dy < -1e-3:
+                pts.append((px, py))
+                x, y = px, py
+        end = it[-1]
+        qx, qy = end
         if op == "l":
             lines += 1
-            seq = (it[1], it[2])
-        elif op == "c":
-            curves += 1
-            p0, p1, p2, p3 = it[1], it[2], it[3], it[4]
-            mid = (
-                (p0[0] + 3 * p1[0] + 3 * p2[0] + p3[0]) / 8,
-                (p0[1] + 3 * p1[1] + 3 * p2[1] + p3[1]) / 8,
-            )
-            seq = (p0, mid, p3)
         else:
-            return [], 0, 0
-        for p in seq:
-            if not pts or abs(p[0] - pts[-1][0]) > 1e-3 or abs(p[1] - pts[-1][1]) > 1e-3:
-                pts.append((p[0], p[1]))
-    return pts, curves, lines
+            curves += 1
+            ax, ay = it[2]
+            bx, by = it[3]
+            mx, my = (px + 3 * ax + 3 * bx + qx) / 8, (py + 3 * ay + 3 * by + qy) / 8
+            dx, dy = mx - x, my - y
+            if dx > 1e-3 or dx < -1e-3 or dy > 1e-3 or dy < -1e-3:
+                pts.append((mx, my))
+                x, y = mx, my
+        dx, dy = qx - x, qy - y
+        if dx > 1e-3 or dx < -1e-3 or dy > 1e-3 or dy < -1e-3:
+            pts.append((qx, qy))
+            x, y = qx, qy
+    if end is not None:
+        yield pts, curves, lines
 
 
 def _box(pts: Sequence[tuple[float, float]]) -> BBox:
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
+    xs, ys = zip(*pts, strict=True)
     return (min(xs), min(ys), max(xs), max(ys))
 
 
@@ -1675,6 +1680,7 @@ class _Candidate:
 
 def _candidate(
     pts: list[tuple[float, float]],
+    around: BBox,
     curves: int,
     lines: int,
     closed: bool,
@@ -1683,10 +1689,11 @@ def _candidate(
     display: _Display,
     colour: tuple = (),
 ) -> _Candidate | None:
-    """None for anything that cannot be a pen stroke (too small, too big, rectilinear)."""
+    """None for anything that cannot be a pen stroke (too small, too big, rectilinear).
+    `around` is the box of `pts`."""
     if len(pts) < 2:
         return None
-    x0, y0, x1, y1 = _box(pts)
+    x0, y0, x1, y1 = around
     side = max(x1 - x0, y1 - y0)
     if side < STROKE_MIN_SIDE or side > STROKE_MAX_SIDE:
         return None
@@ -1697,30 +1704,33 @@ def _candidate(
     zigzags = 0  # sharp turns against the direction of the previous sharp turn
     turns = 0
     last_sign = 0
-    prev = None
     n = len(pts)
-    for i in range(n - 1):
-        ax, ay = pts[i]
-        bx, by = pts[i + 1]
+    hypot, atan2 = math.hypot, math.atan2
+    last_dx = last_dy = 0.0  # the step before
+    ax, ay = pts[0]
+    for bx, by in pts:  # the first is no step
         dx, dy = bx - ax, by - ay
-        adx, ady = abs(dx), abs(dy)
-        s = adx + ady
-        if s == 0:
+        if not dx and not dy:
             continue
-        if adx > 0.08 * s and ady > 0.08 * s:  # more than ~5 degrees off both axes
-            oblique += 1
-        perimeter += math.hypot(dx, dy)
+        if not curves:
+            adx, ady = abs(dx), abs(dy)
+            s = adx + ady
+            if adx > 0.08 * s and ady > 0.08 * s:  # more than ~5 degrees off both axes
+                oblique += 1
+        perimeter += hypot(dx, dy)
         area2 += ax * by - bx * ay
-        if prev is not None:
-            angle = math.atan2(prev[0] * dy - prev[1] * dx, prev[0] * dx + prev[1] * dy)
-            turning += abs(angle)
+        if last_dx or last_dy:
+            angle = atan2(last_dx * dy - last_dy * dx, last_dx * dx + last_dy * dy)
+            size = -angle if angle < 0 else angle
+            turning += size
             turns += 1
-            if abs(angle) > ZIGZAG_ANGLE:
+            if size > ZIGZAG_ANGLE:
                 sign = 1 if angle > 0 else -1
                 if last_sign and sign != last_sign:
                     zigzags += 1
                 last_sign = sign
-        prev = (dx, dy)
+        last_dx, last_dy = dx, dy
+        ax, ay = bx, by
     if curves == 0 and oblique < OBLIQUE_MIN:
         return None  # rectangles, rules, ticks, table grids, step lines
     box = display.box((x0, y0, x1, y1))
@@ -1729,9 +1739,9 @@ def _candidate(
         bx, by = pts[0]
         perimeter += math.hypot(bx - ax, by - ay)
         area2 += ax * by - bx * ay
-        if prev is not None and (ax, ay) != (bx, by):
+        if (last_dx or last_dy) and (ax, ay) != (bx, by):
             dx, dy = bx - ax, by - ay
-            turning += abs(math.atan2(prev[0] * dy - prev[1] * dx, prev[0] * dx + prev[1] * dy))
+            turning += abs(atan2(last_dx * dy - last_dy * dx, last_dx * dx + last_dy * dy))
         third = round(abs(area2) / 2 / SIG_GRID)
     else:
         third = round(math.dist(pts[0], pts[-1]) / SIG_GRID)
@@ -1919,7 +1929,8 @@ def _ink_candidates(
     def flush() -> None:
         nonlocal chain
         if chain:
-            c = _candidate(chain, counts[0], counts[1], False, False, chain_width, display)
+            box = _box(chain)
+            c = _candidate(chain, box, counts[0], counts[1], False, False, chain_width, display)
             if c:
                 cands.append(c)
         chain = []
@@ -1937,11 +1948,13 @@ def _ink_candidates(
         if rect[2] < 0 or rect[3] < 0 or rect[0] > frame.width or rect[1] > frame.height:
             continue
         if rect[2] - rect[0] < STROKE_MIN_SIDE and rect[3] - rect[1] < STROKE_MIN_SIDE and filled:
-            for sub in _subpaths(d.get("items") or []):  # a dot is a sample of a stroke still
-                pts = _flatten(sub)[0]
+            tone = _tone(d, tones)
+            for pts, _, _ in _polylines(
+                d.get("items") or ()
+            ):  # a dot is a sample of a stroke still
                 if budget is not None:
                     budget.cut(len(pts))
-                prim = _sample_prim(pts, d, index, sheet, tones) if filled else None
+                prim = _sample_prim(pts, _box(pts), tone, index, sheet) if pts else None
                 if prim is None:
                     other()
                 else:
@@ -1949,8 +1962,8 @@ def _ink_candidates(
                     owners.append(None)
             continue  # a dot; a stroked tiny segment may still be part of a chain
         width = float(d.get("width") or 0.0)
-        for sub in _subpaths(d.get("items") or []):
-            pts, curves, lines = _flatten(sub)
+        tone = _tone(d, tones) if filled else None
+        for pts, curves, lines in _polylines(d.get("items") or ()):
             if budget is not None:
                 budget.cut(len(pts))
             if not pts:
@@ -1989,12 +2002,11 @@ def _ink_candidates(
             if max(box[2] - box[0], box[3] - box[1]) > STROKE_MAX_SIDE:
                 other()
                 continue
-            paint = d.get("fill") if filled else d.get("color")
-            colour = tuple(round(v, 2) for v in paint or ())
-            c = _candidate(pts, curves, lines, True, filled, width, display, colour)
+            colour = tones[tone[0]] if tone else tuple(round(v, 2) for v in d.get("color") or ())
+            c = _candidate(pts, box, curves, lines, True, filled, width, display, colour)
             if c:
                 cands.append(c)
-            prim = _sample_prim(pts, d, index, sheet, tones) if filled else None
+            prim = _sample_prim(pts, box, tone, index, sheet) if tone else None
             if prim is None:
                 other()
             else:
@@ -2004,29 +2016,28 @@ def _ink_candidates(
     return _with_sample_strokes(cands, seq, owners, display, tones)
 
 
+def _tone(d: dict[str, Any], tones: dict[str, tuple]) -> tuple[str, float]:
+    """The name of a filled drawing's colour, kept in `tones`, and its opacity."""
+    colour = tuple(round(v, 2) for v in d["fill"])
+    key = repr(colour)
+    tones[key] = colour
+    opacity = d.get("fill_opacity")
+    return key, 1.0 if opacity is None else float(opacity)
+
+
 def _sample_prim(
     pts: list[tuple[float, float]],
-    d: dict[str, Any],
+    box: BBox,
+    tone: tuple[str, float],
     index: int,
     sheet: pymupdf.Rect,
-    tones: dict[str, tuple],
 ) -> ink_strokes.Prim | None:
     """The filled subpath as `ink_strokes` reads it, when that is a short pen-sample shape."""
     from readablestem.pipeline import ink_strokes
 
-    if d.get("fill") is None or len(pts) < 3:
-        return None
-    xs = [x for x, _ in pts]
-    ys = [y for _, y in pts]
-    if max(max(xs) - min(xs), max(ys) - min(ys)) > ink_strokes.SHORT_MAX:
+    if len(pts) < 3 or max(box[2] - box[0], box[3] - box[1]) > ink_strokes.SHORT_MAX:
         return None  # not a pen sample: skips the shape measures
-    colour = tuple(round(v, 2) for v in d["fill"])
-    opacity = d.get("fill_opacity")
-    key = repr(colour)
-    tones[key] = colour
-    prim = ink_strokes.filled_prim(
-        pts, key, 1.0 if opacity is None else float(opacity), index, index, sheet, Counter()
-    )
+    prim = ink_strokes.filled_prim(pts, box, *tone, index, index, sheet, Counter())
     return prim if prim is not None and prim.kind == "short" else None
 
 
@@ -2055,10 +2066,9 @@ def _with_sample_strokes(
         run = [p for p, _ in live[i:j] if p is not None]
         if ink_strokes.is_sample_stroke(run):
             gone.update(id(c) for _, c in live[i:j] if c is not None)
-            pts = [ink_strokes.centre(p.pts) for p in run]
-            xs = [x for p in run for x, _ in p.pts]
-            ys = [y for p in run for _, y in p.pts]
-            x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+            pts = [ink_strokes.centre(p.box) for p in run]
+            x0, y0 = min(p.box[0] for p in run), min(p.box[1] for p in run)
+            x1, y1 = max(p.box[2] for p in run), max(p.box[3] for p in run)
             if STROKE_MIN_SIDE <= max(x1 - x0, y1 - y0) <= STROKE_MAX_SIDE:
                 length = sum(math.dist(a, b) for a, b in itertools.pairwise(pts))
                 sig = (
