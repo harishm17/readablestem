@@ -107,7 +107,7 @@ _HEADING = re.compile(r"h([1-6])")
 LISTS = frozenset({"ul", "ol", "menu"})
 LIST_CHILDREN = frozenset({"li", "script", "template"})
 _BANNED = re.compile(r"\bcomplian(?:t|ce)\b", re.IGNORECASE)
-_ADDRESS = re.compile(r"\S*(?:@|://)\S*")  # of a person or an office: no word of the tool's
+_ADDRESS = re.compile(r"(?<!\S)\S*(?:@|://)\S*")  # of a person or an office: no word of the tool's
 _CSS_EXTERNAL = re.compile(r"@import|url\(\s*['\"]?(?!data:)", re.IGNORECASE)
 # A gap in a sentence: punctuation straight after a space, or an article before a hyphen.
 _HOLE = re.compile(r"(?:^|(?<=\s))[.,;:](?=\s|$)|\b(?:a|an|the)\s+-[^\W\d_]", re.IGNORECASE)
