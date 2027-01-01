@@ -13,9 +13,6 @@
 {# Where the marks go on the page shown, and the size the decision's equation is drawn at on the
    student page's side. The policy of this answer allows exactly this text, by its hash
    (security.csp_with_style): nothing else may stand in the element. #}
-{# The question's picture is named here so that the browser asks for it before the much larger
-   picture of the whole page, which stands earlier in the page. #}
-{% block font_preload %}{% if panel.region_url %}<link rel="preload" href="{{ panel.region_url }}" as="image" fetchpriority="high">{% endif %}{% endblock %}
 {% block head %}<style>{{ mark_rules }}</style>
   <script src="{{ static_url('listen.js') }}" defer></script>{% endblock %}
 {% from "_table_card.html" import table_split_body with context %}
