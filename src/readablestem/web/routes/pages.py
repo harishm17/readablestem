@@ -213,6 +213,8 @@ def privacy(request: Request) -> Response:
 
 @router.get("/terms")
 def terms(request: Request) -> Response:
+    """Not a `public_page`, so Back asks for the terms again in Firefox and Safari. Chrome shows
+    a page it has just left without asking, whatever the header says."""
     ms_on = get_ctx(request).settings.ms_sign_in_enabled
     return render(request, "terms.html", {"microsoft_on": ms_on})
 
@@ -225,7 +227,7 @@ def for_accessibility_offices(request: Request) -> Response:
     ctx = get_ctx(request)
     context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
-    return render(request, "offices.html", context)
+    return public_page(request, "offices.html", context)
 
 
 @router.get(offices.SUMMARY_PATH)
@@ -293,7 +295,7 @@ def limits_context(request: Request) -> dict[str, object]:
 @router.get("/pricing")
 def pricing(request: Request) -> Response:
     """The beta is free, with the limits `/limits` lists; no prices are set (WS25.1). Public."""
-    return render(request, "pricing.html", limits_context(request))
+    return public_page(request, "pricing.html", limits_context(request))
 
 
 @router.get("/security")
@@ -305,34 +307,34 @@ def security_page(request: Request) -> Response:
     context = offices.offices_context(ctx.settings)
     context["latex_source"] = _features(request)["latex_source"]
     context["word_source"] = _features(request)["word_source"]
-    return render(request, "security.html", context)
+    return public_page(request, "security.html", context)
 
 
 @router.get("/help")
 def help_index(request: Request) -> Response:
     """The help pages and what each answers (WS25.4). Public, like each of them."""
-    return render(request, "help_index.html")
+    return public_page(request, "help_index.html", {})
 
 
 @router.get("/help/review")
 def review_help(request: Request) -> Response:
     """How to review a converted document: what each decision, button and shortcut does and
     when a document is ready to post (WS25.4). Public, so a colleague can read it first."""
-    return render(request, "help_review.html")
+    return public_page(request, "help_review.html", {})
 
 
 @router.get("/help/latex")
 def latex_help(request: Request) -> Response:
     """What a LaTeX file or zip may hold and what each message about one means (WS25.4).
     Public. It reads the same limits and lists the upload checks use."""
-    return render(request, "help_latex.html", _features(request))
+    return public_page(request, "help_latex.html", _features(request))
 
 
 @router.get("/help/posting")
 def posting_help(request: Request) -> Response:
     """How to put the file in front of students (UX review MF11): upload it and link it,
     never paste it into an LMS page. Public, so an accessibility office can read it."""
-    return render(request, "help_posting.html", _features(request))
+    return public_page(request, "help_posting.html", _features(request))
 
 
 def _guide_context(path: str) -> dict[str, object]:
@@ -355,7 +357,7 @@ def guides_index(request: Request) -> Response:
         guides.append(
             {"guide": guide, "updated": page.updated, "updated_text": format_day(page.updated)}
         )
-    return render(request, "guides.html", {"guides": guides})
+    return public_page(request, "guides.html", {"guides": guides})
 
 
 @router.get(seo.ADA_GUIDE)
@@ -364,7 +366,7 @@ def guide_ada_title_ii(request: Request) -> Response:
     and the dates as checked on the day it was written. Public, like /help/posting."""
     path = seo.ADA_GUIDE
     context = _guide_context(path) | _features(request)
-    return render(request, "guide_ada_title_ii.html", context)
+    return public_page(request, "guide_ada_title_ii.html", context)
 
 
 @router.get(seo.COMPARE_GUIDE)
@@ -372,7 +374,7 @@ def guide_compare(request: Request) -> Response:
     """ReadableSTEM beside Mathpix, Aelira and LaTeXML, each fact with source and date."""
     path = seo.COMPARE_GUIDE
     context = _guide_context(path) | _features(request)
-    return render(request, "guide_compare.html", context)
+    return public_page(request, "guide_compare.html", context)
 
 
 @router.get("/status")

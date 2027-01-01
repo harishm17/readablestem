@@ -22,13 +22,14 @@ def client(tmp_path):
         yield browser
 
 
-def test_a_public_page_answers_a_repeat_visit_with_a_304(client):
-    first = client.get("/")
+@pytest.mark.parametrize("path", ["/", "/help"])
+def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
+    first = client.get(path)
     assert first.status_code == 200 and first.headers["cache-control"] == "public, no-cache"
     assert "csrf_token" not in first.text
-    again = client.get("/", headers={"If-None-Match": first.headers["etag"]})
+    again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
     assert again.status_code == 304 and again.content == b""
-    assert client.get("/", headers={"If-None-Match": '"another"'}).status_code == 200
+    assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
 
 
 def test_ten_visitors_share_one_copy_of_the_demo_and_a_signed_in_person_gets_their_own(
