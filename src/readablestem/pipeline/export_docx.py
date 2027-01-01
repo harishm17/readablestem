@@ -247,7 +247,7 @@ def _webp_to_png(root: _Node) -> None:
         if not match or match.group("type").lower() != "image/webp":
             continue
         try:
-            raw = base64.b64decode(re.sub(r"\s+", "", match.group("data")), validate=True)
+            raw = base64.b64decode("".join(match.group("data").split()), validate=True)
             with open_within_budget(raw) as picture:
                 buffer = io.BytesIO()
                 picture.convert("RGBA").save(buffer, "PNG")

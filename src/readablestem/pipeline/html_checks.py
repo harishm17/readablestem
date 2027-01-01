@@ -1,7 +1,7 @@
 """Checks on generated HTML.
 
 `static_checks` is pure Python, fast enough to run each time a file is made: a page written as
-ours are is read by `_read_plain`, any other by `html.parser`.
+ours are is read by `read_plain`, any other by `html.parser`.
 It returns one `Check` per rule, passed or not, so a report shows what was checked:
 
 | Check name | Code when it fails | What it catches |
@@ -356,7 +356,7 @@ _RAW_TEXT = frozenset(
 )
 
 
-def _read_plain(html: str, readers: Sequence[HTMLParser]) -> bool:
+def read_plain(html: str, readers: Sequence[HTMLParser]) -> bool:
     """Call `readers` as `HTMLParser` would for `html`, in a third of its time. False, with some
     calls made, when anything in the page is not written as `_MARKUP` says."""
     starts = [r.handle_starttag for r in readers]
@@ -402,9 +402,9 @@ def _read_plain(html: str, readers: Sequence[HTMLParser]) -> bool:
 
 def _read(html: str) -> tuple[_Collector, _Tables]:
     """What the rules need of the page, read once for both. A page that is not written as ours
-    are (`_read_plain`) is read by `HTMLParser`, from its start."""
+    are (`read_plain`) is read by `HTMLParser`, from its start."""
     doc, tables = _Collector(), _Tables()
-    if not _read_plain(html, (doc, tables) if "<table" in html else (doc,)):
+    if not read_plain(html, (doc, tables) if "<table" in html else (doc,)):
         doc, tables = _Collector(), _Tables()
         for reader in (doc, tables):
             reader.feed(html)
