@@ -297,7 +297,8 @@ def textless(page: pymupdf.Page) -> bool:
     page of pen strokes, or a scan. A conversion opens the file in several steps and reads the text
     of each page some 30 times, and MuPDF runs all the drawing of the page each time: 45 ms and
     more for a page of handwriting. So one full look is kept for every document opened from the
-    same bytes. Nothing here writes text on a page of an opened file."""
+    same bytes. Nothing here writes text on a page of an opened file, or reads one after its pages
+    were moved: such a file is opened again from its new bytes."""
     return _page_key(page) in _TEXTLESS
 
 

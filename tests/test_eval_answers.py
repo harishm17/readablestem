@@ -7,11 +7,15 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import pytest
+from PIL import Image
+
 from readablestem.config import Settings
 from readablestem.eval.answers import CachedClient, load_rows
 from readablestem.models.anthropic_client import PNG_SIGNATURE
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
+from readablestem.pipeline import page_reader
 from readablestem.pipeline.equation_step import EquationOutput
 
 PNG = PNG_SIGNATURE + b"one crop"
@@ -36,7 +40,9 @@ def request(**kw: Any) -> VisionRequest:
     return VisionRequest(**fields)
 
 
-def test_a_request_is_asked_once_and_replayed_with_its_recorded_cost(tmp_path: Path) -> None:
+def test_a_request_is_asked_once_and_replayed_with_its_recorded_cost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = tmp_path / "answers.jsonl"
     inner = FakeVisionClient(defaults={"equation": ANSWER})
     first = CachedClient(inner, path, settings())
@@ -51,6 +57,15 @@ def test_a_request_is_asked_once_and_replayed_with_its_recorded_cost(tmp_path: P
     assert parsed2 == parsed and call2.cost_usd == call.cost_usd
     assert len(inner.requests) == 1  # nothing was sent
     assert again.hits == 1 and again.replayed_cost_usd == call.cost_usd
+
+    # A page picture shrunk to be sent is known by the pixels sent, as its plain bytes are.
+    monkeypatch.setattr(page_reader, "MAX_PICTURE_BYTES", 20_000)
+    whole = Image.effect_noise((200, 200), 90).convert("RGB")
+    shrunk, png = page_reader.encode_picture(whole)
+    assert shrunk.size < whole.size
+    again.run(request(images=[bytes(png)]), EquationOutput)
+    again.run(request(images=[png]), EquationOutput)
+    assert again.hits == 2 and len(inner.requests) == 2
 
 
 def test_a_request_changed_in_anything_it_carries_asks_again(tmp_path: Path) -> None:
