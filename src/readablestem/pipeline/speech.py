@@ -4210,7 +4210,7 @@ def spoken_hints(root: ET.Element) -> dict[int, dict[str, str]]:
     `s` of `9.81\\,\\mathrm{m\\,s^{-2}}`), a value with its uncertainty (`_uncertainty_words`), the
     sun (`_mark_suns`). The page writes them, so a screen reader and Listen agree. None in a
     chemical formula or equation, and none when the reading fails: the page keeps what it has."""
-    if root.get("intent") in ALLOWED_INTENTS:
+    if root.get("intent") in ALLOWED_INTENTS or not _may_hint(root):
         return {}
     nodes = [node for node in root.iter() if _local_name(node) in _HINTED]
     if not nodes:
@@ -4244,8 +4244,41 @@ _HINTED = frozenset({"mi", "mtext", "mo", "msubsup"})
 _HINTS: ContextVar[dict[int, str] | None] = ContextVar("speech_hints", default=None)
 
 
+# What the normal form joins to a letter or sets upright (`\\mu\\text{m}`, `\\Omega`), and the sun.
+_HINT_SIGNS = frozenset("\u00b5\u03bc\u03a9\u2126\u00b0") | _SUN_SIGNS
+
+
+def _may_hint(root: ET.Element) -> bool:
+    """Can the reading of `root`, a `math` tree in the normal form, take anything in it for what
+    `_hint` notes? Most equations hold no unit, sun or uncertainty, and a page is drawn without
+    reading those. It may say yes for nothing, never no for something: a rule that gives a token
+    on the page another text, or notes something new, is a case here too.
+
+    A unit is a token that names one by itself (`_note_units`), and a single letter is one only
+    when upright (`_unit_string`). The reading changes no more of such a token than its spaces,
+    its last punctuation and letters that are not ASCII."""
+    for node in root.iter():
+        name = _local_name(node)
+        if name == "msubsup" and "+" in _text_of(node):
+            return True
+        if name == "msubsup" or name not in _HINTED:
+            if node.get("mathvariant") is not None:
+                return True  # a style that the letters inside may take
+            continue
+        text = _text_of(node)
+        if len(node) or not _HINT_SIGNS.isdisjoint(text):
+            return True
+        elif name == "mi" and len(text) == 1 and node.get("mathvariant") is None:
+            continue  # a variable
+        elif any(map(str.isalpha, text)) and (
+            not text.isascii() or unit_words(text.strip(".,; "), "1") is not None
+        ):
+            return True
+    return False
+
+
 def _hint(node: ET.Element, intent: str) -> None:
-    """Note what the reading took `node` for."""
+    """Note what the reading took `node` for. What is noted here has a case in `_may_hint`."""
     found, source = _HINTS.get(), node.get(SOURCE) or ""
     if found is not None and source.isdigit():
         found[int(source)] = intent

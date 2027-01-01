@@ -11,6 +11,7 @@ Engine as degrees and a bar. The pure-tree rules are in `tests/test_chem_mathml.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -107,3 +108,23 @@ def test_mathcat_reads_the_page_as_the_product_does(latex: str, said: str) -> No
     page = safe_html.sanitize_mathml(safe_latex_to_mathml(latex, "inline"), display="inline")
     assert page is not None
     assert said in so.normalise(so.read_all([page], [CLEAR])[page].speech[CLEAR])
+
+
+# The same answers where the page writes them, for a machine without MathCAT: which tokens are
+# marked as a unit, the sun or a value with its uncertainty, and that other letters are not.
+@pytest.mark.parametrize(
+    ("latex", "marked"),
+    [
+        (r"9.81\,\mathrm{m\,s^{-2}}", [(":unit", "m"), (":unit", "s")]),
+        (r"5\,\text{kg},", [(":unit", "kg")]),
+        (r"0.12\ \mathrm{mol\ K}", [(":unit", "mol")]),
+        (r"5\,\mu\text{m}", [(":unit", "µm")]),
+        (r"5\,\Omega", [(":unit", "Ω")]),
+        (r"M_\odot", [("sun", "⊙")]),
+        (r"36^{+5}_{-4}", [("_($v,$p,$m)", "")]),
+        (r"m = 5\,g + \mathrm{rank}\,A", []),
+    ],
+)
+def test_the_page_marks_what_the_reading_takes_for_a_unit(latex: str, marked: list) -> None:
+    page = safe_html.sanitize_mathml(safe_latex_to_mathml(latex, "inline"), display="inline")
+    assert re.findall(r'intent="([^"]*)"[^>]*>([^<]*)', page or "") == marked

@@ -202,11 +202,17 @@ def _power(name: str, exp: int) -> str:
     )
 
 
+# No unit is longer. The parser calls itself for each bracket, and a text can hold thousands.
+_LONGEST_UNIT = 100
+
+
 def unit_words(text: str, count: str | None = None) -> str | None:
     """The reading of a unit string after a number `count` ("1" reads singular; "" is after a
     variable, any amount), or None when `text` is not wholly a unit: "kg*m/s^2" -> "kilogram
     meters per second squared". A capital prefix and a one-letter unit (`MW`, `_COURSE_UNITS`)
     is one only after a number, which is any `count` that is not empty."""
+    if len(text) > _LONGEST_UNIT:
+        return None
     if re.search(r"\w\s+\(", text):
         return None  # `kN (C)`: the unit, then a remark in brackets
     tokens = _tokens(text.strip())
