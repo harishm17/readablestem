@@ -613,6 +613,10 @@ ones in memory behind the access check. There are limits on drawings at once for
 the server, taken before the PDF is loaded, so many requests cannot fill the memory. If a picture
 fails the decision still works.
 
+An answer leads to the next question, so the server starts on that question's picture as soon as the
+answer is sent (`next_picture` in `routes/split.py`), and the page names the picture in its head. The
+browser then gets it before the larger picture of the whole page.
+
 One child process that has already started waits for the next question about a PDF
 (`web/probe_child.py`), because starting is most of the time. It answers one question and ends; it
 is never used for two files.

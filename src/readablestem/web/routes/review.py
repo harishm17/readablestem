@@ -1253,11 +1253,13 @@ def _group_still_open(result: DocumentResult, element_id: str) -> str | None:
     return key if any(f.pending for f in group_members(result, key)) else None
 
 
-def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) -> Response:
+def _split_redirect(
+    request: Request, user: CurrentUser, owned_id: str, result: DocumentResult, after: str | None
+) -> Response:
     """To the review screen's next decision still open after `after` (an element id or a
     group key; None: the first one still open), or to its done state. `owned_id` is the id
     of the owned job row, never the request's."""
-    from readablestem.web.routes.split import review_url
+    from readablestem.web.routes.split import next_picture, review_url
 
     decisions = queue.decisions(result)
     current = queue.find(decisions, after) if after else None
@@ -1265,10 +1267,14 @@ def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) ->
         # Not a decision (an optional note, an accepted item): the reviewer stays on its
         # page, on the next note there nobody has checked, else on the item itself.
         item = next_note(result, after, same_page=True) or after
-        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-    landing = queue.next_open(decisions, current)
-    item = landing.key if landing is not None else None
-    return RedirectResponse(review_url(owned_id, item=item), status_code=303)
+    else:
+        landing = queue.next_open(decisions, current)
+        item = landing.key if landing is not None else None
+    return RedirectResponse(
+        review_url(owned_id, item=item),
+        status_code=303,
+        background=next_picture(request, owned_id, user, result, item),
+    )
 
 
 def _invalid_page(
@@ -1632,7 +1638,7 @@ def _answer_item(
         # the answer the first click got (SW43, "identical repeat").
         owned_id, decided, now = same
         flash(request, ALREADY_SAVED, element_id=decided, undo=False)
-        return _split_redirect(owned_id, now, decided)
+        return _split_redirect(request, user, owned_id, now, decided)
     except ReviewInvalid as exc:
         # `action` is free text from the form: only known values reach the log.
         known = action in STATUS_FOR_ACTION or action == DESCRIBE
@@ -1669,7 +1675,7 @@ def _answer_item(
         from readablestem.web.routes.split import review_url
 
         return RedirectResponse(review_url(owned_id, item=stay), status_code=303)
-    return _split_redirect(owned_id, result, element_id)
+    return _split_redirect(request, user, owned_id, result, element_id)
 
 
 def _style_chosen(
@@ -1768,7 +1774,7 @@ def _answer_group(
 
         item = done.left[0].element_id
         return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-    return _split_redirect(owned_id, result, group_key)
+    return _split_redirect(request, user, owned_id, result, group_key)
 
 
 MOVED_NAMED = 5  # name up to this many moved headings; count any more

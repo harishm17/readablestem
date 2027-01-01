@@ -2,7 +2,8 @@
 
 The review screen shows each page of the PDF with the fixes marked on it, and a wider
 crop around an equation for the side-by-side compare. Both are rendered here when the
-browser asks, from the job's own upload, and never stored on disk: the route answers with
+browser asks (an answer asks for the next question's crop itself, `split.next_picture`), from
+the job's own upload, and never stored on disk: the route answers with
 `Cache-Control: private, no-store` (like the crops). The web process keeps the pictures
 it just made in a small memory cache (`RenderCache`), so a page asked for again, or the
 review screen opened a second time, does not start MuPDF again (F-284). The cache holds at

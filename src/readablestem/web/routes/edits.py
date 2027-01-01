@@ -134,7 +134,7 @@ def _page_action(
             return back_to_page(owned_id, page_number_)
         if result is None:
             return RedirectResponse(review_url(owned_id), status_code=303)
-        return _split_redirect(owned_id, result, None)
+        return _split_redirect(request, user, owned_id, result, None)
 
     count = _owned_page_count(request, job_id, user)
     page = page_number(number, count)
@@ -319,7 +319,7 @@ def edit_element(
     flash(request, change.message, element_id=element_id, edit=True, kind="success")
     asked = queue.find(queue.decisions(result), element_id) if after == "question" else None
     if asked is not None and not asked.open:
-        return _split_redirect(owned_id, result, element_id)
+        return _split_redirect(request, user, owned_id, result, element_id)
     if after == "review" or asked is not None:
         from readablestem.web.routes.split import review_url
 

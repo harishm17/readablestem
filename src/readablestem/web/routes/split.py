@@ -37,6 +37,7 @@ behind the page's pictures.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -49,6 +50,7 @@ from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from pydantic import TypeAdapter
 from sqlalchemy import select
+from starlette.background import BackgroundTask
 
 from readablestem.core import triage, uid
 from readablestem.core.triage import asks_check, tier_reasons, unchecked_under_line
@@ -1076,8 +1078,8 @@ class SplitBuilder:
             return
         if fix.kind is not Kind.HEADING and fix.kind not in TEXT_FIX_KINDS:
             panel.also_shown = self.also_shown(element)
-        if fix.kind is Kind.FIGURE and not item.omitted_writing:
-            return  # (its stored picture; writing the reading left out needs the lines round it)
+        if not cut_from_page(element, fix):
+            return
         panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
         panel.region_size = self.region_size(element, fix.kind)
         shown = ", outlined, with the lines around it"
@@ -2381,6 +2383,33 @@ def region_image(request: Request, job_id: str, element_id: str, user: UserDep) 
     except page_images.RenderFailed as exc:
         return _render_failed(job_id, exc, fix.kind.value)
     return _png(png)
+
+
+def cut_from_page(element: Element, fix: Fix) -> bool:
+    """Is its question's picture cut from the page (`region_image`)? A figure shows its stored
+    picture; writing the reading left out needs the lines round it."""
+    return fix.kind is not Kind.FIGURE or is_omitted_writing(element)
+
+
+def next_picture(
+    request: Request, job_id: str, user: CurrentUser, result: DocumentResult, key: str | None
+) -> BackgroundTask | None:
+    """Draws the picture of the question an answer leads to as soon as the answer is sent. The
+    browser asks for that question's page first, and for the picture after it: two trips, and the
+    drawing takes about one. It is the picture's own route, so the access check and the limits
+    are the same, and it is drawn once (`page_images.render_region`). None for a group, and for
+    an item without a picture of its own."""
+    fix = result.fix_for(key) if key else None
+    element = next((e for e in result.elements if e.id == key), None)
+    if result.origin != "pdf" or fix is None or element is None or not cut_from_page(element, fix):
+        return None
+    element_id = element.id
+
+    def draw() -> None:
+        with contextlib.suppress(PageError):  # deleted since, or no longer theirs to review
+            region_image(request, job_id, element_id, user)
+
+    return BackgroundTask(draw)
 
 
 def _lazy_upload(
