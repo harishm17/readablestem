@@ -27,6 +27,7 @@ from readablestem.pipeline.assemble import (
     sanitize_mathml,
 )
 from readablestem.pipeline.html_checks import static_checks
+from readablestem.pipeline.safe_html import accepts_mathml
 
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source"}
@@ -283,10 +284,15 @@ def test_sanitizer_strips_what_is_not_allowed(mathml, expected):
     [
         "<svg><mi>x</mi></svg>",
         "",
+        "<math><mi>x</mi><svg><mi>y</mi></svg></math>",
+        "<math><mrow><mo> </mo></mrow></math>",  # nothing to say
+        "<math>" + "<mrow>" * 70 + "<mi>x</mi>" + "</mrow>" * 70 + "</math>",
+        "<math>" + "<mi>x</mi>" * 5001 + "</math>",
     ],
 )
 def test_sanitizer_rejects_unusable_mathml(mathml):
     assert sanitize_mathml(mathml, display="block") is None
+    assert not accepts_mathml(mathml)  # the job page counts the equations that the page shows
 
 
 def equation(eid: str, order: int, *, parent: str | None = None, text=None) -> Element:

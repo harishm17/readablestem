@@ -77,6 +77,16 @@ _ATTR_VALUE = re.compile(r"[A-Za-z0-9 .%+\-]{0,64}")
 MAX_MATHML_DEPTH = 64
 MAX_MATHML_NODES = 5000
 
+# An equation that is a certain yes before its rewriting (`_surely_accepted`). `normal_form` makes
+# at most 16 elements out of one element or one letter of text, and nests none more than four times
+# as deep, so what is within these stays within the two limits above.
+SURE_DEPTH = MAX_MATHML_DEPTH // 4 - 1
+SURE_SIZE = MAX_MATHML_NODES // 16
+_SURE_TAGS = frozenset(
+    tag for name in MATHML_ELEMENTS - {"math"} for tag in (name, f"{{{MATHML_NS}}}{name}")
+)
+_LETTER_OR_DIGIT = re.compile(r"[^\W_]")
+
 
 class _Unusable(Exception):
     """MathML that cannot be shown faithfully (unknown element, too deep, too big)."""
@@ -137,16 +147,41 @@ def _attributes(node: XmlElement) -> str:
     return "".join(kept)
 
 
-def _rebuilt(mathml: str) -> tuple[XmlElement, str] | None:
-    """The allowlisted tree of untrusted MathML and what is written inside its root, or None if
-    it cannot be shown: all that decides whether the page takes it."""
+def _parsed(mathml: str) -> XmlElement | None:
+    """The `math` element of untrusted MathML as it came, or None if it is not one."""
     try:
         root = SafeET.fromstring(mathml, forbid_dtd=True)
     except (ParseError, DefusedXmlException, ValueError):
         return None
     ns, name = split_tag(root.tag)
-    if name != "math" or ns not in ("", MATHML_NS):
-        return None
+    return root if name == "math" and ns in ("", MATHML_NS) else None
+
+
+def _surely_accepted(root: XmlElement) -> bool:
+    """Is `_rebuilt` certain to take this tree, seen before the rewriting, which is most of its
+    time? Every element is one of the allowed ones, the tree is small and shallow, and some
+    element's text has a letter or a digit. `normal_form` keeps all three: it makes allowed
+    elements only, and what it joins or takes away leaves the letters and digits. False says
+    nothing: the equation is then rebuilt to find out."""
+    size, spoken, level = 0, False, list(root)
+    for _ in range(SURE_DEPTH):
+        if not level:
+            return spoken and size <= SURE_SIZE
+        below: list[XmlElement] = []
+        for node in level:
+            if node.tag not in _SURE_TAGS:
+                return False
+            text = node.text or ""
+            size += 1 + len(text)
+            spoken = spoken or _LETTER_OR_DIGIT.search(text) is not None
+            below.extend(node)
+        level = below
+    return False
+
+
+def _rebuilt(root: XmlElement) -> str | None:
+    """What is written inside the root of an untrusted `math` tree, rewritten in place, or None
+    if it cannot be shown: all that decides whether the page takes it."""
     normal_form(root)
     writer = _MathWriter()
     try:
@@ -155,7 +190,7 @@ def _rebuilt(mathml: str) -> tuple[XmlElement, str] | None:
         return None
     if not writer.has_text:  # nothing a screen reader could speak
         return None
-    return root, inner
+    return inner
 
 
 Cleaned = dict[str, str | None]  # by `_cleaned_key`: the clean MathML, without an id; None: refused
@@ -195,7 +230,8 @@ def accepts_mathml(mathml: str) -> bool:
             for known in reversed(cleaned):
                 if key in known:
                     return known[key] is not None
-    return _rebuilt(mathml) is not None
+    root = _parsed(mathml)
+    return root is not None and (_surely_accepted(root) or _rebuilt(root) is not None)
 
 
 def sanitize_mathml(
@@ -229,10 +265,10 @@ def sanitize_mathml(
 
 def _cleaned(mathml: str, display: Display) -> str | None:
     """`sanitize_mathml` without an id."""
-    rebuilt = _rebuilt(mathml)
-    if rebuilt is None:
+    root = _parsed(mathml)
+    inner = None if root is None else _rebuilt(root)
+    if root is None or inner is None:
         return None
-    root, inner = rebuilt
     hints = spoken_hints(root)  # what Listen reads as a unit, MathCAT is told is one
     if hints:
         writer = _MathWriter(hints=hints)
