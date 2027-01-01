@@ -7,11 +7,12 @@ from __future__ import annotations
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 
 from fixtures.web.support import ALICE, fake_output, login
 from readablestem.core.types import ConversionOutput, Status
 from readablestem.ops import retention
+from readablestem.pipeline import figure_images
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT
 from readablestem.web import combine as combine_rules
 from readablestem.web.db import Blob, Job, JobStatus, session_scope
@@ -181,6 +182,24 @@ def test_the_pages_are_drawn_once_for_every_file_type_and_again_after_a_change(w
     assert "p9-e0" not in ids_of(web.alice.get(url + "html").text) and len(drawn) == 3
     for browser in browsers:
         browser.close()
+
+
+def test_the_joined_file_takes_its_pictures_from_the_files_of_the_parts(web, monkeypatch):  # noqa: F811
+    """Encoding them again was most of the wait for a scanned book."""
+    _, jobs = three_finished_parts(web)
+    encoded, encode = [], figure_images._student_image
+    monkeypatch.setattr(
+        figure_images, "_student_image", lambda *args: encoded.append(1) or encode(*args)
+    )
+    figure_images.clear_cache()  # nobody has just looked at the parts
+    taken = combine(web, jobs[0]).text
+    assert "data:image/" in taken and encoded == []
+
+    figure_images.clear_cache()
+    with session_scope(web.ctx.factory) as session:  # as if the files had no record of them
+        session.execute(delete(Blob).where(Blob.kind == "export"))
+        session.execute(update(Job).values(pictures=None))
+    assert combine(web, jobs[0]).text == taken and encoded
 
 
 def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypatch):  # noqa: F811

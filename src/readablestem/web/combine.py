@@ -37,6 +37,7 @@ from readablestem.pipeline import (
     checked_words,
     combine,
     decoration,
+    figure_images,
     language,
     output_chars,
 )
@@ -149,6 +150,19 @@ def language_check(kept: list[KeptPart]) -> str:
     return ""
 
 
+def _take_pictures(session: Session, job: Job, crops: dict[str, bytes]) -> None:
+    """The pictures of a part's own file are those of the joined one, so they are taken from it, as
+    when that file is made again (`review.rerender_job_html`): encoding them was most of the wait
+    for a scanned book. The file is read only when one is missing, and is not kept on the row: the
+    files of a book's parts together can be 100 MB."""
+
+    def page() -> str | None:
+        return session.scalar(select(Job.html).where(Job.id == job.id))
+
+    if job.html_version == assemble.RENDER_VERSION and job.pictures:
+        figure_images.take_back(job.pictures, page, crops.values())
+
+
 def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
     """(the one HTML file, its title) for `kept` parts. Raises `combine.CombineError`."""
     parts = []
@@ -158,6 +172,7 @@ def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
         except ValidationError:
             raise combine.CombineError("unreadable_part") from None
         crops = dict(stored_crops(session, item.job.id))
+        _take_pictures(session, item.job, crops)
         # A part stored before decorations were settled is settled as its own page is when it
         # is made again (`review.rerender_html`), so a decoration reads the same in both.
         first: dict[str, Fix] = {}

@@ -261,6 +261,10 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
+- A file over 100 pages is converted in parts and joined afterwards. The joined file now takes its pictures from the files
+  of the parts, where each was already prepared for the page, and prepares only the others: on our test machine the first
+  joined file of 160 pages with 317 pictures comes in 3 seconds, where it took 12, and one of 317 pages in 6, where it
+  took 15. The file is the same as before, byte for byte.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
