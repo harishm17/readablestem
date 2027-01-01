@@ -249,6 +249,9 @@
 - The first look at a converted document with many formulas is quicker: on our test machine, 77 pages with 1,284 equations
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
+- The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
+  machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
+  they took 0.17. The pages are the same as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
