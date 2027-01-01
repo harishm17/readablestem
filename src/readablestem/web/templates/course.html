@@ -41,7 +41,7 @@
     </tbody>
   </table>
   </div>
-  {% if hinted < entries|length %}<p class="hint">The list is long: only the first {{ hinted }} of these {{ entries|length }} symbols are used to read a page. Remove the ones you do not need to make room.</p>{% endif %}
+  {% if hinted < entries|length %}<p class="hint">The list is long: only {{ hinted }} of these {{ entries|length }} symbols are used to read a page. Remove the ones you do not need to make room.</p>{% endif %}
   {% else %}
   <p>No symbols yet. Add the ones this course writes in a special way, so equations are read as you mean them.</p>
   {% endif %}

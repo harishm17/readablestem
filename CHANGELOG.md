@@ -238,9 +238,9 @@
   something fails on the way, or the account is deleted meanwhile, the browser says that the download failed. `contents.txt`
   counts the documents that were deleted while the zip was made.
 - The pages say beforehand that a long document gets no page to paste into Canvas. A Canvas page holds about 500 KB, often
-  30 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
+  20 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
   download the zip again for a page that it cannot have.
-- A course with a long list of symbols says how many of them go to the model (11 to 24), and the document's page says how
+- A course with a long list of symbols says how many of them go to the model (about 10 to 24), and the document's page says how
   many went. It said “Read with 40 symbols” for a list of which the model got the first 17. What is sent is unchanged.
 - The account page names the file types in “Download everything”: HTML, Word and EPUB. It said “every format”.
 

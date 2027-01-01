@@ -291,7 +291,7 @@ def test_a_list_too_long_for_the_model_says_how_many_of_its_symbols_it_gets(web)
     sent = sum(f"{e.canonical} (" in notation_context(handed, None) for e in handed)
     assert 0 < sent < len(handed) == 26
     course = text_of(web.browser.get(f"/courses/{course_id}").text)
-    assert f"first {sent} of these 26 symbols" in course
+    assert f"only {sent} of these 26 symbols" in course
     assert f"its first {sent} symbols" in job_page_for(web, ALICE)
 
 
