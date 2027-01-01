@@ -1,0 +1,18 @@
+{
+  "prefetch": [
+    {
+      "source": "document",
+      "where": {
+        "href_matches": [
+          "/demo/compare",
+          "/guides",
+          "/guides/ada-title-ii-stem-course-materials",
+          "/help",
+          "/help/review",
+          "/help/posting"
+        ]
+      },
+      "eagerness": "moderate"
+    }
+  ]
+}

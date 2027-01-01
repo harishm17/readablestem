@@ -22,6 +22,7 @@ Other rules, for every file under `/static/`:
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import re
 from pathlib import Path
 
@@ -29,6 +30,9 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
+
+# A browser reads a file of these rules only under this type (`AHEAD`, routes/pages.py).
+mimetypes.add_type("application/speculationrules+json", ".speculationrules")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 HASH_LENGTH = 12

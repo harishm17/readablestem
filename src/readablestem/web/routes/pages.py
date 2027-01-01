@@ -65,6 +65,15 @@ def _features(request: Request) -> dict[str, object]:
     }
 
 
+# The links a browser may fetch before the click, all in this one file: when the mouse rests on a
+# link (Chrome, Edge) or presses it (Safari). Firefox ignores it. Only a `public_page` that is
+# `fixed` belongs there. Such a fetch costs the server about a millisecond and changes nothing (the
+# sign-in page would start a session). What it brings may be minutes old when it is shown, and the
+# pages that say who receives what, and until when, must not be. `"source": "document"` matters:
+# Safari fetches a list of `urls` at once, all of it.
+AHEAD = "ahead.speculationrules"
+
+
 def public_page(
     request: Request, template: str, context: dict[str, object], *, fixed: bool = False
 ) -> Response:
@@ -79,6 +88,10 @@ def public_page(
     address asked for or what the sandbox probe found), so what every signed-out visitor gets is
     rendered once and kept."""
     if current_user(request) is not None or request.session.get(SESSION_FLASH):
+        if request.headers.get("sec-purpose", "").startswith("prefetch"):
+            # Signed in from another tab since the page with the link was loaded. Their page would
+            # wait in the browser, and could be shown after they signed out: ask again at the click.
+            return Response(status_code=403)
         return render(request, template, context)
     kept = get_ctx(request).fixed_pages
     with kept.lock if fixed else nullcontext():
@@ -90,7 +103,8 @@ def public_page(
             body = bytes(page.body)
             if fixed:
                 kept.pages[template] = body
-    return cached_html(request, body, max_age=0, revalidate=True)
+    ahead = {"Speculation-Rules": f'"{static_url(AHEAD)}"'}
+    return cached_html(request, body, max_age=0, headers=ahead, revalidate=True)
 
 
 @router.get("/")
@@ -313,14 +327,14 @@ def security_page(request: Request) -> Response:
 @router.get("/help")
 def help_index(request: Request) -> Response:
     """The help pages and what each answers (WS25.4). Public, like each of them."""
-    return public_page(request, "help_index.html", {})
+    return public_page(request, "help_index.html", {}, fixed=True)
 
 
 @router.get("/help/review")
 def review_help(request: Request) -> Response:
     """How to review a converted document: what each decision, button and shortcut does and
     when a document is ready to post (WS25.4). Public, so a colleague can read it first."""
-    return public_page(request, "help_review.html", {})
+    return public_page(request, "help_review.html", {}, fixed=True)
 
 
 @router.get("/help/latex")
@@ -334,7 +348,7 @@ def latex_help(request: Request) -> Response:
 def posting_help(request: Request) -> Response:
     """How to put the file in front of students (UX review MF11): upload it and link it,
     never paste it into an LMS page. Public, so an accessibility office can read it."""
-    return public_page(request, "help_posting.html", _features(request))
+    return public_page(request, "help_posting.html", {}, fixed=True)
 
 
 def _guide_context(path: str) -> dict[str, object]:
@@ -357,7 +371,7 @@ def guides_index(request: Request) -> Response:
         guides.append(
             {"guide": guide, "updated": page.updated, "updated_text": format_day(page.updated)}
         )
-    return public_page(request, "guides.html", {"guides": guides})
+    return public_page(request, "guides.html", {"guides": guides}, fixed=True)
 
 
 @router.get(seo.ADA_GUIDE)
@@ -365,8 +379,7 @@ def guide_ada_title_ii(request: Request) -> Response:
     """What the Justice Department's web rule asks of STEM course materials, with sources
     and the dates as checked on the day it was written. Public, like /help/posting."""
     path = seo.ADA_GUIDE
-    context = _guide_context(path) | _features(request)
-    return public_page(request, "guide_ada_title_ii.html", context)
+    return public_page(request, "guide_ada_title_ii.html", _guide_context(path), fixed=True)
 
 
 @router.get(seo.COMPARE_GUIDE)

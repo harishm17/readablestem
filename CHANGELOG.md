@@ -252,6 +252,10 @@
 - Back to a help page, a guide, or the pricing, security or offices page shows it at once in Firefox and Safari for
   somebody who is not signed in. The browser asked for the whole page again, which took a round trip to the server.
   A page opened through a link is still asked about each time, so a change shows at once.
+- For somebody who is not signed in, the demo, the guides and the help pages open sooner from a link. On a line with a
+  round trip of 100 ms a help page shows in about 0.04 seconds in Chrome and Edge, where it took 0.15, because the page is
+  fetched while the mouse rests on its link. Safari fetches it when the button goes down and gains less; Firefox does
+  neither. Nothing is fetched ahead for a signed-in person, because their pages could then be shown old.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

@@ -32,6 +32,27 @@ def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
     assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
 
 
+def test_pages_fetched_before_the_click_are_public_and_nobodys_own(tmp_path):
+    env = WebEnv(tmp_path)
+    with env.running() as visitor:
+        named = visitor.get("/").headers["speculation-rules"].strip('"')
+        rules = visitor.get(named)
+        assert rules.headers["content-type"] == "application/speculationrules+json"
+        links = rules.json()["prefetch"][0]["where"]["href_matches"]
+        assert not {"/privacy", "/terms"} & set(links)  # never shown old
+        ahead = {"headers": {"Sec-Purpose": "prefetch"}}
+        for link in links:
+            page = visitor.get(link, **ahead)
+            # Public, and the fetch starts no session (the sign-in page would).
+            assert page.headers["cache-control"] == "public, no-cache", link
+            assert page.status_code == 200 and "set-cookie" not in page.headers, link
+        env.allow(ALICE)
+        login(visitor, ALICE)
+        assert "speculation-rules" not in visitor.get("/help").headers
+        refused = visitor.get("/help", **ahead)
+        assert refused.status_code == 403 and ALICE not in refused.text
+
+
 def test_ten_visitors_share_one_copy_of_the_demo_and_a_signed_in_person_gets_their_own(
     tmp_path, monkeypatch
 ):
