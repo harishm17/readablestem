@@ -370,9 +370,7 @@ def _quads(annot: pymupdf.Annot, display: _Display) -> list[BBox]:
     return boxes
 
 
-def page_paint(
-    page: pymupdf.Page, *, drawn: bool = True
-) -> tuple[list[Strike], list[Highlight]]:
+def page_paint(page: pymupdf.Page, *, drawn: bool = True) -> tuple[list[Strike], list[Highlight]]:
     """The marks on `page` that may strike text through and the ones that may highlight it,
     for the text pass, from one read of the page's drawings and annotations.
 
