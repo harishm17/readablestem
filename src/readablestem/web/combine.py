@@ -153,14 +153,16 @@ def language_check(kept: list[KeptPart]) -> str:
 def _take_pictures(session: Session, job: Job, crops: dict[str, bytes]) -> None:
     """The pictures of a part's own file are those of the joined one, so they are taken from it, as
     when that file is made again (`review.rerender_job_html`): encoding them was most of the wait
-    for a scanned book. The file is read only when one is missing, and is not kept on the row: the
-    files of a book's parts together can be 100 MB."""
+    for a scanned book. The file is read only when one is missing. Neither is read through the row,
+    which would keep them (the files of a book's parts together can be 100 MB) and would fail for a
+    part deleted meanwhile: the route says that, after the pages are joined."""
 
     def page() -> str | None:
         return session.scalar(select(Job.html).where(Job.id == job.id))
 
-    if job.html_version == assemble.RENDER_VERSION and job.pictures:
-        figure_images.take_back(job.pictures, page, crops.values())
+    pictures = session.scalar(select(Job.pictures).where(Job.id == job.id))
+    if pictures:
+        figure_images.take_back(pictures, page, crops.values())
 
 
 def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
@@ -172,7 +174,6 @@ def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
         except ValidationError:
             raise combine.CombineError("unreadable_part") from None
         crops = dict(stored_crops(session, item.job.id))
-        _take_pictures(session, item.job, crops)
         # A part stored before decorations were settled is settled as its own page is when it
         # is made again (`review.rerender_html`), so a decoration reads the same in both.
         first: dict[str, Fix] = {}
@@ -180,6 +181,9 @@ def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
             first.setdefault(fix.element_id, fix)
         decoration.settle(result.elements, first, crops, kept=assemble.KEPT_IMAGE_WORDS)
         parts.append(combine.Part(result, crops, item.pages))
+    # The first part last: of more pictures than the cache holds, those drawn first stay.
+    for item, part in reversed(list(zip(kept, parts, strict=True))):
+        _take_pictures(session, item.job, part.crops)
     drawing.give_back(session)
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)

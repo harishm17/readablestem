@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from sqlalchemy import delete, func, select, update
 
 from fixtures.web.support import ALICE, fake_output, login
@@ -202,16 +203,17 @@ def test_the_joined_file_takes_its_pictures_from_the_files_of_the_parts(web, mon
     assert combine(web, jobs[0]).text == taken and encoded
 
 
-def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("step", [(combine_rules, "combined_html"), (exports, "make_file")])
+def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypatch, step):  # noqa: F811
     _, jobs = three_finished_parts(web)
-    real = exports.make_file
+    real = getattr(*step)
 
-    def deleted_meanwhile(*args) -> bytes:
+    def deleted_meanwhile(*args):
         with session_scope(web.ctx.factory) as session:
             retention.delete_jobs(session, [jobs[2].id])
         return real(*args)
 
-    monkeypatch.setattr(exports, "make_file", deleted_meanwhile)
+    monkeypatch.setattr(*step, deleted_meanwhile)
     assert web.alice.get(f"/jobs/{jobs[0].id}/combine?format=epub").status_code == 409
     assert kept_files(web) == 0
 
