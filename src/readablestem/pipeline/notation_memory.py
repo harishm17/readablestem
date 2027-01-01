@@ -34,6 +34,7 @@ from collections.abc import Iterable, Mapping
 from readablestem.core.mathchars import STYLE_GROUPS, base_char, char_variant
 from readablestem.core.notation import ACCENTS, SYMBOLS
 from readablestem.core.types import (
+    AppliedSymbol,
     Check,
     Element,
     EquationFix,
@@ -232,7 +233,18 @@ def notation_context(entries: Iterable[NotationEntry], context_text: str | None)
     spelling and note
     are not sent (the key says the same thing, and less user text means less to fence).
     """
-    lines = [CONTEXT_HEADER]
+    block = "\n".join([CONTEXT_HEADER, *_hints(entries), CONTEXT_FOOTER])
+    return f"{block}\n\n{context_text}" if context_text else block
+
+
+def hinted(entries: Iterable[NotationEntry | AppliedSymbol]) -> int:
+    """How many of a course's symbols the model is sent with each page: the first ones, as
+    many as the block holds. The pages say it of a longer list."""
+    return len(_hints(entries))
+
+
+def _hints(entries: Iterable[NotationEntry | AppliedSymbol]) -> list[str]:
+    lines: list[str] = []
     used = len(CONTEXT_HEADER) + len(CONTEXT_FOOTER) + 2
     for entry in list(entries)[:MAX_CONTEXT_ENTRIES]:
         latex = latex_of(entry.canonical)
@@ -244,9 +256,7 @@ def notation_context(entries: Iterable[NotationEntry], context_text: str | None)
             break
         lines.append(line)
         used += len(line) + 1
-    lines.append(CONTEXT_FOOTER)
-    block = "\n".join(lines)
-    return f"{block}\n\n{context_text}" if context_text else block
+    return lines
 
 
 # --------------------------------------------------------------------------- bold letters

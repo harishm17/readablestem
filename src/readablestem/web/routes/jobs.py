@@ -105,7 +105,8 @@ def _job_course(
     request: Request, job_id: str, user: CurrentUser, job: JobView
 ) -> dict[str, Any] | None:
     """The course the job is read for, for the job page: its id and name, and `applied`, the
-    symbols the conversion was handed ("bold d is a vector"; None where no record was kept).
+    symbols the conversion was handed ("bold d is a vector"; None where no record was kept),
+    and `hinted`, how many of them the model was sent.
     Only its owner and a person who reviews it get it (`views.audience_of`);
     the owner alone gets the link to the course (`id`)."""
     ctx = get_ctx(request)
@@ -120,6 +121,7 @@ def _job_course(
         "id": course.id if course is not None and job.is_owner else None,
         "name": course.name if course is not None else None,
         "applied": job.notation_applied,
+        "hinted": job.notation_hinted,
     }
 
 

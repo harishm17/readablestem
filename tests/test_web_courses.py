@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token
+from readablestem.pipeline.notation_memory import notation_context
 from readablestem.web import shares
 from readablestem.web.db import Course, CourseNotation, Job, JobStatus, User, session_scope
 
@@ -267,6 +268,31 @@ def test_a_job_lists_the_symbols_it_was_read_with_for_its_owner_and_a_reviewer_n
     assert "Physics 201" in job_page_for(web, BOB)
     reader = job_page_for(web, CAROL)
     assert "bold v" not in reader and "Physics 201" not in reader
+
+
+def test_a_list_too_long_for_the_model_says_how_many_of_its_symbols_it_gets(web):
+    course_id = new_course(web.browser, "Physics 201")
+    web.course_id = course_id
+    with session_scope(web.ctx.factory) as session:
+        for n in range(26):  # double-struck a to z
+            letter = chr(0x1D552 + n)
+            session.add(
+                CourseNotation(
+                    course_id=course_id,
+                    symbol=letter,
+                    canonical=letter,
+                    meaning="set",
+                    source="user",
+                )
+            )
+    web.job_id = job_id_from(upload_for(web.browser, course_id))
+    assert web.run_worker() == web.job_id
+    handed = web.converter.calls[-1]["options"].notation
+    sent = sum(f"{e.canonical} (" in notation_context(handed, None) for e in handed)
+    assert 0 < sent < len(handed) == 26
+    course = text_of(web.browser.get(f"/courses/{course_id}").text)
+    assert f"only {sent} of these 26 symbols" in course
+    assert f"its first {sent} symbols" in job_page_for(web, ALICE)
 
 
 # --------------------------------------------------------------------------- review

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from readablestem.core.notation import canonical_symbol
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import export_docx
-from readablestem.pipeline.notation_memory import describe
+from readablestem.pipeline.notation_memory import describe, hinted
 from readablestem.web import documents, notation, shares
 from readablestem.web.db import Course, CourseNotation, Job, JobStatus, session_scope, utcnow
 from readablestem.web.deps import (
@@ -186,6 +186,7 @@ def _course_page(
         context = {
             "course": notation.CourseView(course.id, course.name, len(course.notation)),
             "entries": notation.entries(course),
+            "hinted": hinted(notation.notation_entries(course.notation)),
             "meanings": notation.MEANINGS,
             "examples": notation.SYMBOL_EXAMPLES,
             "values": {"meaning": "vector"},

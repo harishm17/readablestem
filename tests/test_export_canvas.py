@@ -185,3 +185,4 @@ def test_a_page_too_long_for_canvas_is_not_offered(monkeypatch):
                            course_number="1")  # fmt: skip
     assert export.page_html is None and export.notes.page_too_large
     assert "holds about 500 KB" in readme(export)
+    assert "download the zip again" not in readme(export)  # it would have no page to paste either
