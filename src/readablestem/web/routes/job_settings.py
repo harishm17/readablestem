@@ -9,8 +9,8 @@ text cannot be used, the job page again with the error under the field and what 
 in it.
 
 Title and contact are stored on the job (`Job.title_override`, `Job.contact_line`) and the
-HTML file is made again with them. They are document-derived text: shown to the owner,
-never logged (only that the title or the contact line was set).
+HTML file is made again with them (`routes.jobs.remake_html`). They are document-derived text:
+shown to the owner, never logged (only that the title or the contact line was set).
 """
 
 from __future__ import annotations
@@ -21,13 +21,12 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult
-from readablestem.pipeline import checked, figure_images
-from readablestem.web import drafts, output, retention, titles
+from readablestem.pipeline import checked
 from readablestem.web import job_page as page_rules
-from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
+from readablestem.web import output, retention, titles
+from readablestem.web.db import ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import (
     CurrentUser,
     PageError,
@@ -48,22 +47,20 @@ from readablestem.web.review import (
     WRITE_KEY,
     ReviewStale,
     bump_result_version,
-    rerender_job_html,
 )
 from readablestem.web.routes.edits import STALE_FLASH
-from readablestem.web.routes.files import _crops
 from readablestem.web.routes.job_access import job_access, require_done, restart_owner_clock
 from readablestem.web.routes.jobs import (
     AUTO_RELOAD_S,
     _job_course,
     after_download_state,
     load_job_status,
+    remake_html,
     status_context,
 )
 from readablestem.web.routes.review import refuse_stale
 from readablestem.web.routes.split import review_url
 from readablestem.web.shares import OWNER, REVIEW
-from readablestem.web.views import last_decision
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -92,28 +89,6 @@ def _job_page_with_errors(
     context["typed"] = {field: typed}
     context["was"] = was
     return render(request, "job.html", context, status_code=status)
-
-
-def _remake_html(
-    session: Session, job: Job, cause: str, result: DocumentResult | None = None
-) -> DocumentResult:
-    """Make the HTML file again with the job's own choices (the caller holds the job), from the
-    stored result or from `result`, the stored one with a change. `cause` is one of
-    `output.CAUSES`: the change is counted first, so the file is made with its new version id."""
-    result = result or DocumentResult.model_validate(job.result_json or {})
-    output.output_changed(job, cause)
-    with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
-        job.html = rerender_job_html(
-            job,
-            result,
-            _crops(session, job.id),
-            checked_on=last_decision(session, job),
-        )
-    job.pictures = pictures
-    # The static checks of the new file replace the stored ones (they ran in the render).
-    job.result_json = result.model_dump(mode="json", exclude={"html"})
-    job.html_stale = False  # made from the stored result, review writes included
-    return result
 
 
 # --------------------------------------------------------------------------- title
@@ -157,7 +132,7 @@ def set_title(
         newer = (job.title_override or own_title) if changed_since(was, job.title_override) else ""
         if not newer:
             job.title_override = chosen
-            _remake_html(session, job, output.TITLE)
+            made = remake_html(session, job, output.TITLE)
             say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     if newer:
         message = f"Not saved. The title was changed to “{newer}” since you opened this page. "
@@ -167,7 +142,7 @@ def set_title(
     said = empty or "The title students hear is now the one in the title box."
     flash(
         request,
-        f"{said} The HTML file was made again with it.",
+        f"{said} The HTML file was made again with it." if made else said,
         undo=False,
         kind="success",
         saved=saved_form,
@@ -199,14 +174,12 @@ def set_contact(
             flash(request, f"The contact line is {same}", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
-        _remake_html(session, job, output.CONTACT)
+        made = remake_html(session, job, output.CONTACT)
         say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     log_event(logger, "contact_set", job_id=job_id, has_contact=bool(line))
-    message = (
-        "The contact line was added to the student file. The HTML file was made again."
-        if line
-        else "The contact line was removed from the student file."
-    )
+    message = f"The contact line was {'added to' if line else 'removed from'} the student file."
+    if line and made:
+        message += " The HTML file was made again."
     flash(request, message, undo=False, kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
@@ -261,7 +234,7 @@ def set_read_through(
         if done == (result.read_through_on is not None):
             return RedirectResponse(back, status_code=303)
         result.read_through_on = _their_day(day) if done else None
-        _remake_html(session, job, output.READ_THROUGH, result)
+        remake_html(session, job, output.READ_THROUGH, result)
         session.add(
             ReviewEdit(
                 job_id=job.id,
