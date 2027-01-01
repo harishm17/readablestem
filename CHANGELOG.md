@@ -117,6 +117,9 @@
 - In the Word file a degree sign in a formula is a degree sign. It was a raised ring on an empty place, which LibreOffice
   shows as an empty box and a screen reader can read as “composed with”. A Word file that was already downloaded or kept
   stays as it is.
+- The first Word file of a document is ready in about half the time: in 0.9 s instead of 1.7 s for a document of 30 pages,
+  and in 2.9 s instead of 5.8 s for one of 100 pages. Its formulas are written beside its text, and its pictures go in as
+  they are. What the file says and shows is the same.
 - Signing in again leads back to the page a form was on, not only for a review answer. If somebody is
   signed in again by then, the page about the expired form has a link back to it.
 - An update of the server in the last seconds of a new version no longer drops the answers to formulas inside a line. The
