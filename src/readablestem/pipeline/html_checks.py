@@ -30,7 +30,9 @@ link rules check it instead. The link and lang rules are the text work's
 The wording rule only reads text inside
 elements carrying `assemble.AUTHORED_CLASS` (the notes and the about section). Course
 text is the instructor's, not a claim by this tool: mechanics uses "compliance" for the
-flexibility of a beam.
+flexibility of a beam. Two things inside those elements are not the tool's words either, so
+they are left out: an address (the instructor's contact line, "compliance@example.edu") and a
+transcriber's note, which says what stands on the page (`inline_text.NOTE_CLASS`).
 
 The sentence-hole rule is only in documents with a page kept as a picture for unread
 content whose text is written too (`assemble.UNREAD_PARTS_CLASS` opens that text). Between
@@ -87,6 +89,7 @@ from readablestem.core.captions import TABLE_CAPTION
 from readablestem.core.types import Check, is_safe_href
 from readablestem.pipeline import output_chars, page_type
 from readablestem.pipeline.assemble import AUTHORED_CLASS, DECORATIVE_CLASS, UNREAD_PARTS_CLASS
+from readablestem.pipeline.inline_text import NOTE_CLASS
 from readablestem.pipeline.language import is_language_tag
 
 log = logging.getLogger(__name__)
@@ -104,6 +107,7 @@ _HEADING = re.compile(r"h([1-6])")
 LISTS = frozenset({"ul", "ol", "menu"})
 LIST_CHILDREN = frozenset({"li", "script", "template"})
 _BANNED = re.compile(r"\bcomplian(?:t|ce)\b", re.IGNORECASE)
+_ADDRESS = re.compile(r"(?<!\S)\S*(?:@|://)\S*")  # of a person or an office: no word of the tool's
 _CSS_EXTERNAL = re.compile(r"@import|url\(\s*['\"]?(?!data:)", re.IGNORECASE)
 # A gap in a sentence: punctuation straight after a space, or an article before a hyphen.
 _HOLE = re.compile(r"(?:^|(?<=\s))[.,;:](?=\s|$)|\b(?:a|an|the)\s+-[^\W\d_]", re.IGNORECASE)
@@ -155,8 +159,8 @@ class _Collector(HTMLParser):
         self.external = 0
         self.authored_text: list[str] = []
         self.list_errors = 0  # <li> outside a list, or other content directly in one
-        # (tag, inside authored text, inside decoration)
-        self._stack: list[tuple[str, bool, bool]] = []
+        # (tag, inside authored text, inside decoration, inside a transcriber's note)
+        self._stack: list[tuple[str, bool, bool, bool]] = []
         self._heading: tuple[int, list[str]] | None = None
         self._in_title = False
         self._in_style = False
@@ -208,7 +212,8 @@ class _Collector(HTMLParser):
         if self._link is not None:
             self._link[1].append(data)
         if self._stack and self._stack[-1][1]:
-            self.authored_text.append(data)
+            if not self._stack[-1][3]:
+                self.authored_text.append(data)
         elif self._unread and self.unread_text and not self._maths:
             self.unread_text[-1].append(data)
         if self._stack and self._stack[-1][0] in LISTS and data.strip():
@@ -246,11 +251,11 @@ class _Collector(HTMLParser):
         if tag == "math" and not void:
             self._maths += 1
         if not void:
-            authored = bool(self._stack) and self._stack[-1][1]
-            decorative = bool(self._stack) and self._stack[-1][2]
+            _, authored, decorative, note = self._stack[-1] if self._stack else ("", *[False] * 3)
             authored = authored or AUTHORED_CLASS in classes
             decorative = decorative or DECORATIVE_CLASS in classes
-            self._stack.append((tag, authored, decorative))
+            note = note or NOTE_CLASS in classes
+            self._stack.append((tag, authored, decorative, note))
 
     def _unread_text(self, tag: str, attrs: dict[str, str | None], classes: Sequence[str]) -> None:
         if UNREAD_PARTS_CLASS in classes:
@@ -325,7 +330,7 @@ def static_checks(html: str) -> list[Check]:
     doc = _Collector()
     doc.feed(html)
     doc.close()
-    authored = " ".join(doc.authored_text)
+    authored = _ADDRESS.sub(" ", " ".join(doc.authored_text))
     return [
         _check("html.lang", bool((doc.lang or "").strip()), "missing_lang"),
         _check("html.title", bool("".join(doc.title).strip()), "missing_title"),

@@ -191,6 +191,8 @@
 - While questions are open, a title, a contact line or a language is saved without making the student file, which nobody is
   given before the last answer: on our test machine the page of a 77-page document is back in 0.3 to 0.8 seconds, where it
   took 1.6 to 1.9. The draft has the change at once.
+- A contact line such as `compliance@example.edu` no longer fails a structure check. The check looks for claims in the words
+  that the app adds to a page, and read the person's address and the words of a transcriber's note as such.
 - A finished document's page no longer waits for the student file after a new title, contact line, language or read-through.
   On our test machine, with a connection's round trip of 100 ms, the page of a 77-page document is back in 0.5 to 1.4
   seconds, where it took 1.6 to 3.8. The file is made as soon as that page is sent, and also once the last question is
