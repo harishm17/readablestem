@@ -20,7 +20,7 @@ left in stored results are explained where they are still read.
 | `release(pdf_bytes=None)` | drops one cached document (or all); call it in a `finally` when a job finishes |
 | `heading_levels(elements) -> dict[id, level]` | raw outline level per heading (before repair) |
 | `page_glyphs(page) -> list[Glyph]` | every visible character of an open page with its box (display space), span color and size, and its face's weight, slant and pitch, for the text pass |
-| `page_paint(page) -> (list[Strike], list[Highlight])` | thin horizontal rules and bars, and StrikeOut annotation quads, of an open page, with its Highlight annotation quads and filled rectangles within 36 × 600 pt (display space), from one read of its drawings, for the text pass |
+| `page_paint(page, drawn=True) -> (list[Strike], list[Highlight])` | thin horizontal rules and bars, and StrikeOut annotation quads, of an open page, with its Highlight annotation quads and filled rectangles within 36 × 600 pt (display space), from one read of its drawings, for the text pass (`drawn=False`, for a page with no character: the annotations only) |
 | `check_page(pdf_bytes, page) -> CheckPage \| None` | the text lines and glyphs a page's reading is held against (`page_reader_layer_check`) |
 | `heading_step.heading_fixes(elements) -> list[Fix]` | one `HeadingFix` per heading, outline repaired, with checks and confidence |
 | `text_pass.apply(pdf_bytes, elements, *, pages, layout_lang, chosen_lang) -> TextPassResult` | the elements with links, struck runs and passage languages, the count of colored passages, the document language and its source, and the pass's notices (see "The text pass") |
