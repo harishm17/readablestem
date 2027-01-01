@@ -230,6 +230,8 @@ def combined_file(
     with drawing.turn(session):
         if page is None:
             made["html"] = page = combined_html(session, kept)[0].encode("utf-8")
+            if len(page) > export_store.MAX_BYTES:  # it will not be kept: nothing to wait for
+                held.close()
         if file_type != "html":
             made[file_type] = make(page.decode("utf-8"), title)
     for kind, data in made.items():
