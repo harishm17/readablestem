@@ -27,7 +27,8 @@ from readablestem.web.page_images import RenderCache
 
 KEEP_BYTES = 64 * 1024 * 1024  # one document of 150 pages, or eight of 20
 KEEP_S = 5 * 60  # as the draft (`web.drafts`)
-ITEM_BYTES = 7_500  # an element or a fix in memory, measured on documents of 20 to 156 pages
+# In memory, measured: an element or a fix on documents of 20 to 156 pages, and a cell of a table.
+ITEM_BYTES, CELL_BYTES = 7_500, 2_000
 LISTS = (("elements", Element), ("fixes", Fix))
 
 
@@ -55,9 +56,13 @@ class Stored(dict[str, Any]):
 class _Kept:
     def __init__(self, result: DocumentResult) -> None:
         self.result = result
+        grids = [f.table.grid for f in result.fixes if f.table is not None]
+        grids += [grid for f in result.fixes if f.figure is not None for grid in f.figure.tables]
+        items = 1 + len(result.elements) + len(result.fixes)
+        self._bytes = ITEM_BYTES * items + CELL_BYTES * sum(len(grid.cells) for grid in grids)
 
     def __len__(self) -> int:
-        return ITEM_BYTES * (len(self.result.elements) + len(self.result.fixes))
+        return self._bytes
 
 
 CACHE = RenderCache[_Kept](KEEP_BYTES, largest=KEEP_BYTES, keep_s=KEEP_S, from_use=True)
