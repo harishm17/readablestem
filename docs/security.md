@@ -119,7 +119,7 @@ The values marked with a setting's name are in `config.py`, and the rate limits 
 | New accounts | `MAX_NEW_ACCOUNTS_PER_DAY`, and 5 an hour from one address | `web/quota.py`, `web/abuse.py` |
 | Money | `DAILY_SPEND_CAP_USD`, the open tier's pool and share, and caps for each document | `web/spend.py`, `web/worker.py` |
 | Tries again of one document | 3 | `web/states.py` |
-| Zips of several documents | 25 documents and 80 MB; 15 builds in 10 minutes | `web/bundle.py` |
+| Zips of several documents | 15 in 10 minutes; each is made and sent one document at a time | `web/abuse.py`, `web/bundle.py` |
 
 A limit on what is stored or counted is checked in the transaction that uses it, with the person's row
 locked, so two requests cannot both pass. Deleting an account does not reset the day: a keyed hash of the

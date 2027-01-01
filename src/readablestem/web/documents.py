@@ -39,7 +39,7 @@ import hashlib
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
@@ -178,18 +178,6 @@ class DocumentRow:
 def _letters(text: str) -> str:
     """A title or file name without its punctuation, spacing and case, to compare two."""
     return "".join(ch for ch in text.casefold() if ch.isalnum())
-
-
-def ready_newest_first(rows: Sequence[DocumentRow]) -> list[DocumentRow]:
-    """The finished documents with no decision open, newest first: the order "Download all"
-    (routes/bundle.py `_ready_files`) takes them in, so the ones past the zip's limit can be
-    named."""
-    ready = sorted(
-        (r for r in rows if r.status == JobStatus.DONE and not r.open_decisions), key=lambda r: r.id
-    )
-    return sorted(
-        ready, key=lambda r: r.created_at or datetime.min.replace(tzinfo=UTC), reverse=True
-    )
 
 
 @dataclass

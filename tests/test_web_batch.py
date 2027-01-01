@@ -197,6 +197,77 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
         assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
+def test_a_zip_holds_every_ready_document_in_every_file_type(web, monkeypatch):
+    """A person may keep 40 documents. Word stopped after the 10th and the others after the 25th,
+    also in "Download everything", which the page that deletes the account offers."""
+    import io
+    import zipfile
+    from types import SimpleNamespace
+
+    from readablestem.pipeline import export_docx
+
+    word = SimpleNamespace(data=b"word", not_word=[])
+    monkeypatch.setattr(export_docx, "export_docx", lambda html, *, title: word)
+    web.converter.output = ready_output()
+    url = batch_url(send(web.alice, {f"n{n}.pdf": make_pdf(1, f"n{n}") for n in range(26)}))
+    run_all(web)
+    assert "Download 26 documents" in text_of(web.alice.get(url).text)
+    for address, endings in (
+        (f"{url}/download", (".html", ".csv")),
+        ("/account/export", (".html", ".docx", ".epub", ".csv")),
+    ):
+        with zipfile.ZipFile(io.BytesIO(web.alice.get(address).content)) as archive:
+            assert archive.testzip() is None
+            held = [sum(n.endswith(ending) for n in archive.namelist()) for ending in endings]
+            assert held == [26] * len(endings)
+            assert "Not included" not in archive.read("contents.txt").decode()
+
+
+def test_a_zip_says_what_was_deleted_while_it_was_made(web, monkeypatch):
+    """A document deleted meanwhile is counted in the zip. With the account deleted the download
+    breaks off: it ended as a whole zip of the first documents, which nobody could know."""
+    import io
+    import zipfile
+    from types import SimpleNamespace
+
+    from readablestem.pipeline import export_docx
+
+    meanwhile, calls = {}, []
+
+    def word(html, *, title):
+        calls.append(title)
+        if len(calls) in meanwhile:
+            meanwhile[len(calls)]()
+        return SimpleNamespace(data=b"word", not_word=[])
+
+    monkeypatch.setattr(export_docx, "export_docx", word)
+    web.converter.output = ready_output()
+    send(web.alice, {f"n{n}.pdf": make_pdf(1, f"n{n}") for n in range(3)})
+    run_all(web)
+    other = web.client()  # another tab
+    login(other, ALICE)
+
+    def delete(url):
+        answer = other.post(url, data={"csrf_token": token(other, "/account"), "confirm": "yes"})
+        assert answer.status_code == 303
+
+    with session_scope(web.ctx.factory) as session:
+        last = session.scalars(select(Job.id).order_by(Job.created_at, Job.id)).first()
+    meanwhile[1] = lambda: delete(f"/jobs/{last}/delete")
+    with zipfile.ZipFile(io.BytesIO(web.alice.get("/account/export").content)) as archive:
+        assert sum(name.endswith(".html") for name in archive.namelist()) == 2
+        assert "Not included: 1 document deleted" in archive.read("contents.txt").decode()
+
+    calls.clear()
+    send(web.alice, {f"m{n}.pdf": make_pdf(1, f"m{n}") for n in range(2)})  # no Word files yet
+    run_all(web)
+    meanwhile.clear()
+    meanwhile[2] = lambda: delete("/account/delete")
+    begun = web.alice.get("/account/export")
+    assert begun.status_code == 200
+    assert not zipfile.is_zipfile(io.BytesIO(begun.content))
+
+
 # --------------------------------------------------------------------------- one state table
 
 

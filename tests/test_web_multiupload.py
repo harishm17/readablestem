@@ -374,21 +374,6 @@ def test_a_course_zip_holds_only_that_courses_documents(web):
     assert "physics-1-documents.zip" in disposition
 
 
-def test_the_zip_is_bounded(monkeypatch):
-    from readablestem.web import bundle
-
-    monkeypatch.setattr(bundle, "MAX_DOCUMENTS", 2)
-    made = bundle.build([(f"T{n}", f"t{n}.html", "<html></html>") for n in range(5)])
-    assert len(made.included) == 2 and made.left_out_size == 3
-    archive = zipfile.ZipFile(io.BytesIO(made.data))
-    assert archive.namelist() == ["t0.html", "t1.html", "contents.txt"]
-    assert "3 more documents" in archive.read("contents.txt").decode()
-    monkeypatch.setattr(bundle, "MAX_DOCUMENTS", 25)
-    monkeypatch.setattr(bundle, "MAX_BYTES", 20)
-    made = bundle.build([("A", "a.html", "x" * 15), ("B", "b.html", "y" * 15)])
-    assert [n for _, n in made.included] == ["a.html"] and made.left_out_size == 1
-
-
 def test_every_file_after_the_first_counts_for_the_rate_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
     monkeypatch.setattr(access, "INVITED_UPLOADS_PER_WINDOW", 3)

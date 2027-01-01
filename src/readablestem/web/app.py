@@ -61,7 +61,6 @@ from readablestem.web import (
 from readablestem.web.assets import CachedStaticFiles, static_url
 from readablestem.web.auth import make_oauth, seed_admins
 from readablestem.web.auth import router as auth_router
-from readablestem.web.bundle import limit as zip_limit
 from readablestem.web.database import prepare_database
 from readablestem.web.dates import format_day, format_when, time_tag
 from readablestem.web.db import make_engine, make_sessionmaker
@@ -258,7 +257,6 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
     env.filters["utc"] = _utc
     env.filters["utc_short"] = _utc_short
     env.filters["day"] = format_day
-    env.globals["zip_limit"] = zip_limit  # ty: ignore[invalid-assignment]
     env.globals["allowance"] = _allowance  # ty: ignore[invalid-assignment]
     env.globals["pages_today"] = _pages_today  # ty: ignore[invalid-assignment]
     env.globals["strings"] = strings  # ty: ignore[invalid-assignment]
