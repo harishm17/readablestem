@@ -786,9 +786,10 @@ launch-check` compares its numbers with the settings.
 converted document". Every page is `no-store`, except a public page for a signed-out visitor
 (`public_page` in `web/routes/pages.py`), which the browser may keep and has to ask about each time;
 only its Back button shows the kept page at once. The terms, the status page and the sign-in page
-are not kept. Static files carry a hash of their content in
-the name and are kept for a year (`web/assets.py`), so a changed file reaches everybody with the
-next page. Write no inline script or style: the policy blocks it.
+are `no-store`, so Back asks for them again, except in Chrome, which shows a page it has just left
+whatever the header says. Static files carry a hash of their content in the name and are kept for a
+year (`web/assets.py`), so a changed file reaches everybody with the next page. Write no inline
+script or style: the policy blocks it.
 
 ## Accessibility of the app itself
 
