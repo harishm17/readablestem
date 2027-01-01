@@ -180,6 +180,9 @@
 - The job page opens sooner after an answer or a draft while questions are open (100 pages: 1.8 to 0.4 s on the server).
   It made the student file only to list its structure checks. It now lists those of the last file made, says that they
   are from before the latest changes, and has a link that runs them now. It also opens when that file cannot be made.
+- While questions are open, a title, a contact line or a language is saved without making the student file, which nobody is
+  given before the last answer: on our test machine the page of a 77-page document is back in 0.3 to 0.8 seconds, where it
+  took 1.6 to 1.9. The draft has the change at once, and a finished document's file is made with it on the spot, as before.
 - Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such
@@ -261,9 +264,6 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
-- While questions are open, a title, a contact line or a language is saved without making the student file, which nobody is
-  given before the last answer: on our test machine the page of a 77-page document is back in 0.3 to 0.8 seconds, where it
-  took 1.6 to 1.9. The draft has the change at once, and a finished document's file is made with it on the spot, as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
