@@ -261,6 +261,10 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
+- After an answer in the review of a long document, the next question comes sooner, and so it does after Undo: with a
+  connection's round trip of 100 ms, in about 0.5 seconds at 77 pages, where it took 0.65, and in 0.9 at 156 pages, where
+  it took 1.3. The server works half as long for it, so several people who answer at once wait less for each other. What an
+  answer stores and what the pages show are the same as before. Short documents were quick already and stay so.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

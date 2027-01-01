@@ -25,7 +25,7 @@ from readablestem.web.page_images import RenderCache
 # called by `ops.retention.delete_jobs`).
 CACHE_BYTES = 16 * 1024 * 1024
 KEEP_S = 10 * 60
-CACHE = RenderCache(CACHE_BYTES, keep_s=KEEP_S)
+CACHE = RenderCache[bytes](CACHE_BYTES, keep_s=KEEP_S)
 
 
 def build_transcript(

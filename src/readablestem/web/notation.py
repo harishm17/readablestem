@@ -434,7 +434,7 @@ def _views(found: list[notation_suggest.Suggestion]) -> list[SuggestionView]:
 # looked up only for the documents of a course the route has checked, leaves `KEEP_S` after it was
 # last asked for, and at once when the document is deleted in this process (`forget_job`).
 KEEP_S = 10 * 60
-USED = RenderCache(1024 * 1024, keep_s=KEEP_S, from_use=True)  # 1 to 10 KB for a document
+USED = RenderCache[bytes](1024 * 1024, keep_s=KEEP_S, from_use=True)  # 1 to 10 KB for a document
 # `result_version` is a review write and `output_version` any other new file of the document. The
 # last two are for the file made again, which can change the result and neither count.
 _MADE_FROM = (

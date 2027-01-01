@@ -40,7 +40,6 @@ from readablestem.core.types import (
 from readablestem.pipeline import checked_words, page_type, table_math
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.pdf_pages import CROP_PAD
-from readablestem.pipeline.speech import refresh_readings
 from readablestem.web import (
     events,
     listen,
@@ -49,6 +48,7 @@ from readablestem.web import (
     outcomes,
     output,
     queue,
+    read_results,
     shares,
     strings,
 )
@@ -1189,9 +1189,7 @@ def _load_result(request: Request, job_id: str, user: CurrentUser) -> DocumentRe
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, REVIEW)
         require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
-        refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
-    return result
+        return read_results.to_show(job)
 
 
 def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
@@ -1205,8 +1203,7 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         # No summary: the review screens count from the result they just read, and only the
         # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)
-        result = DocumentResult.model_validate(job.result_json or {})
-        refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
+        result = read_results.to_show(job)
         crops = crop_sizes(session, job.id)
         version = job.result_version or 0
     return view, result, crops, version
@@ -1520,7 +1517,8 @@ def write_review(
             session.add_all(_review_edit(job.id, user, c, written) for c in changes)
         elif changes is not None:
             store_change(request, job, result, changes)
-        return result, job.id
+    read_results.keep_written(job)
+    return result, job.id
 
 
 # The fields of an item's form (`web.review.apply_review` says what each kind takes).
@@ -1921,6 +1919,7 @@ def undo(
                 reversed_edits=edits,
             )
             session.add_all(_review_edit(job.id, user, c, written) for c in changes)
+        read_results.keep_written(job)
     except ReviewStale as exc:
         log_event(logger, "review_stale", job_id=job_id)
         flash(

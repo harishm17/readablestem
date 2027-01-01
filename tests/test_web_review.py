@@ -306,6 +306,7 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
 
 def test_figure_needs_alt_text_or_decorative(web):
     from readablestem.web.db import Job
+    from readablestem.web.review import bump_result_version
 
     before = settled(web)
     response = post(web, "p1-e4", action="edit", alt="")
@@ -321,6 +322,7 @@ def test_figure_needs_alt_text_or_decorative(web):
         assert fix is not None and fix.figure is not None
         fix.figure.alt = ""
         job.result_json = data.model_dump(mode="json", exclude={"html"})
+        bump_result_version(job)  # as every write does
     assert 'value="accept"' not in card(web, "p1-e4")
     response = post(web, "p1-e4", action="accept")
     assert response.status_code == 422
