@@ -29,7 +29,7 @@ dependencies = [
     "py3langid>=0.4.0",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
-    "pymupdf==1.28.2",
+    "pymupdf==2.3",
     "python-multipart>=0.0.32",
     "sqlalchemy>=2.1.4",
     "structlog>=26.1.0",
