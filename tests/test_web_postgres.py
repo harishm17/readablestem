@@ -358,6 +358,7 @@ def test_two_combined_files_that_are_ready_together_are_both_sent(pg_url, tmp_pa
 
     monkeypatch.setattr(export_store, "put", put_together)
     monkeypatch.setattr(exports, "make_file", lambda file_type, html, title: b"made")
+    monkeypatch.setattr(exports.export_docx, "available", lambda: True)  # needs no pandoc here
     with env.running() as browser:
         env.allow(ALICE)
         login(browser, ALICE)
