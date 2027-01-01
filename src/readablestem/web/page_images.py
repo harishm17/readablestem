@@ -2,7 +2,8 @@
 
 The review screen shows each page of the PDF with the fixes marked on it, and a wider
 crop around an equation for the side-by-side compare. Both are rendered here when the
-browser asks, from the job's own upload, and never stored on disk: the route answers with
+browser asks (an answer asks for the next question's crop itself, `split.next_picture`), from
+the job's own upload, and never stored on disk: the route answers with
 `Cache-Control: private, no-store` (like the crops). The web process keeps the pictures
 it just made in a small memory cache (`RenderCache`), so a page asked for again, or the
 review screen opened a second time, does not start MuPDF again (F-284). The cache holds at
@@ -24,7 +25,9 @@ burst of image requests cannot park threads each holding a copy of a large PDF:
   hundred requests does;
 - at most `MAX_CONCURRENT_RENDERS` children run at once per instance; a request waits
   at most `SLOT_WAIT_S` for one (`RenderBusy`, 503). With the per-user cap, one user can
-  keep at most four threads waiting.
+  keep at most four threads waiting. A picture of the routes takes its place among them only
+  while it is drawn (`person_slot`), so one in memory, or a request that waits for a drawing
+  already begun, holds up nobody else.
 
 A picture asked for while it is being drawn is not drawn twice: the second one waits for the first,
 `SLOT_WAIT_S` at most.
@@ -96,19 +99,35 @@ class RenderGate:
         self._users: dict[str, int] = {}
         self._lock = threading.Lock()
 
+    def left(self, user_id: str) -> int:
+        """How many more renders this user may begin now."""
+        with self._lock:
+            return self.per_user - self._users.get(user_id, 0)
+
     @contextmanager
     def slot(self, user_id: str) -> Generator[None]:
+        with self.person(user_id), self.place():
+            yield
+
+    @contextmanager
+    def place(self) -> Generator[None]:
+        """One of the instance's `total`."""
+        if not self._slots.acquire(timeout=self.wait_s):
+            raise RenderBusy()
+        try:
+            yield
+        finally:
+            self._slots.release()
+
+    @contextmanager
+    def person(self, user_id: str) -> Generator[None]:
+        """One of the user's `per_user`."""
         with self._lock:
             if self._users.get(user_id, 0) >= self.per_user:
                 raise RenderLimited()
             self._users[user_id] = self._users.get(user_id, 0) + 1
         try:
-            if not self._slots.acquire(timeout=self.wait_s):
-                raise RenderBusy()
-            try:
-                yield
-            finally:
-                self._slots.release()
+            yield
         finally:
             with self._lock:
                 left = self._users.get(user_id, 1) - 1
@@ -254,6 +273,21 @@ def render_slot(user_id: str) -> AbstractContextManager[None]:
     return GATE.slot(user_id)
 
 
+def person_slot(user_id: str) -> AbstractContextManager[None]:
+    """Hold only the user's own share of the slots, for a picture that may be in memory already:
+    `render_region` takes the instance's when it has to load the PDF. Entering it raises
+    RenderLimited."""
+    return GATE.person(user_id)
+
+
+PAGE_ASKS_FOR = 2  # the page and the item's region
+
+
+def room_for_early(user_id: str) -> bool:
+    """Would a picture drawn before anybody asks leave this user the slots for the next page's?"""
+    return GATE.left(user_id) > PAGE_ASKS_FOR
+
+
 def _child(
     args: list[str], data: bytes, timeout_s: float, *, most: int = sandbox.MAX_CONFINED_OUTPUT
 ) -> bytes:
@@ -301,11 +335,12 @@ def render_region(
 
     `cache_as=(job_id, upload_id)` is what the web routes pass: the picture is looked up
     in, and kept in, `CACHE` under the exact arguments of the render. `upload_id` names the
-    upload row, which is never rewritten (a different upload is a different row), so a hit
-    is always the picture of this upload. `pdf` may then be a function that loads the PDF,
-    called only on a miss: a repeat loads nothing. Of several asking for one picture at once,
-    one draws it and the others wait for it, `SLOT_WAIT_S` at most: then they draw it too, so a
-    page that hangs costs each of them little more than its own time limit."""
+    upload row, which is never rewritten (a different upload is a different row), so a hit is always
+    the picture of this upload. `pdf` may then be a function that loads the PDF, called only on a
+    miss, with one of the instance's slots taken here (the caller holds a `person_slot`): a repeat
+    loads nothing and waits for no slot. Of several asking for one picture at once, one draws it and
+    the others wait for it, `SLOT_WAIT_S` at most: then they draw it too, so a page that hangs costs
+    each of them little more than its own time limit."""
     args = ["render", str(page), f"{zoom:.4f}", str(max_side)]
     if clip is not None:
         args += ["--clip", _numbers(clip)]
@@ -336,7 +371,11 @@ def render_region(
 
 
 def _drawn(args: list[str], pdf: bytes | Callable[[], bytes]) -> bytes:
-    png = _child(args, pdf if isinstance(pdf, bytes) else pdf(), RENDER_TIMEOUT_S)
+    if isinstance(pdf, bytes):
+        png = _child(args, pdf, RENDER_TIMEOUT_S)
+    else:
+        with GATE.place():
+            png = _child(args, pdf(), RENDER_TIMEOUT_S)
     if not png.startswith(PNG_MAGIC):
         raise RenderFailed()
     return png

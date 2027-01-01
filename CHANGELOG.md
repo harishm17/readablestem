@@ -177,6 +177,10 @@
   connection's round trip of 100 ms, in about 0.5 seconds at 77 pages, where it took 0.65, and in 0.9 at 156 pages, where
   it took 1.3. The server works half as long for it, so several people who answer at once wait less for each other. What an
   answer stores and what the pages show are the same as before. Short documents were quick already and stay so.
+- After an answer, the next question's picture from the PDF comes sooner in Chrome and Edge: in a document of 5 pages, with a
+  connection's round trip of 100 ms, in about 0.55 seconds, where it took 0.73, and on a slow line (1.5 Mbit/s) in 0.7 to
+  1.3, where it took 2.1. The server starts on it when the answer is stored, not when the browser asks. When several people
+  answer at once, a picture that is ready no longer waits for the drawings of others.
 - Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
   page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
   headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels

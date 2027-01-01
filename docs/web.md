@@ -610,8 +610,13 @@ mark, so the newer text is still shown before it is replaced.
 Page pictures are drawn when asked for, by a child process, from the stored upload
 (`web/page_images.py`). Nothing is stored on disk or in the browser; the web process keeps recent
 ones in memory behind the access check. There are limits on drawings at once for a person and for
-the server, taken before the PDF is loaded, so many requests cannot fill the memory. If a picture
+the server, taken before the PDF is loaded, so many requests cannot fill the memory. A picture in
+memory, or a request that waits for the same picture, takes none of the server's. If a picture
 fails the decision still works.
+
+An answer leads to the next question, so the server starts on that question's picture as soon as the
+answer is sent (`next_picture` in `routes/split.py`), two trips before the browser asks for it. It
+does not while earlier pictures of that person are still being drawn.
 
 One child process that has already started waits for the next question about a PDF
 (`web/probe_child.py`), because starting is most of the time. It answers one question and ends; it

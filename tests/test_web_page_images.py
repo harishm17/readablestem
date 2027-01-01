@@ -23,7 +23,7 @@ import pytest
 from sqlalchemy import select
 
 from fixtures.web.review_doc import PAGE, review_output, review_pdf
-from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, upload
+from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, token, upload
 from readablestem.ops import retention
 from readablestem.web import page_images, pdf_probe
 from readablestem.web.db import User, session_scope
@@ -86,6 +86,8 @@ def test_a_busy_instance_answers_503_instead_of_queueing_renders(web, monkeypatc
     assert response.status_code == 503
     assert response.headers["retry-after"] == "5"
     assert web.browser.get(f"/jobs/{web.job_id}/pages/1.png").status_code == 200
+    with gate.slot("someone-else"):  # one in memory needs none
+        assert web.browser.get(f"/jobs/{web.job_id}/pages/1.png").status_code == 200
 
 
 # --------------------------------------------------------------------------- the child
@@ -214,6 +216,20 @@ def test_a_picture_asked_for_again_is_not_drawn_again_and_goes_with_its_job(web,
     # A render that was still running when the job went keeps nothing either.
     page_images.CACHE.put(web.job_id, "upload", ("render", "0"), first[0].content)
     assert page_images.CACHE.size() == (0, 0)
+
+
+def test_an_answer_has_the_picture_of_the_next_question_drawn(web, monkeypatch):
+    monkeypatch.setattr(page_images, "CACHE", page_images.RenderCache(page_images.CACHE_BYTES))
+    review = f"/jobs/{web.job_id}/review"
+    # a figure (p1-e6) shows its stored picture
+    for item, following, kept in (("p1-e2", "p1-e6", 0), ("p1-e6", "p1-e3", 1)):
+        data = {"csrf_token": token(web.browser), "action": "accept"}
+        answer = web.browser.post(f"{review}/{item}", data=data, follow_redirects=False)
+        assert answer.headers["location"].startswith(f"{review}?item={following}")
+        assert page_images.CACHE.size()[0] == kept
+    shown = web.browser.get(f"/jobs/{web.job_id}/regions/p1-e3.png")
+    assert shown.status_code == 200
+    assert page_images.CACHE.size()[0] == 1  # the page asks for that very picture
 
 
 def test_a_region_that_cannot_be_drawn_costs_no_other_region_its_picture(monkeypatch, tmp_path):
