@@ -89,12 +89,16 @@ def test_hidden_labels_stay_hidden_with_properties_canvas_keeps():
     html = (
         "<html><head><style>.visually-hidden { position: absolute; width: 1px; height: 1px;"
         " overflow: hidden; clip-path: inset(50%); white-space: nowrap; }</style></head>"
-        '<body><main><p>Eq <span class="visually-hidden readablestem">Equation </span>2.4</p>'
+        '<body><main><p><b style="width: 1em">a</b><b style="width: 2em">b</b><span>In</span>'
+        'Eq <span class="visually-hidden readablestem">Equation </span>2.4</p>'
         "</main></body></html>"
     )
     made = export_canvas(html, title="t", folder=FOLDER, course_number=COURSE)
     for text in (made.index_html, made.page_html or ""):
-        span = cs.parse(text).find_all("span")[0]
+        page = cs.parse(text)
+        assert [b.attrs["style"] for b in page.find_all("b")] == ["width:1em;", "width:2em;"]
+        plain, span = page.find_all("span")
+        assert "style" not in plain.attrs
         assert "screenreader-only" in span.attrs["class"]
         style = cs.clean_style(span.attrs["style"])
         assert "clip: rect(0,0,0,0)" in style and "position: absolute" in style
@@ -133,7 +137,8 @@ def test_the_page_keeps_what_a_reader_needs(made):
     got = cs.content(cs.sanitize(cs.parse(export.page_html or "")))
     # every image, with its alt text (an empty alt stays empty), at an address Canvas keeps
     assert [alt for _, alt in got.images] == [alt for _, alt in source.images]
-    assert all(src.startswith(BASE + "images/image-") for src, _ in got.images)
+    in_zip = cs.content(cs.parse(export.index_html)).images
+    assert [src for src, _ in got.images] == [BASE + src for src, _ in in_zip]
     # every equation, as the same MathML
     assert len(source.math) == len(got.math)
     assert [strip_style(m) for m in got.math] == [strip_style(m) for m in source.math]
