@@ -82,7 +82,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cache
-from html import unescape
+from html import parser, unescape
 from html.parser import HTMLParser
 from importlib import resources
 from itertools import pairwise
@@ -347,6 +347,8 @@ _MARKUP = re.compile(
     r")?+)?+"
 )
 _ATTRIBUTE = re.compile(r' ([a-z][a-z0-9:-]*+)(="([^"]*+)")?+')
+# How `HTMLParser` reads the references in a value: from Python 3.13 on not as in a text.
+_unescape_value = getattr(parser, "_unescape_attrvalue", unescape)
 _DOCTYPE = "<!doctype html>"
 # What `HTMLParser` does not read as the elements around it.
 _RAW_TEXT = frozenset(
@@ -384,7 +386,7 @@ def _read_plain(html: str, readers: Sequence[HTMLParser]) -> bool:
                 handle(tag)
         else:
             attrs = [
-                (name, unescape(value) if given else None)
+                (name, _unescape_value(value) if given else None)
                 for name, given, value in (_ATTRIBUTE.findall(written) if written else ())
             ]
             if void:

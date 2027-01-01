@@ -170,7 +170,8 @@ def test_no_search_reads_the_embedded_pictures_and_none_hides_a_character(monkey
     html = render_html(
         title="T", lang="en", elements=elements, fixes=fixes, crops={figure.id: crop}
     )
-    checks = static_checks(html)
+    # Not as ours are written, so that `HTMLParser` reads it and is counted.
+    checks = static_checks(html.replace("<main", "<main ", 1))
     pictures = re.findall(r'<img src="data:image/\w+;base64,([^"]+)"', html)
     assert pictures and all(base64.b64decode(p, validate=True) for p in pictures)
     assert searched < len(html) / 2
