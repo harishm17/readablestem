@@ -13,7 +13,7 @@
       <form class="canvas-download" method="get" action="/jobs/{{ job.id }}/download/canvas">
         <div class="field">
           <label for="canvas-course">Canvas course number</label>
-          <p class="hint" id="canvas-course-hint">The number after /courses/ in the address of your course. A Canvas page holds about 500 KB, often 30 to 40 pages of a PDF. A longer document gets no page to paste.</p>
+          <p class="hint" id="canvas-course-hint">The number after /courses/ in the address of your course. A Canvas page holds about 500 KB, often 30 to 40 PDF pages; a longer document gets no page to paste.</p>
           <input type="text" id="canvas-course" name="course" class="input-short" inputmode="numeric"
                  pattern="[0-9]{1,20}" maxlength="20" autocomplete="off" aria-describedby="canvas-course-hint">
         </div>
