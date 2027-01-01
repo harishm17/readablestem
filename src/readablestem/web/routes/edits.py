@@ -416,7 +416,7 @@ def region_preview(
     except ReviewInvalid:
         raise PageError(404, *NOT_FOUND) from None
     try:
-        with page_images.render_slot(user.id):
+        with page_images.person_slot(user.id):
             pdf, kept = _lazy_upload(request, job_id, user)
             png = render_region_crop(pdf, page, box, cache_as=kept)
     except page_images.RenderFailed as exc:

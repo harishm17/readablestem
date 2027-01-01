@@ -602,12 +602,14 @@ def resolve_page_sizes(
     own (one child process) and keeps them: they are stored in the job's result the
     first time, so the next view and its images start no child for them.
     Empty when neither is available (no slot free, the child failed): the page is then
-    shown without marks. `slot_held`: the caller already holds a render slot."""
+    shown without marks. `slot_held`: the caller already holds the user's share of the slots
+    (`page_images.person_slot`)."""
     if result.page_sizes:
         return result.page_sizes
     try:
         if slot_held:
-            sizes = page_images.page_sizes(_upload(request, job_id, user))
+            with page_images.GATE.place():
+                sizes = page_images.page_sizes(_upload(request, job_id, user))
         else:
             with page_images.render_slot(user.id):
                 sizes = page_images.page_sizes(_upload(request, job_id, user))
@@ -2350,12 +2352,12 @@ def _render_failed(job_id: str, exc: page_images.RenderFailed, what: str) -> Res
 @router.get("/jobs/{job_id}/pages/{number}.png")
 def page_image(request: Request, job_id: str, number: str, user: UserDep) -> Response:
     """One page of the job's own upload, rendered now, never stored. The render slot is
-    taken before the upload is loaded (`page_images.render_slot`)."""
+    taken before the upload is loaded (`page_images.render_region`)."""
     page_count = _owned_page_count(request, job_id, user)
     if not number.isdecimal() or not 1 <= int(number) <= max(page_count, 1):
         raise PageError(404, *NOT_FOUND)
     try:
-        with page_images.render_slot(user.id):
+        with page_images.person_slot(user.id):
             pdf, kept = _lazy_upload(request, job_id, user)
             return _png(page_images.render_page(pdf, int(number) - 1, cache_as=kept))
     except page_images.RenderFailed as exc:
@@ -2375,7 +2377,7 @@ def region_image(request: Request, job_id: str, element_id: str, user: UserDep) 
     if element is None or fix is None:
         raise PageError(404, *NOT_FOUND)
     try:
-        with page_images.render_slot(user.id):
+        with page_images.person_slot(user.id):
             # The same sizes as `PageMarks`, so the crop and the proposal under it line up.
             sizes = resolve_page_sizes(request, job_id, user, result, slot_held=True)
             pdf, kept = _lazy_upload(request, job_id, user)
@@ -2397,8 +2399,9 @@ def next_picture(
     """Draws the picture of the question an answer leads to as soon as the answer is sent. The
     browser asks for that question's page first, and for the picture after it: two trips, and the
     drawing takes about one. It is the picture's own route, so the access check and the limits
-    are the same, and it is drawn once (`page_images.render_region`). None for a group, and for
-    an item without a picture of its own."""
+    are the same, and it is drawn once (`page_images.render_region`). Left out while the person's
+    earlier pictures are still being drawn: the next page's would be refused. None for a group,
+    and for an item without a picture of its own."""
     fix = result.fix_for(key) if key else None
     element = next((e for e in result.elements if e.id == key), None)
     if result.origin != "pdf" or fix is None or element is None or not cut_from_page(element, fix):
@@ -2407,7 +2410,8 @@ def next_picture(
 
     def draw() -> None:
         with contextlib.suppress(PageError):  # deleted since, or no longer theirs to review
-            region_image(request, job_id, element_id, user)
+            if page_images.room_for_early(user.id):
+                region_image(request, job_id, element_id, user)
 
     return BackgroundTask(draw)
 
