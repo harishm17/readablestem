@@ -254,6 +254,10 @@
 - Back to a help page, a guide, or the pricing, security or offices page shows it at once in Firefox and Safari for
   somebody who is not signed in. The browser asked for the whole page again, which took a round trip to the server.
   A page opened through a link is still asked about each time, so a change shows at once.
+- For somebody who is not signed in, the demo, the guides and the help pages open sooner from a link. On a line with a
+  round trip of 100 ms a help page shows in about 0.04 seconds in Chrome and Edge, where it took 0.15, because the page is
+  fetched while the mouse rests on its link. Safari fetches it when the button goes down and gains less; Firefox does
+  neither. Nothing is fetched ahead for a signed-in person, because their pages could then be shown old.
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
