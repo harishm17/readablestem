@@ -117,6 +117,7 @@ def set_title(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         result = DocumentResult.model_validate(job.result_json or {})
+        was_current = job.file_current
         own_title = page_rules.suggested_title(result, job.filename)
         chosen = typed if typed and typed != own_title else None
         # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
@@ -148,7 +149,7 @@ def set_title(
         kind="success",
         saved=saved_form,
     )
-    return saved_page(owned_id)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- contact
@@ -175,12 +176,13 @@ def set_contact(
             flash(request, f"The contact line is {same}", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
+        was_current = job.file_current
         output.output_changed(job, output.CONTACT)
         say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     log_event(logger, "contact_set", job_id=job_id, has_contact=bool(line))
     message = f"The contact line was {'added to' if line else 'removed from'} the student file."
     flash(request, message, undo=False, kind="success")
-    return saved_page(owned_id)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- read through
@@ -234,6 +236,7 @@ def set_read_through(
         if done == (result.read_through_on is not None):
             return RedirectResponse(back, status_code=303)
         result.read_through_on = _their_day(day) if done else None
+        was_current = job.file_current
         output.output_changed(job, output.READ_THROUGH)
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         session.add(
@@ -254,7 +257,9 @@ def set_read_through(
         else "Taken back. The student page no longer says that you read it."
     )
     flash(request, said, undo=False, kind="success")
-    return RedirectResponse(back, status_code=303) if view == "review" else saved_page(owned_id)
+    if view == "review":
+        return RedirectResponse(back, status_code=303)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- keep

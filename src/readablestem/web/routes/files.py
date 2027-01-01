@@ -11,7 +11,7 @@ import contextlib
 import hashlib
 import logging
 import re
-import threading
+import time
 import unicodedata
 from collections.abc import Callable, Hashable
 from datetime import date
@@ -300,9 +300,16 @@ def current_file[T](
     raise RuntimeError("the job's row changed under a lock")
 
 
-# Of several people who finish at once, one has the file made ahead: more drawings beside each other
-# slow every answer and page of the others, for files that may not be asked for yet.
-_ahead = threading.Semaphore(1)
+# The file is not made ahead for one who finishes this soon after somebody else: more may follow,
+# and a single drawing makes the answers and pages of all of them two to three times slower.
+APART_S = 2.0
+
+
+def _follows_another(ctx: AppContext, job_id: str) -> bool:
+    """Did somebody finish another document in the last `APART_S`? Notes `job_id` for the next."""
+    now = time.monotonic()
+    (other, at), ctx.finished_last = ctx.finished_last, (job_id, now)
+    return other != job_id and now - at < APART_S
 
 
 def made_next(request: Request, job_id: str, user: CurrentUser) -> BackgroundTask:
@@ -310,39 +317,32 @@ def made_next(request: Request, job_id: str, user: CurrentUser) -> BackgroundTas
     file as soon as that page is sent, because most people ask for it next. After the page, not
     beside it: a drawing makes a page beside it take twice as long or more. Whoever asks meanwhile
     waits for this one (`_remade`), and a change that comes meanwhile leaves nothing stored
-    (`output.store_file`). One at a time in a process (`_ahead`), and only when nothing else is
-    drawn there. What is not made here is made when somebody asks."""
+    (`output.store_file`). Only when nothing else is drawn in this process, and not when several
+    people finish together (`APART_S`). What is not made here is made when somebody asks."""
     ctx = get_ctx(request)
 
     def make() -> None:
-        with (
-            contextlib.suppress(PageError, SATimeoutError, ObjectDeletedError),
-            session_scope(ctx.factory) as session,
-        ):
+        try:
+            with session_scope(ctx.factory) as session:
 
-            def asked() -> tuple[Job, output.ExportState]:
-                job = job_access(session, job_id, user, VIEW, again=True)
-                return job, output.export_state(job)
+                def asked() -> tuple[Job, output.ExportState]:
+                    job = job_access(session, job_id, user, VIEW, again=True)
+                    return job, output.export_state(job)
 
-            drawing.never_wait(session)
-            job, state = asked()
-            if job.status != JobStatus.DONE or state.draft or not _out_of_date(job):
-                return
-            try:
-                _remade(ctx, session, job, asked)
-            except (PageError, SATimeoutError, ObjectDeletedError):
-                raise
-            except Exception as exc:  # whoever asks for the file is told
-                log_exception(logger, "file_not_made_next", exc, job_id=job_id)
+                drawing.never_wait(session)
+                job, state = asked()
+                if job.status == JobStatus.DONE and not state.draft and _out_of_date(job):
+                    _remade(ctx, session, job, asked)
+        except (PageError, SATimeoutError, ObjectDeletedError):
+            return
+        except Exception as exc:  # whoever asks for the file is told
+            log_exception(logger, "file_not_made_next", exc, job_id=job_id)
 
-    def one_at_a_time() -> None:
-        if not drawing.going_on() and _ahead.acquire(blocking=False):
-            try:
-                make()
-            finally:
-                _ahead.release()
+    def unless_busy() -> None:
+        if not _follows_another(ctx, job_id) and not drawing.going_on():
+            make()
 
-    return BackgroundTask(one_at_a_time)
+    return BackgroundTask(unless_busy)
 
 
 def served_html(ctx: AppContext, session: Session, job: Job, state: output.ExportState) -> str:

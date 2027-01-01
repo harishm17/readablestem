@@ -412,11 +412,13 @@ def confirm_draft(
     return RedirectResponse(target, status_code=303)
 
 
-def saved_page(job_id: str) -> RedirectResponse:
+def saved_page(job_id: str, was_current: bool) -> RedirectResponse:
     """To the document's page after a change that is in its file. At 77 pages the person waited two
     to four seconds for the file first: now it is made once the page is sent (`job_page`), which
-    says that its structure checks are from before the change."""
-    return RedirectResponse(f"/jobs/{job_id}?checks=0", status_code=303)
+    says that its structure checks are from before the change. `was_current`: the file was up to
+    date (`Job.file_current`) until this change. Otherwise its checks are from before an answer or
+    an edit too, and could call the document fine when it is not: the page waits for the file."""
+    return RedirectResponse(f"/jobs/{job_id}{'?checks=0' if was_current else ''}", status_code=303)
 
 
 @router.post("/jobs/{job_id}/language", dependencies=[Depends(require_csrf)])
@@ -449,6 +451,7 @@ def set_language(
         from readablestem.web.review import bump_result_version, take_back_reading
 
         take_back_reading(request, result)  # `store_change`'s rule, before the file is made
+        was_current = job.file_current
         output.output_changed(job, output.LANGUAGE)
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         bump_result_version(job)  # review forms open in other tabs are now stale
@@ -461,7 +464,7 @@ def set_language(
     )
     # No fragment: the confirmation (the flash at the top) takes focus on load, as after
     # any other change; a fragment would scroll past it and keep focus on the page.
-    return saved_page(owned_id)
+    return saved_page(owned_id, was_current)
 
 
 @router.post("/jobs/{job_id}/cut-off", dependencies=[Depends(require_csrf)])

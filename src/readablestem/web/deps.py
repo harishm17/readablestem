@@ -100,6 +100,8 @@ class AppContext:
     # The last sandbox probe of this process (`web.sandbox_status`): LaTeX source needs a PASS.
     sandbox: SandboxStatus = field(default_factory=SandboxStatus)
     fixed_pages: FixedPages = field(default_factory=FixedPages)
+    # The document somebody finished or changed last in this process, and when (`files.made_next`).
+    finished_last: tuple[str, float] = ("", float("-inf"))
 
     def __post_init__(self) -> None:
         self.pieces = Pieces(room=2 * self.settings.upload_limit_bytes)
