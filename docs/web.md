@@ -294,8 +294,11 @@ wait for it. The file remembers which pages were started, so choosing the rest t
 ### Download all
 
 `web/bundle.py` puts finished documents with no open decision in one zip, with their review records.
-It is built in memory, so it has a limit on number and size; what does not fit is left out and the
-page says so. A document with open decisions is a draft and is never in a zip.
+A document with open decisions is a draft and is never in a zip. The zip is made in memory and sent as it is
+made, one document at a time, so it has no limit on number or size: it holds all the documents a person may keep
+(40). The browser therefore does not know its size beforehand. A refusal is a page as long as nothing was sent; a
+failure after that ends the connection, so the browser says that the download failed. "Download everything" on the
+account page is made the same way, in all three file types.
 
 ## Sharing
 

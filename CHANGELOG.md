@@ -231,6 +231,11 @@
   document lost its mark, also when English was only confirmed, so a screen reader read it in the English voice. A
   passage that the page reader marked now keeps its language, unless that is the language chosen. When a person types
   new words that are clearly in another language, the mark of the old words goes.
+- A zip holds every document that is ready. It stopped at 25 documents, 10 as Word files, or 80 MB, and the newest were
+  taken each time. “Download everything” did too, also on the page that deletes the account, where nothing said so
+  before the download. The zip now arrives as it is made: with 26 documents of 15 to 41 pages it begins after 3
+  seconds, where it took 37, and the server needs less memory for it. The browser no longer shows how much is left. If
+  something fails on the way, the browser says so; a zip that is not whole does not open as one.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
