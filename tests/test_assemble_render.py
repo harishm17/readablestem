@@ -258,6 +258,8 @@ def shape(mathml: str) -> list[tuple[str, str]]:
         r"v = \frac{d}{t}",
         r"{}^{14}_{6}\mathrm{C}",
         r"x = \text{" + "(" * 600 + "m}",  # no text is too much for the search for units
+        r"\mathrm{H}^{²}\mathrm{O}",  # digits that are not numbers
+        r"\mathrm{H}_{\text{²}}\mathrm{O}",
     ],
 )
 def test_sanitizer_keeps_converter_output_intact(latex):

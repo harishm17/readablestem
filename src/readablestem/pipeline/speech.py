@@ -978,7 +978,7 @@ def _mixed_number(prev: ET.Element, node: ET.Element) -> bool:
     if prev.tag != "mn" or node.tag != "mfrac" or parts != ["mn", "mn"]:
         return False
     whole, top, bottom = _text_of(prev), _text_of(node[0]), _text_of(node[1])
-    return whole.isdigit() and top.isdigit() and bottom.isdigit() and int(top) < int(bottom)
+    return whole.isdecimal() and top.isdecimal() and bottom.isdecimal() and int(top) < int(bottom)
 
 
 def _mark_preceded(root: ET.Element) -> frozenset[int]:
@@ -3718,7 +3718,7 @@ def _shells(rows: list[list[ET.Element]]) -> list[tuple[ET.Element, ET.Element |
                 continue
             n, held = _text_of(count), _text_of(node[-1])
             first, most = _SHELLS[letter]
-            if not (n.isdigit() and held.isdigit()):
+            if not (n.isdecimal() and held.isdecimal()):
                 continue
             if not (first <= int(n) <= 7 and int(held) <= most):
                 continue

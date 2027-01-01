@@ -80,6 +80,8 @@
 - A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
   words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
   said as memory, and a document class that cannot be read is named before the errors that follow from it.
+- A Word file with a raised digit typed as a character (`²`) between two element symbols in an equation converts. The
+  conversion failed. A PDF page with one was left as a picture.
 - Three more kinds of LaTeX project convert: one whose class options begin on their own line (REVTeX), one with
   `\UseRawInputEncoding`, and one with a term that ends in an emphasised colon, which failed the whole document. Bold words
   or a link that end a paragraph with a space inside keep their mark.

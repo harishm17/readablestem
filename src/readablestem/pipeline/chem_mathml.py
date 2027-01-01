@@ -151,7 +151,7 @@ def _count(node: ET.Element) -> bool:
     """A count of atoms: 2 or more. No formula writes 0 or 1, so `\\mathrm{B}_0`, `\\mathrm{H}_0`
     and `\\mathrm{C}_1` are constants, not boron, hydrogen and carbon."""
     text = _text(node)
-    return _local(node) in {"mn", "mtext"} and text.isdigit() and int(text) >= 2
+    return _local(node) in {"mn", "mtext"} and text.isdecimal() and int(text) >= 2
 
 
 def _empty(node: ET.Element) -> bool:
