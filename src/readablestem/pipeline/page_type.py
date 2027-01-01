@@ -1949,9 +1949,8 @@ def _ink_candidates(
             continue
         if rect[2] - rect[0] < STROKE_MIN_SIDE and rect[3] - rect[1] < STROKE_MIN_SIDE and filled:
             tone = _tone(d, tones)
-            for pts, _, _ in _polylines(
-                d.get("items") or ()
-            ):  # a dot is a sample of a stroke still
+            # A dot is a sample of a stroke still.
+            for pts, _, _ in _polylines(d.get("items") or ()):
                 if budget is not None:
                     budget.cut(len(pts))
                 prim = _sample_prim(pts, _box(pts), tone, index, sheet) if pts else None
