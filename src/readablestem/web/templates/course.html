@@ -96,7 +96,7 @@
   {% set zip_url = "/courses/" ~ course.id ~ "/download" %}
   <p>Download all {{ ready_documents }} converted documents in one zip:
     <a id="download-all" href="{{ zip_url }}">HTML files</a>,
-    {% if word_export|default(false) %}<a href="{{ zip_url }}?format=docx">Word files{% if ready_documents > zip_limit("docx") %} (newest {{ zip_limit("docx") }}){% endif %}</a> or {% else %}or {% endif %}<a href="{{ zip_url }}?format=epub">EPUB files</a>.</p>
+    {% if word_export|default(false) %}<a href="{{ zip_url }}?format=docx">Word files</a> or {% else %}or {% endif %}<a href="{{ zip_url }}?format=epub">EPUB files</a>.</p>
   {% endif %}
   {% else %}
   <p>No documents yet. Choose this course when you <a href="/app#upload-heading">convert a document</a>.</p>

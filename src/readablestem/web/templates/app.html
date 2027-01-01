@@ -48,19 +48,13 @@
     <details id="download-several">
       <summary>Download several at once</summary>
       <div>
-        <p>One zip holds the student pages of {% if zip_rest %}your newest {{ zip_limit("html") }}{% else %}all {{ ready_documents }}{% endif %} converted documents.
+        <p>One zip holds the student pages of all {{ ready_documents }} converted documents.
           {% if zip_held_back %}{{ zip_held_back }} that {{ "needs" if zip_held_back == 1 else "need" }} review {{ "is" if zip_held_back == 1 else "are" }} left out.{% endif %}</p>
         <ul class="actions">
           <li><a class="button-secondary" id="download-all" href="{{ download_all_url }}">HTML files (.zip)</a></li>
-          {% if word_export|default(false) %}<li><a class="button-secondary" href="{{ download_all_url }}?format=docx">Word files (.zip){% if ready_documents > zip_limit("docx") %}, newest {{ zip_limit("docx") }}{% endif %}</a></li>{% endif %}
+          {% if word_export|default(false) %}<li><a class="button-secondary" href="{{ download_all_url }}?format=docx">Word files (.zip)</a></li>{% endif %}
           <li><a class="button-secondary" href="{{ download_all_url }}?format=epub">EPUB files (.zip)</a></li>
         </ul>
-        {% if zip_rest %}
-        <div id="zip-rest">
-          <p>Not in the zip; download {{ "it from its" if zip_rest|length == 1 else "each from its" }} own page:</p>
-          <ul>{% for row in zip_rest %}<li><a href="/jobs/{{ row.id }}">{{ row.name }}</a></li>{% endfor %}</ul>
-        </div>
-        {% endif %}
       </div>
     </details>
   </div>

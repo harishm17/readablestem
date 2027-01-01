@@ -36,7 +36,6 @@ from readablestem.source import latexml
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
     access,
-    bundle,
     documents,
     events,
     notation,
@@ -139,7 +138,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         listing = documents.documents(session, user.id, now=now, budget_closed=closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
         covered = pages_covered(ctx, session, user)
-        ready = documents.ready_newest_first(listing.rows)
         # The upload form's course choice (notation memory).
         courses = notation.list_courses(session, user.id)
         # The recorded sample document the person already has, if any.
@@ -195,10 +193,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         "uploads_per_window": access.uploads_per_window(user.access_tier),
         "upload_window_minutes": access.upload_window_minutes(),
         "upload_limit_mb": ctx.settings.upload_limit_mb,
-        "ready_documents": len(ready),
-        # What "Download all" holds: the newest `bundle.limit` ready documents (routes/bundle.py
-        # takes them in this order); the others are named on the page.
-        "zip_rest": ready[bundle.limit("html") :],
+        "ready_documents": sum(
+            1 for row in listing.rows if row.status == JobStatus.DONE and not row.open_decisions
+        ),
         "zip_held_back": sum(
             1 for row in listing.rows if row.status == JobStatus.DONE and row.open_decisions
         ),

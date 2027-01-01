@@ -197,6 +197,32 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
         assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
+def test_a_zip_holds_every_ready_document_in_every_file_type(web, monkeypatch):
+    """A person may keep 40 documents. Word stopped after the 10th and the others after the 25th,
+    also in "Download everything", which the page that deletes the account offers."""
+    import io
+    import zipfile
+    from types import SimpleNamespace
+
+    from readablestem.pipeline import export_docx
+
+    word = SimpleNamespace(data=b"word", not_word=[])
+    monkeypatch.setattr(export_docx, "export_docx", lambda html, *, title: word)
+    web.converter.output = ready_output()
+    url = batch_url(send(web.alice, {f"n{n}.pdf": make_pdf(1, f"n{n}") for n in range(26)}))
+    run_all(web)
+    assert "Download 26 documents" in text_of(web.alice.get(url).text)
+    for address, endings in (
+        (f"{url}/download", (".html", ".csv")),
+        ("/account/export", (".html", ".docx", ".epub", ".csv")),
+    ):
+        with zipfile.ZipFile(io.BytesIO(web.alice.get(address).content)) as archive:
+            assert archive.testzip() is None
+            held = [sum(n.endswith(ending) for n in archive.namelist()) for ending in endings]
+            assert held == [26] * len(endings)
+            assert "Not included" not in archive.read("contents.txt").decode()
+
+
 # --------------------------------------------------------------------------- one state table
 
 
