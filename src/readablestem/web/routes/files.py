@@ -622,7 +622,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
 
     file_type = exports.checked_format(format)
     ctx = get_ctx(request)
-    with contextlib.ExitStack() as held, session_scope(ctx.factory) as session:
+    with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER)
         require_done(job)
         kept = combine_rules.kept_parts(session, job, to_join=True)
@@ -647,7 +647,6 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 kept,
                 file_type,
                 make=lambda html, title: exports.make_file(file_type, html, title),
-                held=held,
             )
         except combine_rules.combine.CombineError as exc:
             log_event(logger, "combine_failed", code=exc.code)

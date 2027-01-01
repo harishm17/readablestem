@@ -15,6 +15,7 @@ from readablestem.ops import retention
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT
 from readablestem.web import combine as combine_rules
 from readablestem.web.db import Blob, Job, JobStatus, session_scope
+from readablestem.web.routes import exports
 from test_web_parts import choose, jobs_of, keep_big, text_of, web  # noqa: F401
 
 
@@ -159,6 +160,10 @@ def test_the_pages_are_drawn_once_for_every_file_type_and_again_after_a_change(w
         combine_rules, "combined_html", lambda *a: (drawn.append(1), real(*a))[1]
     )  # fmt: skip
     url = f"/jobs/{jobs[0].id}/combine?format="
+    make = exports.make_file
+    monkeypatch.setattr(  # the HTML is there for others while the EPUB is made from it
+        exports, "make_file", lambda *a: (web.alice.get(url + "html"), make(*a))[1]
+    )
     browsers = [web.client() for _ in range(3)]
     for browser in browsers:
         login(browser, ALICE)
@@ -179,8 +184,6 @@ def test_the_pages_are_drawn_once_for_every_file_type_and_again_after_a_change(w
 
 
 def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypatch):  # noqa: F811
-    from readablestem.web.routes import exports
-
     _, jobs = three_finished_parts(web)
     real = exports.make_file
 
