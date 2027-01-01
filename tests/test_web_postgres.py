@@ -11,6 +11,7 @@ import contextlib
 import os
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
@@ -19,17 +20,22 @@ from sqlalchemy import create_engine, event, func, select, text, update
 from sqlalchemy.engine import make_url
 
 from fixtures.web.support import (
+    ALICE,
     FakeConverter,
+    WebEnv,
     fake_client_factory,
+    login,
     make_pdf,
     make_settings,
     output_with_nul,
 )
 from readablestem.core.budget import BudgetExceeded
-from readablestem.web import db
+from readablestem.web import db, export_store
 from readablestem.web.quota import pages_used, try_consume_pages
+from readablestem.web.routes import exports
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.worker import Worker
+from test_web_combine import settled_output
 from test_web_migrations import schema_changes
 
 pytestmark = pytest.mark.postgres
@@ -335,6 +341,50 @@ def test_erasure_and_course_deletion_on_postgres(factory):
         assert session.scalar(select(db.Course.id)) is None
         assert session.scalars(notation).all() == []
         assert session.get(db.User, gone_user) is None and session.get(db.User, kept_user)
+
+
+def test_two_combined_files_that_are_ready_together_are_both_sent(pg_url, tmp_path, monkeypatch):
+    """Each is stored on the first part and then restarts the clock of every part. Stored before
+    the parts' rows were locked, each held a row that the other waited for."""
+    env = WebEnv(tmp_path, database_url=pg_url)
+    db.create_all(env.ctx.factory.kw["bind"])
+    put, both_stored = export_store.put, threading.Barrier(2)
+
+    def put_together(session, job_id, key, data) -> None:
+        put(session, job_id, key, data)
+        if "html" not in key:
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both_stored.wait(timeout=1)
+
+    monkeypatch.setattr(export_store, "put", put_together)
+    monkeypatch.setattr(exports, "make_file", lambda file_type, html, title: b"made")
+    monkeypatch.setattr(exports.export_docx, "available", lambda: True)  # needs no pandoc here
+    with env.running() as browser:
+        env.allow(ALICE)
+        login(browser, ALICE)
+        result = settled_output().result.model_dump(mode="json")
+        with db.session_scope(env.ctx.factory) as session:
+            user_id = session.scalar(select(db.User.id).where(db.User.email == ALICE))
+            jobs = [
+                db.Job(
+                    user_id=user_id,
+                    filename=f"notes (pages {n}).pdf",
+                    page_count=1,
+                    status=db.JobStatus.DONE,
+                    retain_until=db.utcnow() + timedelta(hours=1),
+                    part_group="notes",
+                    part_label=str(n),
+                    result_json=result,
+                    html="<p>x</p>",
+                )
+                for n in (1, 2)
+            ]
+            session.add_all(jobs)
+        url = f"/jobs/{jobs[0].id}/combine?format="
+        assert browser.get(url + "html").status_code == 200  # kept, so neither waits for the pages
+        with ThreadPoolExecutor(2) as pool:
+            answers = pool.map(lambda kind: browser.get(url + kind).status_code, ("epub", "docx"))
+            assert list(answers) == [200, 200]
 
 
 # --------------------------------------------------------------------------- open sign-up

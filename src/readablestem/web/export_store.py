@@ -19,8 +19,9 @@ as a count in a note (`NOTE_KIND`, the same key): the Word file's equations that
 words (`export_docx.DocxExport.not_word`). The note goes when its file goes.
 
 The file that joins the parts of one long upload ("Combine parts", `web.combine.combined_file`)
-is kept the same way on the first part, with `COMBINED` in front of its file type. It holds
-every part, so it is deleted when any part of the group is (`ops.retention.delete_jobs`).
+is kept the same way on the first part, with `COMBINED` in front of its file type, and its HTML
+with the first file of any type, since the others are made from it. They hold every part, so
+they are deleted when any part of the group is (`ops.retention.delete_jobs`).
 
 Only a finished file is kept: a build that fails (a picture the format cannot hold, pandoc
 busy or missing) stores nothing, and asks again next time. Who may download, whether the

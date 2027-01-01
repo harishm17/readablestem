@@ -40,7 +40,7 @@ from readablestem.pipeline import (
     language,
     output_chars,
 )
-from readablestem.web import drawing, export_store, ranges
+from readablestem.web import drafts, drawing, export_store, ranges
 from readablestem.web.db import Job, JobStatus, stored_crops, utcnow
 
 # A part's file name is "<name> (pages 31-59).pdf" (`web.routes.parts.part_filename`).
@@ -180,12 +180,17 @@ def combined_file(
 ) -> bytes:
     """The combined file as `file_type` ("html", or what `make(html, title)` builds), built
     once for these parts and kept like the other exports (`web.export_store`) on the first part.
+    The HTML is kept whichever type is asked for, and the others are made from it: joining and
+    drawing all the pages is most of the work of each. One request at a time makes each file type
+    of a source; the next finds it kept. One that waited as long as it may makes it itself.
     The key is the first part's version and `RENDER_VERSION`, and a digest of the title and each
     part's id, version, pages and stored result, so a new decision, a release, a part added,
     deleted or made again each build once more. It is deleted with any part of the group
-    (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise; nothing is kept
-    then."""
-    title = title_of(kept[0].job)
+    (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise."""
+    from readablestem.web import output  # as in `kept_parts`
+
+    first = kept[0].job
+    title = title_of(first)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
     parts = [
         "{}:{}:{}:{}".format(
@@ -197,22 +202,50 @@ def combined_file(
         for k in kept
     ]
     options = "|".join([*parts, contact or ""])
+    as_read = {k.job.id: output.moves(k.job) for k in kept}
 
-    def build() -> bytes:
+    def key(kind: str) -> str:
+        version = first.result_version or 0
+        return export_store.key_for(version, export_store.COMBINED + kind, "", title, options)
+
+    def keep(kind: str, data: bytes) -> None:
+        """Store it, unless a part was changed or deleted meanwhile. The rows are locked first, in
+        the order of everybody who locks several (`restart_clocks`, `delete_jobs`): a stored file
+        holds the first part's row, and two requests would each wait for the other."""
+        rows = session.execute(
+            select(Job.id, Job.status, Job.attempts, Job.result_version, Job.output_version)
+            .where(Job.id.in_(as_read))
+            .order_by(Job.id)
+            .with_for_update()
+        )
+        if {job_id: tuple(now) for job_id, *now in rows} == as_read:
+            export_store.put(session, first.id, key(kind), data)
+        session.commit()
+
+    def once(kind: str, build: Callable[[], bytes]) -> bytes:
+        found = export_store.get(session, first.id, key(kind))
+        if found is not None:
+            return found
+        with contextlib.ExitStack() as held:
+            with contextlib.suppress(drawing.NoTurn):
+                name = f"{export_store.COMBINED}{kind}-{first.part_group}"
+                held.enter_context(drafts.alone(session, name))
+            found = export_store.get(session, first.id, key(kind))
+            if found is None:
+                found = build()
+                keep(kind, found)
+        return found
+
+    def draw() -> bytes:
         with drawing.turn(session):
-            html, _ = combined_html(session, kept)
-        return html.encode("utf-8") if file_type == "html" else make(html, title)
+            return combined_html(session, kept)[0].encode("utf-8")
 
-    return export_store.get_or_build(
-        lambda: contextlib.nullcontext(session),
-        kept[0].job.id,
-        kept[0].job.result_version or 0,
-        export_store.COMBINED + file_type,
-        "",
-        title,
-        build,
-        options,
-    )
+    def convert() -> bytes:
+        page = once("html", draw)
+        with drawing.turn(session):
+            return make(page.decode("utf-8"), title)
+
+    return once(file_type, draw if file_type == "html" else convert)
 
 
 def number_part_pages(job: Job, result: DocumentResult) -> bool:
