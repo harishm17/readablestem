@@ -449,6 +449,34 @@ def test_a_formula_means_in_word_what_it_means_on_the_page():
     assert "".join(angle.itertext()) == "30\u00b0"
 
 
+def test_formulas_and_pictures_are_put_back_in_their_places():
+    """Pandoc is given numbers for the formulas and pictures with nothing drawn. The file has each
+    formula where the page has it, a caption in words, and the page's own pictures in their size."""
+    from PIL import Image
+
+    files, shown = [], ""
+    for kind, size in (("png", (96, 48)), ("jpeg", (48, 144))):
+        buffer = io.BytesIO()
+        Image.new("RGB", size, "red").save(buffer, kind, dpi=(96, 96))
+        files.append(buffer.getvalue())
+        address = f"data:image/{kind};base64,{base64.b64encode(files[-1]).decode()}"
+        shown += f'<p><img alt="{kind}" src="{address}"></p>'
+    x, y = "<math><mi>x</mi></math>", "<math><mi>y</mi></math>"
+    data = ed.export_docx(
+        f'<html lang="en"><head><title>T</title></head><body><h1>About {x}</h1>'
+        f'<p>a {y}, b <strong>{x}</strong> and {y}</p><math display="block"><mi>x</mi></math>'
+        f"<table><caption>Values of {x}</caption><tr><th>{y}</th></tr></table>{shown}</body></html>"
+    ).data
+    body = open_docx(data).element.body
+    assert ["".join(m.itertext()) for m in body.iter(f"{M}oMath")] == list("xyxyxxy")
+    assert [c.get(f"{W}val") for c in body.iter(f"{W}tblCaption")] == ["Values of x"]
+    sizes = [(int(e.get("cx")), int(e.get("cy"))) for e in body.iter(f"{WP}extent")]
+    assert sizes == [(914400, 457200), (457200, 1371600)]
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        held = [archive.read(name) for name in archive.namelist() if "/media/" in name]
+    assert sorted(held) == sorted(files)
+
+
 def test_one_equation_pandoc_cannot_write_does_not_fail_the_file():
     """F-502: a bold `"` (an instructor's edit) makes pandoc leave raw TeX in the text, and an
     empty `<math>` leaves nothing. The file is made; each such equation is words in its place

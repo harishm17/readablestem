@@ -21,17 +21,21 @@ What this module does around pandoc:
   becomes a PNG (Word cannot show WebP). A picture is given to pandoc as a file in the child's
   private folder, not as a `data:` address: pandoc holds an address as a list of characters,
   about 200 times its size, so a scanned 100-page document (a picture a page) ran the child out
-  of its heap. The language and the title are set explicitly.
-- **In pandoc.** One Lua filter (`data/export_docx.lua`, passed with `--lua-filter`) takes out
-  the page-break markers (a Word document has its own pages) and the skip link, and writes a
-  figure with no picture as paragraphs.
-- **The child.** A separate process in its own session with a minimal environment
+  of its heap. A PNG or a JPEG is given with its size and nothing drawn (`_stand_in`), and an
+  equation as the number of its formula (`_number_formulas`): both take pandoc long. The
+  language and the title are set explicitly.
+- **In pandoc.** It runs twice at the same time: for the page, and for a file that holds each
+  different formula once (`_formulas`). One Lua filter (`data/export_docx.lua`, passed with
+  `--lua-filter`) takes out the page-break markers (a Word document has its own pages) and the
+  skip link, and writes a figure with no picture as paragraphs.
+- **The child.** Each run is a separate process in its own session with a minimal environment
   (`core.childenv`: no keys, no database URL), a private temporary directory, CPU, file-size
   and heap limits, and a time limit (60 s); killed with its group when it overruns. A
   failure raises `DocxExportError` with a category code and nothing from the document.
 - **After.** The package is checked and fixed in `word/document.xml`, whatever the pandoc
-  version: every picture's alternative text is written where Word reads it (pandoc puts the
-  picture's address in the inner `descr`, which would be read aloud), a table's header row
+  version: the formulas and the pictures are put in their places, every picture's alternative
+  text is written where Word reads it (pandoc puts the picture's address in the inner `descr`,
+  which would be read aloud), a table's header row
   is marked to repeat and to be read as a header (`w:tblHeader`), a list that keeps its
   printed markers ("(A)", "3)") is a Word list that writes no number of its own
   (`_unnumber`, in `word/numbering.xml`), and the title paragraph is dropped when the first
@@ -41,14 +45,14 @@ What this module does around pandoc:
 Equations are counted: the file must hold as many `m:oMath` as the HTML had `<math>`, less the
 ones the file says it could not write. One equation pandoc cannot write as an Office equation
 (a MathML shape its TeX step refuses leaves raw TeX in the text, or nothing) does not fail the
-file: the filter tries each equation once and writes, where it cannot, the equation's reading
-and the words "This equation could not be written as a Word equation; it is complete on the
-web page" in the "Not Converted" style (`DocxExport.not_word` lists their element ids; the
-failure is said in the file, never hidden). If the count still does not add up (an equation
-lost with nothing said), or such an equation's reading is too long to write (`_READING_MAX`:
-the file would hold the sentence and nothing of the equation), the export fails
-(`DocxExportError("equations")`) rather than hand over a file that lacks an equation; the HTML
-and EPUB stay available.
+file: it is missing from the formulas that come back, and the page is written once more with, in
+its place, the equation's reading and the words "This equation could not be written as a Word
+equation; it is complete on the web page" in the "Not Converted" style (`DocxExport.not_word`
+lists their element ids; the failure is said in the file, never hidden). If the count still does
+not add up (an equation lost with nothing said), or such an equation's reading is too long to
+write (`_READING_MAX`: the file would hold the sentence and nothing of the equation), the export
+fails (`DocxExportError("equations")`) rather than hand over a file that lacks an equation; the
+HTML and EPUB stay available.
 
 What is not carried: scripts and styles (the Word styles are pandoc's), inline SVG,
 remote pictures, and the colours of the flagged boxes (the words of a flag
@@ -69,6 +73,8 @@ import signal
 import subprocess
 import tempfile
 import zipfile
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -171,16 +177,16 @@ def _limits() -> None:  # pragma: no cover - runs in the forked child, before ex
         pass
 
 
-def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -> tuple[bytes, str]:
-    """The Word file pandoc makes, and what the filter said on stderr (`_failed_keys` reads it:
-    pandoc's own warnings quote the document, so nothing else of it is kept). `pictures` are
-    written into the child's private folder under the names the page's `<img>`s carry."""
+def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -> bytes:
+    """The Word file pandoc makes (its warnings quote the document, so they are not kept).
+    `pictures` are written into the child's private folder under the names the page's `<img>`s
+    carry."""
     work = Path(tempfile.mkdtemp(prefix="readablestem-docx-"))
     try:
         work.chmod(0o700)
         for name, raw in pictures.items():
             (work / name).write_bytes(raw)
-        out, said = work / "out.docx", work / "said.txt"
+        out = work / "out.docx"
         command = [
             pandoc,
             "+RTS",
@@ -199,17 +205,16 @@ def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -
         ]
         env = child_env() | {"HOME": str(work), "TMPDIR": str(work)}
         try:
-            with said.open("wb") as stderr:
-                process = subprocess.Popen(
-                    command,
-                    env=env,
-                    cwd=work,
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.DEVNULL,
-                    stderr=stderr,  # a file, so that `_limits` bounds it too
-                    start_new_session=True,
-                    preexec_fn=_limits,
-                )
+            process = subprocess.Popen(
+                command,
+                env=env,
+                cwd=work,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                preexec_fn=_limits,
+            )
         except OSError:
             raise DocxExportError("unavailable") from None
         try:
@@ -224,7 +229,7 @@ def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -
                 process.wait(timeout=5)
         if process.returncode != 0 or not out.is_file():
             raise DocxExportError("failed")
-        return out.read_bytes(), said.read_text("utf-8", "replace")
+        return out.read_bytes()
     except OSError:
         raise DocxExportError("failed") from None
     finally:
@@ -276,13 +281,43 @@ def _pictures_to_files(root: _Node) -> dict[str, bytes]:
             continue
         if src not in names:
             try:
-                raw = base64.b64decode(re.sub(r"\s+", "", match.group("data")), validate=True)
+                raw = base64.b64decode("".join(match.group("data").split()), validate=True)
             except ValueError:
                 continue  # left as it is: pandoc says what it makes of it
             names[src] = f"picture-{len(files) + 1}.{extension}"
             files[names[src]] = raw
         img.attrs["src"] = names[src]
     return files
+
+
+# The depth and the kind of colour (grey, colour, each with transparency) of the PNGs that pandoc
+# reads with nothing drawn. It fails on one with a palette or a smaller depth.
+_EMPTY_PNGS = (b"\x08\x00", b"\x08\x02", b"\x08\x04", b"\x08\x06")
+
+
+def _stand_in(name: str, raw: bytes) -> bytes:
+    """What pandoc is given for a PNG or a JPEG: the picture with its size and resolution and
+    nothing drawn, and the file's name in it, by which `_rebuild` puts the picture in its place.
+    Pandoc would draw the whole picture to learn its size, and pack it again, slowly."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        check = zlib.crc32(kind + data).to_bytes(4)
+        return len(data).to_bytes(4) + kind + data + check
+
+    if raw.startswith(b"\x89PNG\r\n\x1a\n") and raw[24:26] in _EMPTY_PNGS:
+        at = 8
+        while raw[at + 4 : at + 8] not in (b"IDAT", b""):  # (a chunk: length, kind, data, check)
+            at += 12 + int.from_bytes(raw[at : at + 4])
+        if raw[at + 4 : at + 8]:
+            said = chunk(b"tEXt", b"name\0" + name.encode())
+            return raw[:at] + said + chunk(b"IDAT", zlib.compress(b"")) + chunk(b"IEND", b"")
+    elif raw.startswith(b"\xff\xd8"):
+        at = 2
+        while raw[at : at + 1] == b"\xff" and raw[at + 1 : at + 2] not in (b"\xda", b""):
+            at += 2 + int.from_bytes(raw[at + 2 : at + 4])  # (a segment: mark, length, data)
+        if raw[at : at + 2] == b"\xff\xda":
+            return raw[:at] + b"\xff\xd9" + name.encode()
+    return raw
 
 
 def _replace(node: _Node, replacement: list[_Node | str]) -> None:
@@ -419,31 +454,104 @@ def _normal(text: str) -> str:
 _READING_MAX = 400
 
 
-def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
-    """Wrap every `<math>` in `<span data-eq="TOKEN-N" data-reading="...">`, so the filter
-    can try each equation and write words where Word cannot hold it (`data/export_docx.lua`).
-    The reading is the equation's own characters.
-    Returns the element id of each equation (the nearest id on or above it, "" when none),
-    by N, and the N of each equation whose reading is too long to write: the file would hold
-    nothing of such an equation if Word cannot hold it."""
-    ids: list[str] = []
-    unsaid: set[int] = set()
+# ... and the sentence that says so, in a style of its own.
+NOT_WORD = "This equation could not be written as a Word equation; it is complete on the web page."
+
+
+@dataclass
+class _Equation:
+    node: _Node  # its `<math>` in the page
+    id: str  # the nearest id on or above it, "" when none
+    reading: str  # its own characters
+    number: str = ""  # of its formula (`_number_formulas`)
+
+
+def _equations(root: _Node, token: str) -> list[_Equation]:
+    """Every `<math>` of the page, in order."""
+    found: list[_Equation] = []
     for node in [n for n in root.walk() if n.tag == "math"]:
         holder: _Node | None = node
         while holder is not None and not holder.attrs.get("id"):
             holder = holder.parent
-        ids.append(holder.attrs["id"] if holder is not None else "")
-        reading = _normal(_text(node))
-        attrs = {"data-eq": f"{token}-{len(ids) - 1}"}
-        if 0 < len(reading) <= _READING_MAX:
-            attrs["data-reading"] = reading
-        elif reading:
-            unsaid.add(len(ids) - 1)
-        span = _Node("span", attrs, [node])
-        _replace(node, [span])
-        node.parent = span
+        ident = holder.attrs["id"] if holder is not None else ""
+        found.append(_Equation(node, ident, _normal(_text(node))))
         _mark_shapes(node, token)
-    return ids, unsaid
+    return found
+
+
+# Where pandoc makes more of a formula than an equation: a table's caption is also written as text,
+# a heading's words name its bookmark, and code is text only.
+_ALSO_TEXT = frozenset(["caption", "code", *(f"h{n}" for n in range(1, 7))])
+
+
+def _number_formulas(equations: list[_Equation], token: str) -> dict[str, str]:
+    """Each formula that is not like an earlier one, by a number; in the page an equation is the
+    number of its formula (but see `_ALSO_TEXT`). Pandoc reads and writes a formula slowly, so each
+    is written once, in a file of their own (`_formulas`), while the page is written beside it."""
+    numbers: dict[str, str] = {}
+    for equation in equations:
+        node = equation.node
+        node.attrs = {k: v for k, v in node.attrs.items() if k == "display"}
+        equation.number = numbers.setdefault(_write(node), f"{token}n{len(numbers)}")
+        holder = node.parent
+        while holder is not None and holder.tag not in _ALSO_TEXT:
+            holder = holder.parent
+        if holder is not None:
+            continue
+        if node.attrs.get("display") == "block":  # (it stands in a paragraph of its own)
+            node.children = [_Node("mtext", {}, [equation.number])]
+        else:  # as code: a run of its own, and quicker than a formula
+            node.tag, node.attrs = "code", {}
+            node.children = [equation.number]
+    return {number: formula for formula, number in numbers.items()}
+
+
+def _formulas(data: bytes) -> dict[str, ET.Element]:
+    """The Word equation of each formula, by its number (`_number_formulas`), from the file that
+    holds them, each after its number. One that is missing is one pandoc could not write: it left
+    raw TeX in the text, or nothing."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as source:
+            root = SafeET.fromstring(source.read("word/document.xml"))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError):
+        raise DocxExportError("invalid") from None
+    found: dict[str, ET.Element] = {}
+    number = ""
+    for element in root.iter():
+        if element.tag == f"{{{M}}}oMath":
+            found[number] = element
+        elif element.tag == f"{{{W}}}t":
+            number = element.text or ""
+    return found
+
+
+def _in_words(root: ET.Element) -> int:
+    """How often the file says that an equation is not one of Word's (in its own style: a page may
+    quote the sentence)."""
+    said = ""
+    for run in root.iter(f"{{{W}}}r"):
+        style = run.find(f"{{{W}}}rPr/{{{W}}}rStyle")
+        if style is not None and style.get(f"{{{W}}}val") == "NotConverted":
+            said += "".join(run.itertext())
+    return said.count(NOT_WORD)
+
+
+def _put_formulas(root: ET.Element, formulas: dict[str, ET.Element]) -> int:
+    """The formulas in the places that hold their numbers (`_number_formulas`): a run of code in a
+    line, an equation where one stands alone. Returns how many equations there are. (Those that are
+    alike share their elements.)"""
+    for run in root.iter(f"{{{W}}}r"):
+        said = run.find(f"{{{W}}}t")
+        formula = formulas.get(said.text or "") if said is not None else None
+        if formula is not None:
+            run.tag = f"{{{M}}}oMath"
+            run[:] = list(formula)
+    equations = list(root.iter(f"{{{M}}}oMath"))
+    for equation in equations:
+        formula = formulas.get("".join(equation.itertext()).strip())
+        if formula is not None:
+            equation[:] = list(formula)
+    return len(equations)
 
 
 # A struck-out term, as Word's bordered box says it: no edge drawn, a line across (in the order
@@ -554,13 +662,6 @@ def _shape(root: ET.Element, token: str) -> None:
         raise DocxExportError("equations")
 
 
-def _failed(said: str, token: str) -> set[int]:
-    """The equations the filter could not write as Word equations, by number (its lines on
-    stderr; anything else pandoc said quotes the document and is not read)."""
-    found = re.findall(rf"^RSFAIL {re.escape(token)}-(\d+)$", said, re.MULTILINE)
-    return {int(n) for n in found}
-
-
 # Where pandoc writes an element's id as a Word bookmark in every version we run (3.1.3 in CI,
 # 3.1.11.1 in production, 3.7 here; checked by running each with each tag): a heading, `div`,
 # `span`, `section`, `table`, `pre`, list item and picture. On any other element it drops the
@@ -634,11 +735,10 @@ def _land_links(root: _Node) -> None:
         mark = _Node("span", {"id": ident})
         inside = _first_words(node)
         if inside.tag in _INLINE:
-            before = inside.parent if inside.parent and "data-eq" in inside.parent.attrs else inside
-            assert before.parent is not None
-            siblings = before.parent.children
-            siblings.insert(siblings.index(before), mark)
-            mark.parent = before.parent
+            assert inside.parent is not None
+            siblings = inside.parent.children
+            siblings.insert(siblings.index(inside), mark)
+            mark.parent = inside.parent
         else:
             inside.children.insert(0, mark)
             mark.parent = inside
@@ -852,14 +952,10 @@ def _fit_columns(table: ET.Element) -> None:
         column.set(f"{{{W}}}w", str(round(width * spread)))
 
 
-def _fix_document(
-    xml: bytes, title: str, bookmarks: set[str], token: str
-) -> tuple[bytes, tuple[int, int, int, int, int]]:
-    """Alt text on the picture itself, header rows, the duplicate title paragraph, struck-out
-    terms, links with no target. Returns the new part and the counts (equations, pictures with
-    alt text, tables, header rows, links turned into words)."""
-    root = SafeET.fromstring(xml)
-    _all_scripts(root)
+def _fix_document(root: ET.Element, title: str, bookmarks: set[str]) -> tuple[int, int, int, int]:
+    """Alt text on the picture itself, header rows, the duplicate title paragraph, links with no
+    target. Returns the counts (pictures with alt text, tables, header rows, links turned into
+    words)."""
     pictures = 0
     for inline in root.iter(f"{{{WP}}}inline"):
         doc_pr = inline.find(f"{{{WP}}}docPr")
@@ -892,13 +988,9 @@ def _fix_document(
     body = root.find(f"{{{W}}}body")
     if body is not None:
         _drop_title_paragraph(body, title)
-    _shape(root, token)
-    for table in root.iter(f"{{{W}}}tbl"):  # (a formula without its marks has its own length)
+    for table in root.iter(f"{{{W}}}tbl"):
         _fit_columns(table)
-    equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
-    unlinked = _unlink(root, bookmarks)
-    out = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
-    return out, (equations, pictures, tables, headers, unlinked)
+    return pictures, tables, headers, _unlink(root, bookmarks)
 
 
 def _all_scripts(root: ET.Element) -> None:
@@ -907,17 +999,6 @@ def _all_scripts(root: ET.Element) -> None:
     for said in root.iter(f"{{{W}}}lang"):
         for kind in ("eastAsia", "bidi"):
             said.set(f"{{{W}}}{kind}", said.get(f"{{{W}}}val", ""))
-
-
-def _bookmarks(source: zipfile.ZipFile) -> set[str]:
-    """The names of the bookmarks in the body and the notes: a link in either may name one in
-    the other."""
-    names: set[str] = set()
-    for part in _LINK_PARTS:
-        if part in source.namelist():
-            root = SafeET.fromstring(source.read(part))
-            names.update(b.get(f"{{{W}}}name", "") for b in root.iter(f"{{{W}}}bookmarkStart"))
-    return names
 
 
 def _paragraph_text(paragraph: ET.Element) -> str:
@@ -943,57 +1024,60 @@ def _drop_title_paragraph(body: ET.Element, title: str) -> None:
         body.remove(paragraphs[0])
 
 
-def _fix_notes(xml: bytes, bookmarks: set[str], token: str) -> tuple[bytes, int, int]:
-    """The footnotes part: links with no target, struck-out terms, and the equations in it
-    (counted with the body's). Returns the new part, those equations and the
-    links turned into words."""
-    root = SafeET.fromstring(xml)
-    _all_scripts(root)
-    unlinked = _unlink(root, bookmarks)
-    _shape(root, token)
-    equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
-    return ET.tostring(root, encoding="UTF-8", xml_declaration=True), equations, unlinked
-
-
 def _rebuild(
-    data: bytes, title: str, token: str, printed_prefix: str
-) -> tuple[bytes, tuple[int, int, int, int, int]]:
+    data: bytes,
+    title: str,
+    token: str,
+    printed_prefix: str,
+    formulas: dict[str, ET.Element],
+    pictures: dict[bytes, bytes],
+) -> tuple[bytes, int, tuple[int, int, int, int, int]]:
+    """The finished file, how often it says that an equation is not one of Word's, and the counts
+    (equations, pictures with alt text, tables, header rows, links turned into words).
+    `pictures` are the page's own, by what pandoc was given for them (`_stand_in`)."""
     try:
         source = zipfile.ZipFile(io.BytesIO(data))
         names = source.namelist()
         if "word/document.xml" not in names:
             raise DocxExportError("invalid")
-        bookmarks = _bookmarks(source)
-        counts = (0, 0, 0, 0, 0)  # equations, pictures, tables, header rows, unlinked
-        in_notes = (0, 0)  # equations, unlinked
+        roots = {n: SafeET.fromstring(source.read(n)) for n in _LINK_PARTS if n in names}
+        # A link in the body or in the notes may name a bookmark of the other.
+        bookmarks = {
+            mark.get(f"{{{W}}}name", "")
+            for root in roots.values()
+            for mark in root.iter(f"{{{W}}}bookmarkStart")
+        }
         printed: set[str] = set()  # the lists that print their own markers
-        parts: dict[str, bytes] = {}
-        for name in _LINK_PARTS:
-            if name in names:
-                root = SafeET.fromstring(source.read(name))
-                printed |= _printed_lists(root, printed_prefix)
-                parts[name] = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
+        counts = (0, 0, 0, 0)
+        equations = in_words = in_notes = 0
+        for name, root in roots.items():
+            printed |= _printed_lists(root, printed_prefix)
+            _all_scripts(root)
+            in_words += _in_words(root)
+            equations += _put_formulas(root, formulas)
+            _shape(root, token)  # (a number that is left is an error there)
+            if name == "word/document.xml":
+                counts = _fix_document(root, title, bookmarks)
+            else:
+                in_notes = _unlink(root, bookmarks)
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
             for info in source.infolist():
-                content = parts.get(info.filename) or source.read(info.filename)
-                if info.filename == "word/document.xml":
-                    content, counts = _fix_document(content, title, bookmarks, token)
-                elif info.filename == "word/footnotes.xml":
-                    content, *in_notes = _fix_notes(content, bookmarks, token)
-                elif info.filename == "word/numbering.xml" and printed:
+                if info.filename in roots:
+                    root = roots[info.filename]
+                    content = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
+                else:
+                    content = source.read(info.filename)
+                    content = pictures.get(content, content)
+                if info.filename == "word/numbering.xml" and printed:
                     content = _unnumber(content, printed)
-                target.writestr(info, content)
+                packed = info.filename.endswith((".png", ".jpg"))  # (by their own format)
+                kind = zipfile.ZIP_STORED if packed else zipfile.ZIP_DEFLATED
+                target.writestr(info, content, kind)
     except (zipfile.BadZipFile, ET.ParseError, SafeET.ParseError):
         raise DocxExportError("invalid") from None
-    equations, pictures, tables, headers, unlinked = counts
-    return out.getvalue(), (
-        equations + in_notes[0],
-        pictures,
-        tables,
-        headers,
-        unlinked + in_notes[1],
-    )
+    shown, tables, headers, unlinked = counts
+    return out.getvalue(), in_words, (equations, shown, tables, headers, unlinked + in_notes)
 
 
 # --------------------------------------------------------------------------- export
@@ -1023,22 +1107,47 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
     _webp_to_png(root)
     pictures = _pictures_to_files(root)
     token = secrets.token_hex(6)
-    equation_ids, unsaid = _mark_equations(body, token)
+    equations = _equations(body, token)
     printed_prefix = f"rs{token}-printed-"
     _mark_printed_lists(body, printed_prefix)
     _land_links(body)
-    n_math = len(equation_ids)
     n_headings = sum(1 for n in body.walk() if _HEADING.match(n.tag))
-    document = (
-        f'<!doctype html><html lang="{escape(lang, quote=True)}"><head><meta charset="utf-8">'
-        f"<title>{escape(title, quote=False)}</title></head>"
-        f"<body>{''.join(_write(c) for c in body.children)}</body></html>"
-    )
-    data, said = _run_pandoc(document, lang, program, pictures)
-    data, counts = _rebuild(data, title, token, printed_prefix)
-    equations, pictures, tables, headers, unlinked = counts
-    not_word = sorted(_failed(said, token) & set(range(n_math)))
-    if equations + len(not_word) != n_math or unsaid & set(not_word):
+
+    def run(content: str, files: dict[str, bytes]) -> bytes:
+        document = (
+            f'<!doctype html><html lang="{escape(lang, quote=True)}"><head><meta charset="utf-8">'
+            f"<title>{escape(title, quote=False)}</title></head><body>{content}</body></html>"
+        )
+        return _run_pandoc(document, lang, program, files)
+
+    def page() -> bytes:
+        return run("".join(_write(c) for c in body.children), given)
+
+    given = {name: _stand_in(name, raw) for name, raw in pictures.items()}
+    numbered = _number_formulas(equations, token)
+    formulas: dict[str, ET.Element] = {}
+    if numbered:
+        each = "".join(f"<p>{number}{formula}</p>" for number, formula in numbered.items())
+        with ThreadPoolExecutor(1) as beside:
+            written = beside.submit(lambda: _formulas(run(each, {})))
+            data = page()
+            formulas = written.result()
+    else:
+        data = page()
+    not_word = [e for e in equations if e.number not in formulas]
+    if not_word:  # (rare) their words in their places, and the page once more
+        if any(len(e.reading) > _READING_MAX for e in not_word):
+            raise DocxExportError("equations")
+        for equation in not_word:
+            words = f"{equation.reading}. {NOT_WORD}" if equation.reading else NOT_WORD
+            node = equation.node
+            node.tag, node.attrs = "span", {"custom-style": "Not Converted"}
+            node.children = [words]
+        data = page()
+    originals = {given[name]: raw for name, raw in pictures.items()}
+    data, in_words, counts = _rebuild(data, title, token, printed_prefix, formulas, originals)
+    written_equations, shown, tables, headers, unlinked = counts
+    if in_words != len(not_word) or written_equations + in_words != len(equations):
         raise DocxExportError("equations")
     if output_chars.count_in_zip(data, skip=_STYLE_PARTS):
         raise DocxExportError("unreadable_character")
@@ -1046,10 +1155,10 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
         title,
         lang,
         data,
-        equations,
+        written_equations,
         n_headings,
-        pictures,
-        [equation_ids[n] for n in not_word],
+        shown,
+        [e.id for e in not_word],
         tables,
         headers,
         unlinked,

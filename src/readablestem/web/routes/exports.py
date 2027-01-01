@@ -13,9 +13,10 @@ no decision is open, as it offers the HTML file; a direct request for a draft go
 same gate as the HTML download (`web.output.check`): the draft page first, then a file named
 `-draft` that opens with the draft banner.
 
-The Word export runs pandoc as a child process (`export_docx`). At most `MAX_RUNNING` run at
-once; a request that cannot get a turn within `WAIT_S` seconds is told to try again. If pandoc
-is not installed the route is a 503 and the job page does not show the button.
+The Word export runs pandoc as a child process, and a second one beside it for the formulas
+(`export_docx`). At most `MAX_RUNNING` exports run at once; a request that cannot get a turn
+within `WAIT_S` seconds is told to try again. If pandoc is not installed the route is a 503 and
+the job page does not show the button.
 """
 
 from __future__ import annotations
