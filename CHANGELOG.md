@@ -117,6 +117,8 @@
 - In the Word file a degree sign in a formula is a degree sign. It was a raised ring on an empty place, which LibreOffice
   shows as an empty box and a screen reader can read as “composed with”. A Word file that was already downloaded or kept
   stays as it is.
+- In the Word file the name of a table whose caption has a formula says the formula in words, as the web page does. It held
+  TeX code (`a^{2}`), which a screen reader reads out. A Word file that was already downloaded or kept stays as it is.
 - The first Word file of a document is ready in about half the time: in 0.9 s instead of 1.7 s for a document of 30 pages,
   and in 2.9 s instead of 5.8 s for one of 100 pages. Its formulas are written beside its text, and its pictures go in as
   they are. What the file says and shows is the same.

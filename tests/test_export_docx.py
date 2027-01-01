@@ -462,16 +462,22 @@ def test_formulas_and_pictures_are_put_back_in_their_places():
         address = f"data:image/{kind};base64,{base64.b64encode(files[-1]).decode()}"
         shown += f'<p><img alt="{kind}" src="{address}"></p>'
     x, y = "<math><mi>x</mi></math>", "<math><mi>y</mi></math>"
+    square = "<math><msup><mi>x</mi><mn>2</mn></msup></math>"
     struck = '<math><menclose notation="horizontalstrike"><mtext> </mtext></menclose></math>'
     data = ed.export_docx(
         f'<html lang="en"><head><title>T</title></head><body><h1>About {x}</h1>'
         f"<p>a {y}, b <strong>{x}</strong> and {y}{struck}</p>"
         f'<math display="block"><mi>x</mi></math>'
-        f"<table><caption>Values of {x}</caption><tr><th>{y}</th></tr></table>{shown}</body></html>"
+        f"<table><caption>Values of {square}3</caption><tr><th>{y}</th></tr></table>"
+        f'<table aria-label="Blank, x squared"><caption><span>Blank'
+        f'<span aria-hidden="true">____</span></span>, {square}</caption>'
+        f"<tr><th>{y}</th></tr></table>{shown}</body></html>"
     ).data
     body = open_docx(data).element.body
-    assert ["".join(m.itertext()) for m in body.iter(f"{M}oMath")] == [*"xyxy", "", *"xxy"]
-    assert [c.get(f"{W}val") for c in body.iter(f"{W}tblCaption")] == ["Values of x"]
+    shown_maths = ["".join(m.itertext()) for m in body.iter(f"{M}oMath")]
+    assert shown_maths == [*"xyxy", "", "x", "x2", "y", "x2", "y"]
+    names = [c.get(f"{W}val") for c in body.iter(f"{W}tblCaption")]
+    assert names == ["Values of x23", "Blank, x squared"]  # the page's name if any, never TeX
     sizes = [(int(e.get("cx")), int(e.get("cy"))) for e in body.iter(f"{WP}extent")]
     assert sizes == [(914400, 457200), (457200, 1371600)]
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
