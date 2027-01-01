@@ -242,6 +242,10 @@
 - A file over 100 pages is converted in parts, and the parts are joined afterwards. The joined pages are now drawn once for
   HTML, Word and EPUB, not again for each: with 317 pages the EPUB after the HTML takes 3 seconds, where it took 10, and Word 13,
   where it took 20. Links pressed together wait for the same pages. The files are the same as before.
+- A file over 100 pages is converted in parts and joined afterwards. The joined file now takes its pictures from the files
+  of the parts, where each was already prepared for the page, and prepares only the others: on our test machine the first
+  joined file of 160 pages with 317 pictures comes in 3 seconds, where it took 12, and one of 317 pages in 6, where it
+  took 15. The file is the same as before, byte for byte.
 - The pages say beforehand that a long document gets no page to paste into Canvas. A Canvas page holds about 500 KB, often
   20 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
   download the zip again for a page that it cannot have.
