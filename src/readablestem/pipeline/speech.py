@@ -4278,7 +4278,7 @@ def _may_hint(root: ET.Element) -> bool:
 
 
 def _hint(node: ET.Element, intent: str) -> None:
-    """Note what the reading took `node` for."""
+    """Note what the reading took `node` for. What is noted here has a case in `_may_hint`."""
     found, source = _HINTS.get(), node.get(SOURCE) or ""
     if found is not None and source.isdigit():
         found[int(source)] = intent
