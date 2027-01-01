@@ -227,8 +227,8 @@ def privacy(request: Request) -> Response:
 
 @router.get("/terms")
 def terms(request: Request) -> Response:
-    """Not a `public_page`: the browser's Back shows a kept page without asking, and the terms
-    are never shown old."""
+    """Not a `public_page`, so Back asks for the terms again in Firefox and Safari. Chrome shows
+    a page it has just left without asking, whatever the header says."""
     ms_on = get_ctx(request).settings.ms_sign_in_enabled
     return render(request, "terms.html", {"microsoft_on": ms_on})
 
