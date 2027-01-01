@@ -80,6 +80,8 @@
 - A stopped LaTeX or Word file gives its true reason. A stray `^` was called an unclosed brace, and a Word file got the
   words for LaTeX, because the converting process passed on only the names of a class or package. Memory that ran out is
   said as memory, and a document class that cannot be read is named before the errors that follow from it.
+- A Word file with a raised digit typed as a character (`²`) between two element symbols in an equation converts. The
+  conversion failed. A PDF page with one was left as a picture.
 - Three more kinds of LaTeX project convert: one whose class options begin on their own line (REVTeX), one with
   `\UseRawInputEncoding`, and one with a term that ends in an emphasised colon, which failed the whole document. Bold words
   or a link that end a paragraph with a space inside keep their mark.
@@ -249,8 +251,6 @@
 - The first look at a converted document with many formulas is quicker: on our test machine, 77 pages with 1,284 equations
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
-- A Word file with a raised digit typed as a character (`²`) between two element symbols in an equation converts. The
-  conversion failed.
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
