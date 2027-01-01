@@ -249,6 +249,8 @@
 - The first look at a converted document with many formulas is quicker: on our test machine, 77 pages with 1,284 equations
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
+- A Word file with a raised digit typed as a character (`²`) between two element symbols in an equation converts. The
+  conversion failed.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

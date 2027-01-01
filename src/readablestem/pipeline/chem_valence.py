@@ -171,7 +171,7 @@ def _part(node: ET.Element) -> Piece | None:
     atoms = held.atoms
     if node.tag != "msup" and atoms:
         count = _text(node[1])
-        if not count.isdigit() or len(count) > 3:
+        if not count.isdecimal() or len(count) > 3:
             return None
         group = node[0].tag == "mrow" and _text(node[0]).endswith((")", "]"))
         counted = atoms if group else atoms[-1:]
