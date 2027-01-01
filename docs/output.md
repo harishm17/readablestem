@@ -228,7 +228,8 @@ answers 503.
   different formula once. Then each formula is put in its place. A PNG or JPEG picture is given to pandoc with its size and
   nothing drawn, and the Word file gets the page's own picture.
 - Afterwards the equations in the Word file are counted. One Word cannot hold is written in words with a sentence that says so.
-  If the count still differs there is no file (`DocxExportError`), rather than one with a missing equation.
+  If the count still differs, or a formula is not there as often as in the page, there is no file (`DocxExportError`), rather
+  than one with a missing or a wrong equation.
 - A table's columns are as wide as their longest words, then as their text (`_fit_columns`). LibreOffice keeps
   the widths of the file, and so does Word where a cell holds several blocks (pandoc writes such a table as fixed); equal ones
   broke words and numbers in two. A table in a list is narrower by the list's indent. A table whose words are wider than the page

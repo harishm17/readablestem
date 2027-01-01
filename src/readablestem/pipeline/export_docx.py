@@ -74,6 +74,7 @@ import subprocess
 import tempfile
 import zipfile
 import zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html import escape
@@ -297,7 +298,7 @@ _EMPTY_PNGS = (b"\x08\x00", b"\x08\x02", b"\x08\x04", b"\x08\x06")
 
 def _stand_in(name: str, raw: bytes) -> bytes:
     """What pandoc is given for a PNG or a JPEG: the picture with its size and resolution and
-    nothing drawn, and the file's name in it, by which `_rebuild` puts the picture in its place.
+    nothing drawn, and a name of its own in it, by which `_rebuild` puts the picture in its place.
     Pandoc would draw the whole picture to learn its size, and pack it again, slowly."""
 
     def chunk(kind: bytes, data: bytes) -> bytes:
@@ -464,6 +465,7 @@ class _Equation:
     id: str  # the nearest id on or above it, "" when none
     reading: str  # its own characters
     number: str = ""  # of its formula (`_number_formulas`)
+    placed: bool = False  # the page holds that number in its place
 
 
 def _equations(root: _Node, token: str) -> list[_Equation]:
@@ -492,12 +494,13 @@ def _number_formulas(equations: list[_Equation], token: str) -> dict[str, str]:
     for equation in equations:
         node = equation.node
         node.attrs = {k: v for k, v in node.attrs.items() if k == "display"}
-        equation.number = numbers.setdefault(_write(node), f"{token}n{len(numbers)}")
+        equation.number = numbers.setdefault(_write(node), f"{token}q{len(numbers)}")
         holder = node.parent
         while holder is not None and holder.tag not in _ALSO_TEXT:
             holder = holder.parent
         if holder is not None:
             continue
+        equation.placed = True
         if node.attrs.get("display") == "block":  # (it stands in a paragraph of its own)
             node.children = [_Node("mtext", {}, [equation.number])]
         else:  # as code: a run of its own, and quicker than a formula
@@ -536,20 +539,24 @@ def _in_words(root: ET.Element) -> int:
     return said.count(NOT_WORD)
 
 
-def _put_formulas(root: ET.Element, formulas: dict[str, ET.Element]) -> int:
+def _put_formulas(root: ET.Element, formulas: dict[str, ET.Element], put: Counter[str]) -> int:
     """The formulas in the places that hold their numbers (`_number_formulas`): a run of code in a
-    line, an equation where one stands alone. Returns how many equations there are. (Those that are
-    alike share their elements.)"""
+    line, an equation where one stands alone. Returns how many equations there are; `put` counts
+    each number. (Equations that are alike share their elements.)"""
     for run in root.iter(f"{{{W}}}r"):
         said = run.find(f"{{{W}}}t")
-        formula = formulas.get(said.text or "") if said is not None else None
+        number = (said.text or "") if said is not None else ""
+        formula = formulas.get(number)
         if formula is not None:
+            put[number] += 1
             run.tag = f"{{{M}}}oMath"
             run[:] = list(formula)
     equations = list(root.iter(f"{{{M}}}oMath"))
     for equation in equations:
-        formula = formulas.get("".join(equation.itertext()).strip())
+        number = "".join(equation.itertext()).strip()
+        formula = formulas.get(number)
         if formula is not None:
+            put[number] += 1
             equation[:] = list(formula)
     return len(equations)
 
@@ -1030,10 +1037,12 @@ def _rebuild(
     token: str,
     printed_prefix: str,
     formulas: dict[str, ET.Element],
+    numbers: Counter[str],
     pictures: dict[bytes, bytes],
 ) -> tuple[bytes, int, tuple[int, int, int, int, int]]:
     """The finished file, how often it says that an equation is not one of Word's, and the counts
     (equations, pictures with alt text, tables, header rows, links turned into words).
+    The file must hold the number of each formula as often as the page does (`numbers`).
     `pictures` are the page's own, by what pandoc was given for them (`_stand_in`)."""
     try:
         source = zipfile.ZipFile(io.BytesIO(data))
@@ -1050,22 +1059,27 @@ def _rebuild(
         printed: set[str] = set()  # the lists that print their own markers
         counts = (0, 0, 0, 0)
         equations = in_words = in_notes = 0
+        put: Counter[str] = Counter()
         for name, root in roots.items():
             printed |= _printed_lists(root, printed_prefix)
             _all_scripts(root)
             in_words += _in_words(root)
-            equations += _put_formulas(root, formulas)
-            _shape(root, token)  # (a number that is left is an error there)
+            equations += _put_formulas(root, formulas, put)
+            _shape(root, token)
             if name == "word/document.xml":
                 counts = _fix_document(root, title, bookmarks)
             else:
                 in_notes = _unlink(root, bookmarks)
+        if put != numbers:
+            raise DocxExportError("equations")
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
             for info in source.infolist():
                 if info.filename in roots:
                     root = roots[info.filename]
                     content = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
+                    if f"{token}q".encode() in content:  # a number left, in a description too
+                        raise DocxExportError("equations")
                 else:
                     content = source.read(info.filename)
                     content = pictures.get(content, content)
@@ -1123,7 +1137,7 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
     def page() -> bytes:
         return run("".join(_write(c) for c in body.children), given)
 
-    given = {name: _stand_in(name, raw) for name, raw in pictures.items()}
+    given = {name: _stand_in(token + name, raw) for name, raw in pictures.items()}
     numbered = _number_formulas(equations, token)
     formulas: dict[str, ET.Element] = {}
     if numbered:
@@ -1140,12 +1154,15 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
             raise DocxExportError("equations")
         for equation in not_word:
             words = f"{equation.reading}. {NOT_WORD}" if equation.reading else NOT_WORD
-            node = equation.node
+            node, equation.placed = equation.node, False
             node.tag, node.attrs = "span", {"custom-style": "Not Converted"}
             node.children = [words]
         data = page()
     originals = {given[name]: raw for name, raw in pictures.items()}
-    data, in_words, counts = _rebuild(data, title, token, printed_prefix, formulas, originals)
+    numbers = Counter(e.number for e in equations if e.placed)
+    data, in_words, counts = _rebuild(
+        data, title, token, printed_prefix, formulas, numbers, originals
+    )
     written_equations, shown, tables, headers, unlinked = counts
     if in_words != len(not_word) or written_equations + in_words != len(equations):
         raise DocxExportError("equations")

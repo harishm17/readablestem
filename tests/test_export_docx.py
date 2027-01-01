@@ -462,13 +462,15 @@ def test_formulas_and_pictures_are_put_back_in_their_places():
         address = f"data:image/{kind};base64,{base64.b64encode(files[-1]).decode()}"
         shown += f'<p><img alt="{kind}" src="{address}"></p>'
     x, y = "<math><mi>x</mi></math>", "<math><mi>y</mi></math>"
+    struck = '<math><menclose notation="horizontalstrike"><mtext> </mtext></menclose></math>'
     data = ed.export_docx(
         f'<html lang="en"><head><title>T</title></head><body><h1>About {x}</h1>'
-        f'<p>a {y}, b <strong>{x}</strong> and {y}</p><math display="block"><mi>x</mi></math>'
+        f"<p>a {y}, b <strong>{x}</strong> and {y}{struck}</p>"
+        f'<math display="block"><mi>x</mi></math>'
         f"<table><caption>Values of {x}</caption><tr><th>{y}</th></tr></table>{shown}</body></html>"
     ).data
     body = open_docx(data).element.body
-    assert ["".join(m.itertext()) for m in body.iter(f"{M}oMath")] == list("xyxyxxy")
+    assert ["".join(m.itertext()) for m in body.iter(f"{M}oMath")] == [*"xyxy", "", *"xxy"]
     assert [c.get(f"{W}val") for c in body.iter(f"{W}tblCaption")] == ["Values of x"]
     sizes = [(int(e.get("cx")), int(e.get("cy"))) for e in body.iter(f"{WP}extent")]
     assert sizes == [(914400, 457200), (457200, 1371600)]
