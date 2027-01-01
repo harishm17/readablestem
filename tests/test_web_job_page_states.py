@@ -344,7 +344,7 @@ def test_the_language_can_be_confirmed_or_changed(web, caplog):
     response = post_language(web, job_id, "fr")
     assert response.status_code == 303
     # No fragment: the confirmation at the top takes focus (a fragment kept it off).
-    assert response.headers["location"] == f"/jobs/{job_id}"
+    assert response.headers["location"] == f"/jobs/{job_id}?checks=0"
     after = stored(web, job_id)
     assert (after.lang, after.lang_source, after.notices) == ("fr", "user", [])
     job = web.job(job_id)

@@ -190,7 +190,14 @@
   are from before the latest changes, and has a link that runs them now. It also opens when that file cannot be made.
 - While questions are open, a title, a contact line or a language is saved without making the student file, which nobody is
   given before the last answer: on our test machine the page of a 77-page document is back in 0.3 to 0.8 seconds, where it
-  took 1.6 to 1.9. The draft has the change at once, and a finished document's file is made with it on the spot, as before.
+  took 1.6 to 1.9. The draft has the change at once.
+- A finished document's page no longer waits for the student file after a new title, contact line, language or read-through.
+  On our test machine, with a connection's round trip of 100 ms, the page of a 77-page document is back in 0.5 to 1.4
+  seconds, where it took 1.6 to 3.8. The file is made as soon as that page is sent, and also once the last question is
+  answered, so the document's page that follows is there in 0.3 to 0.5 seconds (77 pages: it took 1.5 to 3.6). A download
+  that is asked for meanwhile waits for the new file: nobody is given the one from before the change. For that moment the
+  page lists the structure checks of the last file, says so, and has a link that runs them now.
+  When several people finish within seconds of each other, the files of all but the first are made when asked for.
 - Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such

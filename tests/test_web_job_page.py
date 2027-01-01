@@ -133,6 +133,10 @@ def own_page(env) -> str:
     return response.text
 
 
+def student_page(env) -> str:
+    return env.browser.get(f"/jobs/{env.job_id}/view").text
+
+
 def title_field(html: str) -> str:
     return unescape(re.search(r'<input type="text" id="title"[^>]*value="([^"]*)"', html).group(1))
 
@@ -182,29 +186,29 @@ def test_a_person_can_say_they_read_it_until_something_changes(titled):
     note = titled.converter.output.result.fix_for("p1-e5")  # an optional one
     titled.job_id = convert(titled, fixes=[note])
     change(titled, "/read-through", read="yes")
-    html = titled.job(titled.job_id).html
+    html = student_page(titled)
     assert said in html and unsaid not in html
     change(titled, "/review/p1-e5", action="accept")  # "Looks right": students get the same
-    assert said in titled.browser.get(f"/jobs/{titled.job_id}/view").text
+    assert said in student_page(titled)
     assert "Read against the PDF on" in page_text(own_page(titled))
     assert (
         "read the whole version against" in titled.browser.get(f"/jobs/{titled.job_id}/record").text
     )
     change(titled, "/read-through", read="no")
-    assert unsaid in titled.job(titled.job_id).html
+    assert unsaid in student_page(titled)
     before = titled.job(titled.job_id).result_version
     change(titled, "/read-through", read="yes")
     change(titled, "/language", lang="fr")
-    assert said not in titled.job(titled.job_id).html
+    assert said not in student_page(titled)
     assert "no longer says it was read against" in page_text(own_page(titled))
     change(titled, "/read-through", read="yes", version=str(before))
-    assert said not in titled.job(titled.job_id).html
+    assert said not in student_page(titled)
 
 
 def test_the_preview_of_one_page_holds_only_that_page(titled):
     """The review screen's comparison: nothing of the other pages to tab through or hear."""
     change(titled, "/title", title="Vectors")  # the file made for real, not the stand-in
-    whole = titled.job(titled.job_id).html
+    whole = student_page(titled)
     pages = {n: set(re.findall(rf'id="(p{n}-e\d+)"', whole)) for n in (1, 2)}
     assert pages[1] and pages[2]
     start = titled.browser.get(f"/jobs/{titled.job_id}/preview").text

@@ -71,6 +71,43 @@ def test_while_questions_are_open_the_job_page_keeps_a_failed_check_and_says_it_
     assert site.job(site.job_id).html_stale is False
 
 
+def test_the_page_after_a_change_to_a_finished_document_comes_before_its_file(site):
+    """The file is made once that page is sent: nobody waits for it, and nobody has to ask. The
+    page waits when a check that must pass did not, as the change may have been its cure, and when
+    the file was out of date before the change: its checks say nothing of the answer or edit."""
+    accept(site, decisions(site)[0])
+    assert decisions(site) == [] and site.job(site.job_id).html_stale is True
+    assert site.browser.get(f"/jobs/{site.job_id}/review").status_code == 200
+    assert site.job(site.job_id).html_stale is False
+
+    def titled(title: str) -> str:
+        """The page after it. The file then stored has the title."""
+        page = f"/jobs/{site.job_id}"
+        data = {"csrf_token": csrf_from(site.browser.get(page).text), "title": title}
+        saved = site.browser.post(f"{page}/title", data=data)
+        assert site.job(site.job_id).html_stale is True
+        shown = site.browser.get(saved.headers["location"]).text
+        job = site.job(site.job_id)
+        assert job.html_stale is False and f"<title>{title}</title>" in job.html
+        return shown
+
+    assert "Before the latest changes" in titled("Week 3")
+    with session_scope(site.ctx.factory) as session:
+        row = session.get(Job, site.job_id)
+        assert row is not None and row.result_json is not None
+        row.result_json = {**row.result_json, "html_checks": [MISSING_LANG]}
+    assert explain_check(Check.model_validate(MISSING_LANG)).text not in titled("Week 4")
+    token = csrf_from(site.browser.get(f"/jobs/{site.job_id}").text)  # a tab left open
+    with session_scope(site.ctx.factory) as session:
+        row = session.get(Job, site.job_id)
+        assert row is not None
+        output.output_changed(row, output.PAGE_EDIT)
+    data = {"csrf_token": token, "title": "Week 5"}
+    saved = site.browser.post(f"/jobs/{site.job_id}/title", data=data)
+    shown = site.browser.get(saved.headers["location"]).text
+    assert "Before the latest changes" not in shown and "Week 5" in shown
+
+
 def test_a_document_whose_questions_a_release_dropped_can_be_downloaded(site):
     """The stored count of an earlier release says that a question is open and this release finds
     none: the job page shows a finished document, so its download is not sent back to it."""

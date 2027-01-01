@@ -157,6 +157,7 @@ from readablestem.web.review import (
     item_numbers,
 )
 from readablestem.web.routes.edits import region_crop_pixels
+from readablestem.web.routes.files import made_next
 from readablestem.web.routes.job_access import NOT_FOUND, element_ref, job_access, require_done
 from readablestem.web.routes.review import (
     CARD_FLASH,
@@ -2021,6 +2022,8 @@ def split_page(
         context["keep_item"] = at
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
+    if panel.mode == "done":
+        response.background = made_next(request, builder.job_id, user)
     return response
 
 

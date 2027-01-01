@@ -9,8 +9,9 @@ text cannot be used, the job page again with the error under the field and what 
 in it.
 
 Title and contact are stored on the job (`Job.title_override`, `Job.contact_line`) and the
-HTML file is made again with them (`routes.jobs.remake_html`). They are document-derived text:
-shown to the owner, never logged (only that the title or the contact line was set).
+HTML file is made again with them after the response (`routes.jobs.saved_page`). They are
+document-derived text: shown to the owner, never logged (only that the title or the contact line
+was set).
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ from readablestem.web.routes.jobs import (
     _job_course,
     after_download_state,
     load_job_status,
-    remake_html,
+    saved_page,
     status_context,
 )
 from readablestem.web.routes.review import refuse_stale
@@ -116,6 +117,7 @@ def set_title(
         owned_id = job.id  # redirects are built from the owned row, not the request
         require_done(job)
         result = DocumentResult.model_validate(job.result_json or {})
+        was_current = job.file_current
         own_title = page_rules.suggested_title(result, job.filename)
         chosen = typed if typed and typed != own_title else None
         # A cleared field is a choice too: say what it does, not "no change" (WCAG 3.3.2).
@@ -132,7 +134,7 @@ def set_title(
         newer = (job.title_override or own_title) if changed_since(was, job.title_override) else ""
         if not newer:
             job.title_override = chosen
-            made = remake_html(session, job, output.TITLE)
+            output.output_changed(job, output.TITLE)
             say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     if newer:
         message = f"Not saved. The title was changed to “{newer}” since you opened this page. "
@@ -142,12 +144,12 @@ def set_title(
     said = empty or "The title students hear is now the one in the title box."
     flash(
         request,
-        f"{said} The HTML file was made again with it." if made else said,
+        said,
         undo=False,
         kind="success",
         saved=saved_form,
     )
-    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- contact
@@ -174,14 +176,13 @@ def set_contact(
             flash(request, f"The contact line is {same}", undo=False)
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
-        made = remake_html(session, job, output.CONTACT)
+        was_current = job.file_current
+        output.output_changed(job, output.CONTACT)
         say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     log_event(logger, "contact_set", job_id=job_id, has_contact=bool(line))
     message = f"The contact line was {'added to' if line else 'removed from'} the student file."
-    if line and made:
-        message += " The HTML file was made again."
     flash(request, message, undo=False, kind="success")
-    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- read through
@@ -220,7 +221,8 @@ def set_read_through(
     done = read == "yes"
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, REVIEW, lock=True)
-        back = f"/jobs/{job.id}/review" if view == "review" else f"/jobs/{job.id}"
+        owned_id = job.id
+        back = f"/jobs/{owned_id}/review" if view == "review" else f"/jobs/{owned_id}"
         require_done(job)
         try:
             refuse_stale(session, job, version)
@@ -234,7 +236,9 @@ def set_read_through(
         if done == (result.read_through_on is not None):
             return RedirectResponse(back, status_code=303)
         result.read_through_on = _their_day(day) if done else None
-        remake_html(session, job, output.READ_THROUGH, result)
+        was_current = job.file_current
+        output.output_changed(job, output.READ_THROUGH)
+        job.result_json = result.model_dump(mode="json", exclude={"html"})
         session.add(
             ReviewEdit(
                 job_id=job.id,
@@ -253,7 +257,9 @@ def set_read_through(
         else "Taken back. The student page no longer says that you read it."
     )
     flash(request, said, undo=False, kind="success")
-    return RedirectResponse(back, status_code=303)
+    if view == "review":
+        return RedirectResponse(back, status_code=303)
+    return saved_page(owned_id, was_current)
 
 
 # --------------------------------------------------------------------------- keep
