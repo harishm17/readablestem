@@ -83,7 +83,13 @@ def _is_not_text_code(code: int) -> bool:
 
 def count(text: str) -> int:
     """How many characters in `text` are not text, written out or as a reference."""
-    raw = len(NOT_TEXT.findall(text))
+    # Only the lines that can hold one are searched, which is most of a page's time: of the
+    # characters in `NOT_TEXT`, Python prints U+FFFD and `GAP` and no other.
+    raw = sum(
+        len(NOT_TEXT.findall(line))
+        for line in text.split("\n")
+        if not line.isprintable() or GAP in line or "\ufffd" in line
+    )
     if "&#" not in text:
         return raw
     return raw + sum(_is_not_text_code(_code(m)) for m in _REFERENCE.finditer(text))
