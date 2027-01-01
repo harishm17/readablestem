@@ -20,7 +20,9 @@ reaches all of them.
 - **Element ids do not change** (`p3-e7`: page 3, element 7). Review decisions, links and stored crops use them.
 
 **Raise `assemble.RENDER_VERSION` when a change alters the HTML of a stored result.** Pages made by an older version are then written
-again when they are next opened, and the version is part of the key of every stored export.
+again when they are next opened, and the version is part of the key of every stored export. The pictures in
+them are not prepared again: they are taken from the older file when it was made with the same settings (`figure_images._encoder`).
+A change to how a picture is prepared changes that function's text too.
 
 ## Whether a file may leave
 
