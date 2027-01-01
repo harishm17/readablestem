@@ -5,12 +5,15 @@ parts, never a deleted or unfinished one, and nothing is changed by asking."""
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from fixtures.web.support import fake_output
+from fixtures.web.support import ALICE, fake_output, login
 from readablestem.core.types import ConversionOutput, Status
+from readablestem.ops import retention
 from readablestem.pipeline.assemble import FIGURE_NOT_DESCRIBED_ALT
+from readablestem.web import combine as combine_rules
 from readablestem.web.db import Blob, Job, JobStatus, session_scope
 from test_web_parts import choose, jobs_of, keep_big, text_of, web  # noqa: F401
 
@@ -141,6 +144,54 @@ def test_the_combined_file_can_be_an_epub_recorded_in_that_file_type(web):  # no
     assert zipfile.ZipFile(io.BytesIO(response.content)).namelist()[0] == "mimetype"
     with session_scope(web.ctx.factory) as session:
         assert all(events.downloaded_formats(session, j.id) == ["epub"] for j in jobs)
+
+
+def kept_files(web) -> int:  # noqa: F811
+    with session_scope(web.ctx.factory) as session:
+        return session.scalar(select(func.count()).select_from(Blob).where(Blob.kind == "export"))
+
+
+def test_the_pages_are_drawn_once_for_every_file_type_and_again_after_a_change(web, monkeypatch):  # noqa: F811
+    _, jobs = three_finished_parts(web)
+    drawn = []
+    real = combine_rules.combined_html
+    monkeypatch.setattr(
+        combine_rules, "combined_html", lambda *a: (drawn.append(1), real(*a))[1]
+    )  # fmt: skip
+    url = f"/jobs/{jobs[0].id}/combine?format="
+    browsers = [web.client() for _ in range(3)]
+    for browser in browsers:
+        login(browser, ALICE)
+    with ThreadPoolExecutor(3) as pool:  # three links pressed together
+        at_once = list(pool.map(lambda b, t: b.get(url + t), browsers, ("epub", "html", "html")))
+    assert [r.status_code for r in at_once] == [200] * 3 and len(drawn) == 1
+    assert at_once[1].content == at_once[2].content == web.alice.get(url + "html").content
+    with session_scope(web.ctx.factory) as session:  # the last part changes, not the first
+        row = session.get(Job, jobs[2].id)
+        row.result_json = dict(row.result_json, lang="de")
+    assert web.alice.get(url + "epub").content != at_once[0].content and len(drawn) == 2
+    with session_scope(web.ctx.factory) as session:
+        retention.delete_jobs(session, [jobs[2].id])
+    assert kept_files(web) == 0
+    assert "p9-e0" not in ids_of(web.alice.get(url + "html").text) and len(drawn) == 3
+    for browser in browsers:
+        browser.close()
+
+
+def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypatch):  # noqa: F811
+    from readablestem.web.routes import exports
+
+    _, jobs = three_finished_parts(web)
+    real = exports.make_file
+
+    def deleted_meanwhile(*args) -> bytes:
+        with session_scope(web.ctx.factory) as session:
+            retention.delete_jobs(session, [jobs[2].id])
+        return real(*args)
+
+    monkeypatch.setattr(exports, "make_file", deleted_meanwhile)
+    assert web.alice.get(f"/jobs/{jobs[0].id}/combine?format=epub").status_code == 409
+    assert kept_files(web) == 0
 
 
 # ----------------------------------------------------------------------------- the page

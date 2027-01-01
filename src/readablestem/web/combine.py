@@ -40,7 +40,7 @@ from readablestem.pipeline import (
     language,
     output_chars,
 )
-from readablestem.web import drawing, export_store, ranges
+from readablestem.web import drafts, drawing, export_store, ranges
 from readablestem.web.db import Job, JobStatus, stored_crops, utcnow
 
 # A part's file name is "<name> (pages 31-59).pdf" (`web.routes.parts.part_filename`).
@@ -177,15 +177,23 @@ def combined_file(
     file_type: str,
     *,
     make: Callable[[str, str], bytes],
+    held: contextlib.ExitStack,
 ) -> bytes:
     """The combined file as `file_type` ("html", or what `make(html, title)` builds), built
     once for these parts and kept like the other exports (`web.export_store`) on the first part.
+    The HTML is kept whichever type is asked for, and the others are made from it: joining and
+    drawing all the pages is most of the work of each.
     The key is the first part's version and `RENDER_VERSION`, and a digest of the title and each
     part's id, version, pages and stored result, so a new decision, a release, a part added,
     deleted or made again each build once more. It is deleted with any part of the group
     (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise; nothing is kept
-    then."""
-    title = title_of(kept[0].job)
+    then. What is made is written at the end, in the caller's transaction: the caller looks whether
+    the parts are still as they were read, and a file of a part deleted meanwhile is never kept.
+
+    `held`: what the caller lets go of after its transaction. One request at a time draws the pages
+    of a source; the next finds them kept. One that waited as long as it may draws them itself."""
+    first = kept[0].job
+    title = title_of(first)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
     parts = [
         "{}:{}:{}:{}".format(
@@ -198,21 +206,35 @@ def combined_file(
     ]
     options = "|".join([*parts, contact or ""])
 
-    def build() -> bytes:
-        with drawing.turn(session):
-            html, _ = combined_html(session, kept)
-        return html.encode("utf-8") if file_type == "html" else make(html, title)
+    def key(kind: str) -> str:
+        version = first.result_version or 0
+        return export_store.key_for(version, export_store.COMBINED + kind, "", title, options)
 
-    return export_store.get_or_build(
-        lambda: contextlib.nullcontext(session),
-        kept[0].job.id,
-        kept[0].job.result_version or 0,
-        export_store.COMBINED + file_type,
-        "",
-        title,
-        build,
-        options,
-    )
+    def stored() -> tuple[bytes | None, bytes | None]:
+        """(the file, the HTML to make it from), each if it is kept."""
+        found = export_store.get(session, first.id, key(file_type))
+        if found is not None or file_type == "html":
+            return found, None
+        return None, export_store.get(session, first.id, key("html"))
+
+    found, page = stored()
+    if found is None and page is None:
+        with contextlib.suppress(drawing.NoTurn):
+            held.enter_context(drafts.alone(session, f"{export_store.COMBINED}{first.part_group}"))
+        found, page = stored()
+        if page is not None:  # drawn meanwhile: nobody else needs to wait for this file type
+            held.close()
+    if found is not None:
+        return found
+    made: dict[str, bytes] = {}
+    with drawing.turn(session):
+        if page is None:
+            made["html"] = page = combined_html(session, kept)[0].encode("utf-8")
+        if file_type != "html":
+            made[file_type] = make(page.decode("utf-8"), title)
+    for kind, data in made.items():
+        export_store.put(session, first.id, key(kind), data)
+    return made[file_type]
 
 
 def number_part_pages(job: Job, result: DocumentResult) -> bool:

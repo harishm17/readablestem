@@ -248,7 +248,9 @@ them, `pipeline/combine.py` joins).
   into another part.
 - The language is that of most parts. A part in another language is marked with it.
 - If a part changes or is deleted while the file is made, nothing is sent.
-- HTML, Word and EPUB only. The joined file is deleted when any of its parts is.
+- HTML, Word and EPUB only. The joined HTML is kept on the first part, whichever type was asked for, and Word and EPUB are made from
+  it, so the pages are drawn once for all three. A file over `export_store.MAX_BYTES` is not kept and is made again each time.
+- The joined files are deleted when any of the parts is.
 
 ## Checks
 
