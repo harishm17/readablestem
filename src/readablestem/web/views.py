@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
-from readablestem.pipeline import page_type
+from readablestem.pipeline import notation_memory, page_type
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.source.report import CHARACTER
 from readablestem.web import carry as carry_rules
@@ -346,6 +346,7 @@ class JobView:
     # The course symbols the conversion was handed (`DocumentResult.notation_applied`), as
     # "bold d is a vector"; None where there is no record. Set with the page of a finished job.
     notation_applied: list[str] | None = None
+    notation_hinted: int = 0  # how many of them, the first ones, the model was sent
     # The job's state (`web.states`): its label, tone, message, next steps and gap notes.
     # Every word about where the job stands on the job page comes from it.
     state: states.State | None = None
@@ -722,6 +723,7 @@ def job_view(
     page = None
     carried = None
     applied = None
+    hinted = 0
     result = None
     readable = True
     if with_page and job.status == JobStatus.DONE and job.result_json:
@@ -731,6 +733,7 @@ def job_view(
             readable = False
     if result is not None:
         applied = notation.applied_phrases(result.notation_applied)
+        hinted = notation_memory.hinted(result.notation_applied or ())
         page = job_page.page_data(
             result,
             last_decision(session, job),
@@ -784,6 +787,7 @@ def job_view(
         shared_by=_owner_name(session, job) if not owner else "",
         exportable=with_page and output.export_state(job).key == output.READY,
         notation_applied=applied,
+        notation_hinted=hinted,
         version_line=output.stamp_of(job).line if done and output.may_take_draft(role) else "",
     )
     if with_page:

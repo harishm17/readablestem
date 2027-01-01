@@ -134,6 +134,8 @@ notation"). `pipeline/notation_memory.py` uses the list in three ways:
 
 - **As a hint to the model**, in the fenced data and never in the instructions, because it is text a user
   wrote. The prompt is then `equation_notation`; without a list the request is unchanged.
+  It holds at most 24 symbols and 700 characters, which is 11 to 24 symbols, by their kind. The
+  pages say how many of a longer list went in.
 - **As evidence about style.** A letter the course always writes bold, read as a plain one where the PDF
   shows no bold at all, gets the note `course_notation_mismatch`.
 - **In speech.** A bold d is read "vector d".

@@ -193,7 +193,8 @@ checks its own finished file for such characters and refuses to hand it over if 
 
 `export_canvas.py`, `GET /jobs/{id}/download/canvas?course=<number>`. A zip with the page, its pictures as files, a README and,
 with a course number, `canvas-page.html` for the page editor. Canvas needs the course number in the picture addresses. Without it, or when
-the page is over Canvas's limit of 500 KB, that file is left out and the README says why.
+the page is over Canvas's limit of 500 KB, that file is left out and the README says why. That is often
+so from 30 to 40 PDF pages on; the download form and `/help/posting` say it beforehand.
 
 Styles are written on each element, and only properties Canvas keeps. What Canvas allows is recorded in
 `tests/fixtures/canvas/canvas_sanitize_allowlist.json`, made from Canvas's own source, and `tests/canvas_sanitizer.py` applies it.

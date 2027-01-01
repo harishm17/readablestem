@@ -486,7 +486,8 @@ older addresses still work.
 
 A course is a name, some documents and a list of what symbols mean (`web/notation.py`). It belongs
 to one person. The list goes into the conversion of the course's documents ([steps.md](steps.md)): a
-vector the instructor writes in bold is read as one.
+vector the instructor writes in bold is read as one. The model is sent the first 11 to
+24 symbols, as many as fit; for a longer list the course page and the document's page say how many.
 
 Entries are typed on the course page or suggested from the course's documents and from answers in
 the review. A suggestion is never added without the person. Course names and symbols are user
