@@ -12,7 +12,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.core.types import Element, Fix
+from readablestem.core.types import Element, Fix, Note
 from readablestem.pipeline import (
     export_canvas,
     export_docx,
@@ -32,6 +32,7 @@ from readablestem.pipeline.html_checks import (
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 VENDOR = Path(html_checks.__file__).parent / "vendor"
 # The word rule 7 bans, built at run time so a repo-wide grep for it stays clean.
+BANNED = "compl" + "iance"
 
 
 def doc(body: str, *, lang: str = "en", title: str = "T") -> str:
@@ -77,6 +78,26 @@ def sample_html(notice: str | None = None) -> str:
 )  # fmt: skip
 def test_each_rule_reports_its_code(html, code):
     assert code in failed_codes(html)
+
+
+@pytest.mark.parametrize("address", [f"{BANNED}@example.edu", f"https://example.edu/{BANNED}/x"])
+def test_only_the_tools_own_words_can_be_a_claim(address):
+    """Not the title, the contact line or a note on what the page shows; a notice of ours is."""
+    note = Note(at=0, text=f"An arrow points to {BANNED}.", kind="look")
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    paragraph = next(e for e in data["elements"] if e["kind"] == "paragraph")
+    made = {
+        "title": f"Beam {BANNED}",
+        "lang": "en",
+        "elements": [Element.model_validate({**paragraph, "notes": [note]})],
+        "fixes": [],
+        "crops": {},
+        "contact": address,
+    }
+    html = render_html(**made)
+    assert address in html and note.text in html
+    assert failed_codes(html) == []
+    assert failed_codes(render_html(**made, notice=f"Ensures {BANNED}.")) == ["banned_wording"]
 
 
 def test_a_character_that_is_not_text_never_reaches_any_output():
