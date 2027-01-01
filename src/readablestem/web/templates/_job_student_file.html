@@ -3,7 +3,7 @@
 {% from "components/fields.html" import field %}
 {# What students see of this file that the instructor sets: the title they hear (T1-7, POST
    /jobs/{id}/title) and a contact line in the footer (T1-17, POST /jobs/{id}/contact). Both
-   are CSRF-checked, owner only, and make the HTML file again. #}
+   are CSRF-checked, owner only, and make the HTML file again once no question is open. #}
 {% set title_error = field_errors.get("title") %}
 {% set contact_error = field_errors.get("contact") %}
 <section aria-labelledby="student-file-heading" class="setting">

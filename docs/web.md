@@ -695,10 +695,12 @@ the render. The render holds no lock and no database connection. The result is s
 nothing it was made from has changed; the third try holds the row, so it always ends.
 
 A draft is drawn from the stored result and is not the student file. While questions are open, the
-routes that show or hand out a draft leave the student file out of date (`draft_alone`). So does the
-job page: it lists the structure checks of the last file made, says that they are from before the
-latest changes, and has a link that runs them now. The file is made for that link, for the review
-record, which lists its checks, for Listen, and once the last question is answered.
+routes that show or hand out a draft leave the student file out of date (`draft_alone`), and a title,
+a contact line or a language that is saved only marks it so, as an answer does
+(`routes.jobs.remake_html`). The job page leaves it too: it lists the structure checks of the last
+file made, says that they are from before the latest changes, and has a link that runs them now. The
+file is made for that link, for the review record, which lists its checks, for Listen, and once the
+last question is answered.
 
 `RENDER_VERSION` (`pipeline/assemble.py`) is raised with any change to the markup, the styles, the
 words or the speech rules. A file made by an older version is out of date. Idle workers make those

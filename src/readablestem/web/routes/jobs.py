@@ -400,6 +400,34 @@ def confirm_draft(
     return RedirectResponse(target, status_code=303)
 
 
+def remake_html(
+    session: Session, job: Job, cause: str, result: DocumentResult | None = None
+) -> bool:
+    """Make the HTML file again with the job's own choices (the caller holds the job), from the
+    stored result or from `result`, the stored one with a change. `cause` is one of
+    `output.CAUSES`: the change is counted first, so the file is made with its new version id.
+
+    False: only marked out of date, as after an answer. While questions are open nobody is given
+    the student file, and the draft is drawn from the stored result: at 77 pages the person waited
+    more than a second for a file that the next answer put out of date again."""
+    from readablestem.web.review import rerender_job_html
+
+    needed = not output.export_state(job).draft
+    output.output_changed(job, cause)
+    if needed:
+        result = result or DocumentResult.model_validate(job.result_json or {})
+        with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
+            job.html = rerender_job_html(
+                job, result, _crops(session, job.id), checked_on=last_decision(session, job)
+            )
+        job.pictures = pictures
+        job.html_stale = False  # made from the stored result, review writes included
+    if result is not None:
+        # With the static checks of the new file, if one was made (they ran in the render).
+        job.result_json = result.model_dump(mode="json", exclude={"html"})
+    return needed
+
+
 @router.post("/jobs/{job_id}/language", dependencies=[Depends(require_csrf)])
 @submit_once("job.language")
 def set_language(
@@ -407,8 +435,8 @@ def set_language(
 ) -> Response:
     """The instructor confirms or changes the document language (lang_source "user"):
     the stored result changes, the notices that asked for it are answered, and the HTML
-    file is made again with the new language. Only a language the control offers, or the
-    one the document already has, is taken."""
+    file is made again with the new language (`remake_html`). Only a language the control
+    offers, or the one the document already has, is taken."""
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # the redirect is built from the owned row, not the request
@@ -427,32 +455,17 @@ def set_language(
             result = text_pass.set_document_language(result, lang)
         except ValueError:
             raise refused from None
-        crops = _crops(session, job.id)
-        from readablestem.web.review import (
-            bump_result_version,
-            rerender_job_html,
-            take_back_reading,
-        )
+        from readablestem.web.review import bump_result_version, take_back_reading
 
-        output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
         take_back_reading(request, result)  # `store_change`'s rule, before the file is made
-        with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
-            job.html = rerender_job_html(
-                job,
-                result,
-                crops,
-                checked_on=last_decision(session, job),
-            )
-        job.pictures = pictures
-        job.result_json = result.model_dump(mode="json", exclude={"html"})
-        job.html_stale = False  # made from the stored result, review writes included
+        made = remake_html(session, job, output.LANGUAGE, result)
         bump_result_version(job)  # review forms open in other tabs are now stale
         say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "language_set", job_id=job_id)
     flash(
         request,
-        f"The language is now {page_rules.language_label(result.lang)}. "
-        "The HTML file was made again with it.",
+        f"The language is now {page_rules.language_label(result.lang)}."
+        + (" The HTML file was made again with it." if made else ""),
         kind="success",
     )
     # No fragment: the confirmation (the flash at the top) takes focus on load, as after

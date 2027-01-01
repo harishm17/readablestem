@@ -137,12 +137,12 @@ def title_field(html: str) -> str:
     return unescape(re.search(r'<input type="text" id="title"[^>]*value="([^"]*)"', html).group(1))
 
 
-def test_setting_a_title_remakes_the_file_and_names_everything(titled):
+def test_setting_a_title_names_everything_and_no_file_is_made_while_a_question_is_open(titled):
     response = change(titled, "/title", title="  Calculus   week 3 ")
     job = titled.job(titled.job_id)
     assert job.title_override == "Calculus week 3"
-    assert title(job.html) == "Calculus week 3"
     html = own_page(titled)
+    assert titled.job(titled.job_id).html_stale, "the draft needs no student file"
     assert "<h1>Calculus week 3</h1>" in html
     assert title_field(html) == "Calculus week 3"
     # the notice lives in the session cookie, which carries no content (`deps.flash`)
@@ -158,20 +158,18 @@ def test_setting_a_title_remakes_the_file_and_names_everything(titled):
 def test_a_title_is_escaped_in_the_page_and_the_file(titled):
     change(titled, "/title", title='A <b>bold</b> & "odd" title')
     assert "<b>bold</b>" not in own_page(titled)
-    assert "<b>bold</b>" not in titled.job(titled.job_id).html
+    assert "<b>bold</b>" not in fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
 
 
 def test_the_contact_line_goes_in_the_student_footer(titled):
     change(titled, "/contact", contact="prof.lee@example.edu")
-    html = titled.job(titled.job_id).html
-    footer = html[html.index('<section id="about-conversion"') :]
-    assert 'tell your instructor: <a href="mailto:prof.lee@example.edu?subject=' in footer
-    assert "(prof.lee@example.edu)." in footer
     page = own_page(titled)
     assert 'id="contact"' in page and 'value="prof.lee@example.edu"' in page
     assert "added to the student file" in page_text(page)
-    downloaded = fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
-    assert 'href="mailto:prof.lee@example.edu?subject=' in downloaded
+    html = fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
+    footer = html[html.index('<section id="about-conversion"') :]
+    assert 'tell your instructor: <a href="mailto:prof.lee@example.edu?subject=' in footer
+    assert "(prof.lee@example.edu)." in footer
 
 
 def test_a_person_can_say_they_read_it_until_something_changes(titled):
