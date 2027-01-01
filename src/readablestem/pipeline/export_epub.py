@@ -525,16 +525,20 @@ def _chapters(body: _Node) -> list[list[_Node | str]]:
     `h1` or `h2`, once the file so far is at least CHAPTER_MIN long; each file gets its own
     `<main>`, the lead-in (skip link) goes in the first and the footer in the last."""
     main = next((c for c in body.children if isinstance(c, _Node) and c.tag == "main"), None)
-    if main is None or sum(len(_serialize(c)) for c in body.children) <= CHAPTER_LIMIT:
+    if main is None:
+        return [list(body.children)]
+    sizes = [len(_serialize(c)) for c in main.children]
+    around = [_Node("main", main.attrs) if c is main else c for c in body.children]
+    if sum(sizes) + sum(len(_serialize(c)) for c in around) <= CHAPTER_LIMIT:
         return [list(body.children)]
     chunks: list[list[_Node | str]] = [[]]
     size = 0
-    for child in main.children:
+    for child, length in zip(main.children, sizes, strict=True):
         if isinstance(child, _Node) and child.tag in ("h1", "h2") and size >= CHAPTER_MIN:
             chunks.append([])
             size = 0
         chunks[-1].append(child)
-        size += len(_serialize(child))
+        size += length
     if len(chunks) == 1:
         return [list(body.children)]
     at = body.children.index(main)

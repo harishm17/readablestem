@@ -36,6 +36,7 @@ import re
 import textwrap
 import unicodedata
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from html import escape
 from html.parser import HTMLParser
@@ -44,6 +45,7 @@ from io import BytesIO
 from readablestem.core.mathchars import is_positive_width
 from readablestem.pipeline import checked_words, navigation, output_chars, student_sheet
 from readablestem.pipeline.assemble import SUMMARY_META, with_medium
+from readablestem.pipeline.html_checks import read_plain
 
 # Canvas stores a Page's body in a column of at most this many characters
 # (`maximum_long_text_length` = 500 KB - 1, config/initializers/active_record.rb;
@@ -120,11 +122,14 @@ class _Node:
     children: list[_Node | str] = field(default_factory=list)
     parent: _Node | None = None
 
-    def walk(self):
-        for child in self.children:
-            if isinstance(child, _Node):
-                yield child
-                yield from child.walk()
+    def walk(self) -> Iterator[_Node]:
+        """Every element inside this one, in the order of the page."""
+        left = self.children[::-1]
+        while left:
+            node = left.pop()
+            if isinstance(node, _Node):
+                yield node
+                left += node.children[::-1]
 
     def classes(self) -> list[str]:
         return self.attrs.get("class", "").split()
@@ -164,9 +169,17 @@ class _Parser(HTMLParser):
 
 def _parse(html: str) -> _Node:
     parser = _Parser()
-    parser.feed(html)
-    parser.close()
+    if not read_plain(html, (parser,)):
+        parser = _Parser()
+        parser.feed(html)
+        parser.close()
     return parser.root
+
+
+def _copy(node: _Node, parent: _Node | None = None) -> _Node:
+    copied = _Node(node.tag, dict(node.attrs), parent=parent)
+    copied.children = [c if isinstance(c, str) else _copy(c, copied) for c in node.children]
+    return copied
 
 
 def _write(node: _Node | str) -> str:
@@ -302,10 +315,15 @@ def _parse_css(css: str, notes: Notes) -> list[_Rule]:
     return rules
 
 
-def _matches_compound(node: _Node, c: _Compound) -> bool:
+def _is_kind(node: _Node, c: _Compound) -> bool:
+    """Has `node` the tag and the classes of `c`?"""
     if c.tag is not None and node.tag != c.tag:
         return False
-    if any(cls not in node.classes() for cls in c.classes):
+    return not c.classes or set(c.classes) <= set(node.classes())
+
+
+def _matches_compound(node: _Node, c: _Compound) -> bool:
+    if not _is_kind(node, c):
         return False
     if any(node.attrs.get("id") != i for i in c.ids):
         return False
@@ -392,27 +410,43 @@ def page_meta(root: _Node, name: str) -> str | None:
 
 
 def _inline_styles(root: _Node, rules: list[_Rule], notes: Notes, *, page: bool) -> None:
-    """Write the carried rules into each element's `style` attribute, in place."""
+    """Write the carried rules into each element's `style` attribute, in place. A page has
+    thousands of elements of a few kinds, so what depends only on the kind is worked out once:
+    the rules that can apply to a tag with these classes, and the style some rules give."""
+    rules = sorted(
+        (r for r in rules if not (page and r.baseline)), key=lambda r: (r.specificity, r.order)
+    )
+    for_kind: dict[tuple[str, str], list[_Rule]] = {}
+    written: dict[tuple[str, tuple[int, ...]], str] = {}
     for node in list(root.walk()):
         if node.tag in ("style", "head", "title", "meta", "html"):
             continue
-        matched = [r for r in rules if _matches(node, r.parts) and not (page and r.baseline)]
-        matched.sort(key=lambda r: (r.specificity, r.order))
-        merged: dict[str, str] = {}
-        own = _declarations(node.attrs.get("style", ""))
-        for name, value in [*(d for r in matched for d in r.declarations), *own]:
-            name, value = student_sheet.CANVAS_REWRITES.get(
-                (name, value.replace(" ", "")), (name, value)
-            )
-            if name not in student_sheet.CANVAS_PROPERTIES:
-                notes.dropped_css.add(name)
-                continue
-            merged.pop(name, None)  # the later value goes last, as the cascade decides
-            merged[name] = value
-        if merged:
-            node.attrs["style"] = ";".join(f"{k}:{v}" for k, v in merged.items()) + ";"
+        kind = (node.tag, node.attrs.get("class", ""))
+        if kind not in for_kind:
+            for_kind[kind] = [r for r in rules if _is_kind(node, r.parts[-1][1])]
+        matched = [r for r in for_kind[kind] if _matches(node, r.parts)]
+        given = (node.attrs.get("style", ""), tuple(r.order for r in matched))
+        if given not in written:
+            written[given] = _style(matched, given[0], notes)
+        if written[given]:
+            node.attrs["style"] = written[given]
         else:
             node.attrs.pop("style", None)
+
+
+def _style(rules: list[_Rule], own: str, notes: Notes) -> str:
+    """The `style` of an element with its `own` that `rules` apply to, the weakest first."""
+    merged: dict[str, str] = {}
+    for name, value in [*(d for r in rules for d in r.declarations), *_declarations(own)]:
+        name, value = student_sheet.CANVAS_REWRITES.get(
+            (name, value.replace(" ", "")), (name, value)
+        )
+        if name not in student_sheet.CANVAS_PROPERTIES:
+            notes.dropped_css.add(name)
+            continue
+        merged.pop(name, None)  # the later value goes last, as the cascade decides
+        merged[name] = value
+    return "".join(f"{k}:{v};" for k, v in merged.items())
 
 
 def _extract_images(root: _Node, notes: Notes, src_for) -> dict[str, bytes]:
@@ -429,7 +463,7 @@ def _extract_images(root: _Node, notes: Notes, src_for) -> dict[str, bytes]:
         if extension is None:
             raise CanvasExportError(f"an image of type {match.group('type')} cannot be exported")
         try:
-            data = base64.b64decode(re.sub(r"\s+", "", match.group("data")), validate=True)
+            data = base64.b64decode("".join(match.group("data").split()), validate=True)
         except binascii.Error as exc:
             raise CanvasExportError("an image is not valid base64") from exc
         if not data:
@@ -494,9 +528,14 @@ def export_canvas(
 
     # The paste version is its own copy of the tree: it differs in image addresses, in
     # which rules are carried, and in what Canvas removes anyway.
-    page_tree = _parse(html) if course_number else None
+    page_tree = _copy(standalone) if course_number else None
 
     images = _extract_images(standalone, notes, lambda name: name)
+    if page_tree is not None:
+        base = f"/courses/{course_number}/file_contents/course%20files/{folder}/"
+        for node, same in zip(page_tree.walk(), standalone.walk(), strict=True):
+            if node.attrs.get("src") != same.attrs.get("src"):
+                node.attrs["src"] = base + same.attrs["src"]
     for node in standalone.walk():
         if HIDDEN_CLASS in node.classes():
             node.attrs["class"] = f"{node.attrs['class']} {CANVAS_HIDDEN_CLASS}"
@@ -508,8 +547,6 @@ def export_canvas(
 
     page_html = None
     if page_tree is not None:
-        base = f"/courses/{course_number}/file_contents/course%20files/{folder}/"
-        _extract_images(page_tree, Notes(), lambda name: base + name)
         for node in list(page_tree.walk()):
             if "skip-link" in node.classes():
                 if node.parent is not None:
