@@ -481,9 +481,9 @@ def _equations(root: _Node, token: str) -> list[_Equation]:
     return found
 
 
-# Where pandoc makes more of a formula than an equation: a table's caption is also written as text,
-# a heading's words name its bookmark, and code is text only.
-_ALSO_TEXT = frozenset(["caption", "code", *(f"h{n}" for n in range(1, 7))])
+# Where pandoc makes more of a formula than an equation: a heading's words name its bookmark, and
+# code is text only. (A table's caption is its name too: `_name_tables`.)
+_ALSO_TEXT = frozenset(["code", *(f"h{n}" for n in range(1, 7))])
 
 
 def _number_formulas(equations: list[_Equation], token: str) -> dict[str, str]:
@@ -526,6 +526,30 @@ def _formulas(data: bytes) -> dict[str, ET.Element]:
         elif element.tag == f"{{{W}}}t":
             number = element.text or ""
     return found
+
+
+def _table_names(body: _Node) -> dict[str, str]:
+    """The names the page gives its tables in words (one whose caption holds a formula,
+    `table_html`), by the words of their captions as pandoc is given them."""
+    names: dict[str, str] = {}
+    for table in body.walk():
+        name = _normal(table.attrs.get("aria-label", "")) if table.tag == "table" else ""
+        for part in table.children if name else ():
+            if isinstance(part, _Node) and part.tag == "caption":
+                names[_normal(_text(part))] = name
+    return names
+
+
+def _name_tables(root: ET.Element, words: dict[str, str], token: str) -> None:
+    """Word reads a table's name from its properties, where pandoc writes the caption as text. A
+    caption with a formula is there as the page's name for the table, else with the formula's
+    characters. `words` has both (`_table_names`, and the characters by the formula's number)."""
+    number = re.compile(rf"\\text\{{({token}q\d+)\}}|({token}q\d+)")
+    for name in root.iter(f"{{{W}}}tblCaption"):
+        said = name.get(f"{{{W}}}val", "")
+        named = words.get(_normal(said))
+        said = named or number.sub(lambda n: words.get(n[1] or n[2], n[0]), said)
+        name.set(f"{{{W}}}val", said)
 
 
 def _in_words(root: ET.Element) -> int:
@@ -1038,11 +1062,13 @@ def _rebuild(
     printed_prefix: str,
     formulas: dict[str, ET.Element],
     numbers: Counter[str],
+    words: dict[str, str],
     pictures: dict[bytes, bytes],
 ) -> tuple[bytes, int, tuple[int, int, int, int, int]]:
     """The finished file, how often it says that an equation is not one of Word's, and the counts
     (equations, pictures with alt text, tables, header rows, links turned into words).
     The file must hold the number of each formula as often as the page does (`numbers`).
+    `words` name the tables (`_name_tables`).
     `pictures` are the page's own, by what pandoc was given for them (`_stand_in`)."""
     try:
         source = zipfile.ZipFile(io.BytesIO(data))
@@ -1066,6 +1092,7 @@ def _rebuild(
             in_words += _in_words(root)
             equations += _put_formulas(root, formulas, put)
             _shape(root, token)
+            _name_tables(root, words, token)
             if name == "word/document.xml":
                 counts = _fix_document(root, title, bookmarks)
             else:
@@ -1160,8 +1187,9 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
         data = page()
     originals = {given[name]: raw for name, raw in pictures.items()}
     numbers = Counter(e.number for e in equations if e.placed)
+    words = {e.number: e.reading for e in equations} | _table_names(body)
     data, in_words, counts = _rebuild(
-        data, title, token, printed_prefix, formulas, numbers, originals
+        data, title, token, printed_prefix, formulas, numbers, words, originals
     )
     written_equations, shown, tables, headers, unlinked = counts
     if in_words != len(not_word) or written_equations + in_words != len(equations):
