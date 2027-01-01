@@ -255,8 +255,9 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text_and_col
     doc = pymupdf.open(stream=stored, filetype="pdf")
     assert [p.get_text().split() for p in doc] == [["Heavy", "page", n, "a"] for n in "12"]
     assert doc[0].get_pixmap().pixel(10, 780) == (255, 0, 0)
-    # still over the limit: they are made smaller once more, not refused
-    again = extract_part_isolated(data, [0, 1], shrink=True, max_bytes=len(stored) - 1)
+    # still over the limit: they are made smaller once more, not refused (well over it: the random
+    # id in the file takes a few bytes more or less each time)
+    again = extract_part_isolated(data, [0, 1], shrink=True, max_bytes=len(stored) // 2)
     assert len(again) < 0.8 * len(stored)
 
 
