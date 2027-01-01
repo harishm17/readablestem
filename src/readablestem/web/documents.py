@@ -47,7 +47,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from readablestem.core import triage
-from readablestem.core.types import Element, Fix
+from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.pipeline import assemble, checked, output_chars
 from readablestem.web import retention, states, titles
 from readablestem.web.database import as_utc
@@ -278,22 +278,28 @@ def open_decisions(fixes: object) -> int:
     return checked.open_required(_fixes(fixes))
 
 
-def list_facts(result: object, filename: str = "") -> tuple[int, str]:
+def list_facts(
+    result: object, filename: str = "", read: DocumentResult | None = None
+) -> tuple[int, str]:
     """(decisions still open, title) of a stored result, the two facts the list shows. The
     title is the one the document's page writes without the instructor's choice
     (`assemble.title_plan`, with the file name): "" when there is none, so that the stock
-    title is never stored as if it were one."""
+    title is never stored as if it were one. `read`: the same result, when it was read already."""
     if not isinstance(result, dict):
         return 0, ""
-    fixes = _fixes(result.get("fixes"))
     raw = result.get("title")
-    headings = []
-    for element in result.get("elements") or []:
-        if isinstance(element, dict) and element.get("kind") == "heading":
-            try:
-                headings.append(Element.model_validate(element))
-            except ValidationError:
-                continue
+    if read is not None:
+        fixes = read.fixes
+        headings = [e for e in read.elements if e.kind is Kind.HEADING]
+    else:
+        fixes = _fixes(result.get("fixes"))
+        headings = []
+        for element in result.get("elements") or []:
+            if isinstance(element, dict) and element.get("kind") == "heading":
+                try:
+                    headings.append(Element.model_validate(element))
+                except ValidationError:
+                    continue
     plan = assemble.title_plan(
         headings, fixes, title=raw if isinstance(raw, str) else None, filename=filename
     )

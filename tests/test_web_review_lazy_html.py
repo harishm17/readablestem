@@ -9,15 +9,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from sqlalchemy import event, select
 
 from fixtures.web.support import fetch, job_id_from, statement_values, upload
-from readablestem.core.types import Check, DocumentResult
+from readablestem.core.types import Check, DocumentResult, Status
 from readablestem.ops import retention
 from readablestem.pipeline import assemble, figure_images
-from readablestem.web import drafts, finished_page, output, page_cut, page_images
+from readablestem.web import drafts, finished_page, output, page_cut, page_images, read_results
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.messages import explain_check
 from readablestem.web.worker import Worker
@@ -224,6 +225,47 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     assert site.browser.get(f"{job}/view").status_code == 404
     assert kept.size() == equations.size() == (0, 0)
     assert "Named later" not in statement_values(site.ctx)
+
+
+def test_the_next_question_reads_no_result_again_and_is_never_from_before_a_write(
+    site, monkeypatch
+):
+    """Two web processes, each with the result it read last. An answer given in one of them, and a
+    result stored with a file made again, which no count tells of, are in the next page of both."""
+    kept = [page_images.RenderCache[Any](read_results.KEEP_BYTES) for _ in range(2)]
+    read: list[str] = []
+    event.listen(site.ctx.engine, "before_cursor_execute", lambda *args: read.append(args[2]))
+
+    def items(process: int) -> str:
+        monkeypatch.setattr(read_results, "CACHE", kept[process])
+        read.clear()
+        page = site.browser.get(f"/jobs/{site.job_id}/review?list=1").text
+        return page[page.index('id="all-items"') :]
+
+    def was_read() -> bool:
+        return any("jobs.result_json " in sql for sql in read)
+
+    first = items(0)
+    assert items(1) == first and was_read()
+    assert items(1) == first and not was_read()
+    assert review(site, "p1-e4", action="reject").status_code == 303  # a heading, in process 1
+    answered = items(1)
+    assert answered != first and not was_read()
+    assert items(0) == answered and was_read()
+
+    with session_scope(site.ctx.factory) as session:
+        row = session.get(Job, site.job_id)
+        before = DocumentResult.model_validate(row.result_json)
+        before.fix_for("p1-e4").status = Status.NEEDS_REVIEW
+        stored = before.model_dump(mode="json", exclude={"html"})
+        assert output.store_file(session, row, output.moves(row), row.html, {}, stored)
+    made_again = items(0)
+    assert made_again != answered
+    assert items(1) == made_again
+
+    with session_scope(site.ctx.factory) as session:
+        retention.delete_jobs(session, [site.job_id])
+    assert kept[1].size() == (0, 0)
 
 
 def test_a_draft_that_cannot_be_drawn_does_not_show_the_version_before_it(site, monkeypatch):

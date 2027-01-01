@@ -40,7 +40,9 @@ from readablestem.web.uploads import UploadRejected
 
 # A large file is up to `MAX_LARGE_UPLOAD_MB`, so only a few wait at once per person.
 MAX_PENDING_PER_USER = 2
-OUTLINES = RenderCache(256 * 1024, keep_s=10 * 60, from_use=True)  # page numbers: 3 KB at most
+OUTLINES = RenderCache[bytes](
+    256 * 1024, keep_s=10 * 60, from_use=True
+)  # page numbers: 3 KB at most
 
 
 def forget(upload_ids: Iterable[str]) -> None:

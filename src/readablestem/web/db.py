@@ -321,10 +321,12 @@ class Job(Base):
 @event.listens_for(Job.result_json, "set")
 def _keep_list_facts(target: Job, value: object, _old: object, _initiator: object) -> None:
     """Whenever a result is stored, store the facts the list reads next to it."""
-    from readablestem.web import documents, states
+    from readablestem.web import documents, read_results, states
 
     target.open_decisions, target.result_title = documents.list_facts(
-        value, getattr(target, "filename", None) or ""
+        value,
+        getattr(target, "filename", None) or "",
+        value.read if isinstance(value, read_results.Stored) else None,
     )
     # Only a result with nothing open has its state read from them; a review click on a
     # document still being decided does not pay for them, and the click that closes the last

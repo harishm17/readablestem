@@ -60,7 +60,9 @@ CACHE_BYTES = 128 * 1024 * 1024
 LARGEST = CACHE_BYTES // 4
 KEEP_S = 5 * 60
 IN_USE_S = 60  # a page's pictures are asked for in one go, longer only on a broken line
-CACHE = RenderCache(CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True, in_use_s=IN_USE_S)
+CACHE = RenderCache[bytes](
+    CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True, in_use_s=IN_USE_S
+)
 STORED, DRAFT = "stored", "draft"  # what is kept of a document
 
 # One lock for each document being cut; it goes when the last request lets go of it.

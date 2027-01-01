@@ -173,6 +173,10 @@
   last question is answered, or when somebody asks for something that needs it.
 - The next question of a long document appears a little sooner (100 pages: 320 to 235 ms on the server). The names of all
   its items were made again for each line of the page that holds an equation.
+- After an answer in the review of a long document, the next question comes sooner, and so it does after Undo: with a
+  connection's round trip of 100 ms, in about 0.5 seconds at 77 pages, where it took 0.65, and in 0.9 at 156 pages, where
+  it took 1.3. The server works half as long for it, so several people who answer at once wait less for each other. What an
+  answer stores and what the pages show are the same as before. Short documents were quick already and stay so.
 - Headings in a PDF with bookmarks of two or more levels have the levels that the bookmarks state. The page reader sees one
   page at a time, so a subsection that opened a page could be written at the level of a section, and a person who moves by
   headings got a wrong structure. Bookmarks that do not agree with the pages are not used. A part of a PDF keeps the levels

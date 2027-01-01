@@ -97,7 +97,6 @@ from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
-from readablestem.web.db import db_safe
 from readablestem.web.messages import explain_check
 
 if TYPE_CHECKING:
@@ -223,9 +222,11 @@ def store_change(
     students get takes back "I have read it against the PDF" (nobody has read this version), and
     the write's notice says so; "Looks right" on an optional note changes nothing they get. The
     caller has marked the file out of date (`output.output_changed`)."""
+    from readablestem.web import read_results
+
     if not all(isinstance(c, ReviewChange) and c.same_content for c in changes):
         take_back_reading(request, result)
-    job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+    job.result_json = read_results.Stored(job.result_json or {}, result)
     return bump_result_version(job)
 
 

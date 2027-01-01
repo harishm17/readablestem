@@ -42,9 +42,11 @@ from readablestem.web.page_images import RenderCache
 CACHE_BYTES = 64 * 1024 * 1024
 LARGEST = CACHE_BYTES // 2
 KEEP_S = 5 * 60  # each page turned asks for the draft again, so this is time without a turn
-CACHE = RenderCache(CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True)
+CACHE = RenderCache[bytes](CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True)
 EQUATIONS_BYTES = 16 * 1024 * 1024
-EQUATIONS = RenderCache(EQUATIONS_BYTES, largest=EQUATIONS_BYTES // 2, keep_s=KEEP_S, from_use=True)
+EQUATIONS = RenderCache[bytes](
+    EQUATIONS_BYTES, largest=EQUATIONS_BYTES // 2, keep_s=KEEP_S, from_use=True
+)
 
 # One lock for each document being asked for; it goes when the last request lets go of it.
 _LOCKS: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()

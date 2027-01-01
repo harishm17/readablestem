@@ -327,11 +327,19 @@ def delete_jobs(
     # The student-file images made from the figures are kept in memory for a while
     # (`pipeline.figure_images`); a deleted document's go with it.
     from readablestem.pipeline import figure_images
-    from readablestem.web import drafts, listen, notation, page_images, view_pictures
+    from readablestem.web import (
+        drafts,
+        listen,
+        notation,
+        page_images,
+        read_results,
+        view_pictures,
+    )
 
     figure_images.clear_cache()
     page_images.forget_job(ids)  # and the review screen's page pictures (this process's memory)
     drafts.forget_job(ids)  # and the last draft of each
+    read_results.forget_job(ids)  # and its result as last read
     view_pictures.forget_job(ids)  # and the pictures of its student page
     listen.forget_job(ids)  # and what "Listen as a student" says of each
     notation.forget_job(ids)  # and the symbols each uses

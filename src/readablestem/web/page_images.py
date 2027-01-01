@@ -42,7 +42,7 @@ import subprocess
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Sequence, Sized
 from contextlib import AbstractContextManager, contextmanager
 from weakref import WeakValueDictionary
 
@@ -121,7 +121,7 @@ class RenderGate:
 _Key = tuple[str, Hashable, Hashable]
 
 
-class RenderCache:
+class RenderCache[Made: Sized]:
     """Things already made for a job (page pictures here, drafts in `web.drafts`), by (job, what
     it was made from, what was made): a least-recently-used cache bounded by the bytes it holds
     (and by `MAX_ENTRIES`, so that many tiny ones cannot fill it). One bigger than `largest` (a
@@ -151,12 +151,12 @@ class RenderCache:
         self._in_use_s = in_use_s
         self._timer: threading.Timer | None = None
         # each with the time (`time.monotonic`) it leaves at
-        self._items: OrderedDict[_Key, tuple[bytes, float]] = OrderedDict()
+        self._items: OrderedDict[_Key, tuple[Made, float]] = OrderedDict()
         self._gone: OrderedDict[str, None] = OrderedDict()
         self._bytes = 0
         self._lock = threading.Lock()
 
-    def get(self, job_id: str, made_from: Hashable, what: Hashable) -> bytes | None:
+    def get(self, job_id: str, made_from: Hashable, what: Hashable) -> Made | None:
         key = (job_id, made_from, what)
         with self._lock:
             made, until = self._items.get(key, (None, math.inf))
@@ -168,7 +168,7 @@ class RenderCache:
             self._items.move_to_end(key)
             return made
 
-    def put(self, job_id: str, made_from: Hashable, what: Hashable, made: bytes) -> bool:
+    def put(self, job_id: str, made_from: Hashable, what: Hashable, made: Made) -> bool:
         """Is it kept now?"""
         if len(made) > self._largest:
             return False
@@ -237,7 +237,7 @@ class RenderCache:
 # small production plan has little memory to give.
 CACHE_BYTES = 32 * 1024 * 1024
 KEEP_S = 60 * 60  # the hourly purge deletes documents in a process of its own
-CACHE = RenderCache(CACHE_BYTES, keep_s=KEEP_S)
+CACHE = RenderCache[bytes](CACHE_BYTES, keep_s=KEEP_S)
 
 
 def forget_job(job_ids: Iterable[str]) -> None:
