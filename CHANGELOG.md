@@ -246,6 +246,10 @@
 - A course with a long list of symbols says how many of them go to the model (about 10 to 24), and the document's page says how
   many went. It said “Read with 40 symbols” for a list of which the model got the first 17. What is sent is unchanged.
 - The account page names the file types in “Download everything”: HTML, Word and EPUB. It said “every format”.
+- The first look at a converted document with many formulas is quicker: 77 pages with 1,284 equations show their draft in
+  0.9 seconds on the server, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. Every equation was put
+  in words only to find the units in it. Now only one that can hold a unit, the sun or an uncertainty is. With few
+  formulas there is little to gain. The files are the same as before.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
