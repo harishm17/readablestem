@@ -32,6 +32,7 @@ AT_ONCE = 2
 SHORT_AT_ONCE = 4
 _turns = threading.BoundedSemaphore(AT_ONCE)
 _short_turns = threading.BoundedSemaphore(SHORT_AT_ONCE)
+_going_on: list[bool] = []  # one entry for each turn taken, of either kind
 
 # A short document is drawn in under half a second or so. Its pages alone do not say that: one
 # photographed page takes longer than twenty typed ones, by the size of its picture.
@@ -113,10 +114,17 @@ def turn(session: Session, *, short: bool = False) -> Generator[None]:
         return
     turns = _short_turns if short else _turns
     wait_for(session, turns, short=short)
+    _going_on.append(short)
     try:
         yield
     finally:
+        _going_on.remove(short)
         turns.release()
+
+
+def going_on() -> bool:
+    """Does anybody have a turn now? A page is two to three times slower beside a drawing."""
+    return bool(_going_on)
 
 
 @contextmanager

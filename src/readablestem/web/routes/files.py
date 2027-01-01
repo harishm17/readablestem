@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import logging
 import re
+import threading
 import unicodedata
 from collections.abc import Callable, Hashable
 from datetime import date
@@ -299,13 +300,18 @@ def current_file[T](
     raise RuntimeError("the job's row changed under a lock")
 
 
+# Of several people who finish at once, one has the file made ahead: more drawings beside each other
+# slow every answer and page of the others, for files that may not be asked for yet.
+_ahead = threading.Semaphore(1)
+
+
 def made_next(request: Request, job_id: str, user: CurrentUser) -> BackgroundTask:
     """For the page after a change to a finished document (its last answer, a new title): makes the
     file as soon as that page is sent, because most people ask for it next. After the page, not
     beside it: a drawing makes a page beside it take twice as long or more. Whoever asks meanwhile
     waits for this one (`_remade`), and a change that comes meanwhile leaves nothing stored
-    (`output.store_file`). Only when a turn to draw is free at once. What is not made here is made
-    when somebody asks."""
+    (`output.store_file`). One at a time in a process (`_ahead`), and only when nothing else is
+    drawn there. What is not made here is made when somebody asks."""
     ctx = get_ctx(request)
 
     def make() -> None:
@@ -329,7 +335,14 @@ def made_next(request: Request, job_id: str, user: CurrentUser) -> BackgroundTas
             except Exception as exc:  # whoever asks for the file is told
                 log_exception(logger, "file_not_made_next", exc, job_id=job_id)
 
-    return BackgroundTask(make)
+    def one_at_a_time() -> None:
+        if not drawing.going_on() and _ahead.acquire(blocking=False):
+            try:
+                make()
+            finally:
+                _ahead.release()
+
+    return BackgroundTask(one_at_a_time)
 
 
 def served_html(ctx: AppContext, session: Session, job: Job, state: output.ExportState) -> str:

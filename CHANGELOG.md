@@ -197,6 +197,7 @@
   answered, so the document's page that follows is there in 0.3 to 0.5 seconds (77 pages: it took 1.5 to 3.6). A download
   that is asked for meanwhile waits for the new file: nobody is given the one from before the change. For that moment the
   page lists the structure checks of the last file, says so, and has a link that runs them now.
+  When several people finish at once, this is done for one document at a time, and the others' files are made when asked for.
 - Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such

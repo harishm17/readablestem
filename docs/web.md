@@ -716,10 +716,12 @@ After the last answer, and after a new title, contact line, language or read-thr
 document, the next page does not wait for the file. The file is made once that page is sent
 (`files.made_next`), because most people ask for it next; a drawing beside the page would make it
 slower. Somebody who asks meanwhile waits for the one being made, and a change that comes meanwhile
-leaves nothing stored, so nobody is given the file from before it. It is not made this way when no
-turn to draw is free: then the next request makes it. Until then the job page lists the older checks
-with the same words and link (`?checks=0`). It waits for the file, as on any other visit, when one of
-them did not pass that must, because the change may have been its cure.
+leaves nothing stored, so nobody is given the file from before it. It is made this way for one
+document at a time in a process, and only when no other drawing is going on there, because each
+drawing slows the answers and pages beside it. Otherwise the next request makes it. Until then the
+job page lists the older checks with the same words and link (`?checks=0`). It waits for the file, as
+on any other visit, when one of them did not pass that must, because the change may have been its
+cure.
 
 `RENDER_VERSION` (`pipeline/assemble.py`) is raised with any change to the markup, the styles, the
 words or the speech rules. A file made by an older version is out of date. Idle workers make those
