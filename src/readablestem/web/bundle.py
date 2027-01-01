@@ -90,6 +90,7 @@ class Contents:
     included: list[tuple[str, str]] = field(default_factory=list)  # (source, file name)
     held_back: int = 0  # not ready: decisions still open
     failed: int = 0  # ready, but could not be made as this file type
+    gone: int = 0  # ready when the zip began, deleted or being converted again at its turn
 
     def text(self) -> bytes:
         return _contents(self).encode("utf-8")
@@ -109,6 +110,14 @@ def everything_text(notes: list[str]) -> bytes:
         *notes,
     ]
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def gone_line(count: int) -> str:
+    """What `contents.txt` says of documents that were ready only when the zip began."""
+    return (
+        f"Not included: {count} {'document' if count == 1 else 'documents'} deleted or being "
+        "converted again while this zip was made."
+    )
 
 
 def record_path(base: str) -> str:
@@ -144,4 +153,6 @@ def _contents(contents: Contents) -> str:
             f"{'document' if contents.failed == 1 else 'documents'} that could not be made as "
             f"{words}. The HTML file of each is still available.",
         ]
+    if contents.gone:
+        lines += ["", gone_line(contents.gone)]
     return "\n".join(lines) + "\n"

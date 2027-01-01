@@ -41,6 +41,7 @@ from readablestem.web.deps import (
     JOB_ID,
     AppContext,
     CurrentUser,
+    LoginRequired,
     PageError,
     UserDep,
     enforce,
@@ -183,19 +184,25 @@ def _documents(
     out: Counter[str],
 ) -> Iterator[_Document]:
     """Each of `job_ids` made for a zip when its turn comes, and counted as downloaded. `out`
-    counts those left out: "draft", or the file type a document could not be made as."""
+    counts those left out: "draft", "gone", or the file type a document could not be made as.
+    With the account itself deleted this raises: the download must then fail, not end as a whole zip
+    of the first few documents."""
     sent = False
     for job_id in job_ids:
         try:
             made = _document(ctx, user, job_id, file_types, BUSY_TRIES if sent else 1)
         except _NotReady as exc:  # since the zip began
-            out["draft"] += exc.args[0] == output.DRAFT
+            out["draft" if exc.args[0] == output.DRAFT else "gone"] += 1
             continue
         except exports.Busy:
             if sent:
                 raise
             raise exports.busy_page() from None
         if made is None:
+            with session_scope(ctx.factory) as session:
+                if session.get(User, user.id) is None:
+                    raise LoginRequired
+            out["gone"] += 1
             continue
         out.update(t for t in file_types if t not in made.files)
         if not made.files:
@@ -253,6 +260,7 @@ def _zip_response(
                 # Each document's record goes with it (only the owner gets this zip).
                 yield archive.add(bundle.record_path(made.base), made.record)
             contents.held_back, contents.failed = out["draft"], out[file_type]
+            contents.gone = out["gone"]
             if not contents.included and contents.failed:
                 raise PageError(
                     409,
@@ -335,6 +343,7 @@ def download_everything(request: Request, user: UserDep) -> Response:
 
     def pieces() -> Iterator[bytes]:
         out, count = Counter(draft=held_back), 0
+        courses, account = _courses_json(request, user), _account_json(request, user)
         with bundle.Zip() as archive:
             for made in _documents(ctx, user, ready, bundle.FORMATS, out):
                 count += 1
@@ -342,8 +351,8 @@ def download_everything(request: Request, user: UserDep) -> Response:
                     name = f"documents/{_FOLDERS[file_type]}/{made.base}{_ENDING[file_type]}"
                     yield archive.add(name, raw)
                 yield archive.add(bundle.record_path(made.base), made.record)
-            yield archive.add("courses.json", _courses_json(request, user))
-            yield archive.add("account.json", _account_json(request, user))
+            yield archive.add("courses.json", courses)
+            yield archive.add("account.json", account)
             notes = []
             if out["draft"]:
                 notes.append(
@@ -354,6 +363,8 @@ def download_everything(request: Request, user: UserDep) -> Response:
                 for file_type, folder in _FOLDERS.items()
                 if out[file_type]
             ]
+            if out["gone"]:
+                notes.append(bundle.gone_line(out["gone"]))
             log_event(logger, "everything_zipped", documents=count)
             yield archive.add("contents.txt", bundle.everything_text(notes))
             yield archive.end()

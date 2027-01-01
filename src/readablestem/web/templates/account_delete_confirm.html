@@ -9,7 +9,7 @@
 <p>This deletes the account for <strong>{{ user.email }}</strong> and signs you out. It cannot be undone.</p>
 <section aria-labelledby="export-heading" class="confirm-export">
   <h2 id="export-heading">Download what you want to keep first</h2>
-  <p><a href="/account/export">Download everything (zip)</a>: {% if ready_documents %}the {{ ready_documents }} ready {{ "document" if ready_documents == 1 else "documents" }} in each file type with {{ "its review record" if ready_documents == 1 else "their review records" }}, {% endif %}your courses and your account settings.
+  <p><a href="/account/export">Download everything (zip)</a> and let it finish before you delete the account: {% if ready_documents %}the {{ ready_documents }} ready {{ "document" if ready_documents == 1 else "documents" }} in each file type with {{ "its review record" if ready_documents == 1 else "their review records" }}, {% endif %}your courses and your account settings.
     {% if documents %}Single files are in <a href="/app">My documents</a>.{% endif %}</p>
 </section>
 <h2>What is deleted</h2>

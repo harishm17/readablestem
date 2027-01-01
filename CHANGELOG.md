@@ -235,7 +235,8 @@
   taken each time. “Download everything” did too, also on the page that deletes the account, where nothing said so
   before the download. The zip now arrives as it is made: with 26 documents of 15 to 41 pages it begins after 3
   seconds, where it took 37, and the server needs less memory for it. The browser no longer shows how much is left. If
-  something fails on the way, the browser says so; a zip that is not whole does not open as one.
+  something fails on the way, or the account is deleted meanwhile, the browser says that the download failed. `contents.txt`
+  counts the documents that were deleted while the zip was made.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
