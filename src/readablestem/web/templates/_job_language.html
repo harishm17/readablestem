@@ -2,7 +2,7 @@
 {% from "components/forms.html" import form with context %}
 {# The document's language and where it came from, on one line with a "Change" control
    (POST /jobs/{id}/language: CSRF-checked, owner only; the HTML file is made again with
-   the new language). Screen readers choose their voice from it. T1-11: one line, the
+   the new language once no question is open). Screen readers choose their voice from it. T1-11: one line, the
    control folded behind "Change" (a details element, so it works without JavaScript). #}
 <section aria-labelledby="language-heading" class="setting">
   <h{{ hl|default(2) }} id="language-heading">Language</h{{ hl|default(2) }}>
