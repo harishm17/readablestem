@@ -1,6 +1,7 @@
 """Checks on generated HTML.
 
-`static_checks` is pure Python (`html.parser`), fast enough to run on every conversion.
+`static_checks` is pure Python, fast enough to run each time a file is made: a page written as
+ours are is read by `_read_plain`, any other by `html.parser`.
 It returns one `Check` per rule, passed or not, so a report shows what was checked:
 
 | Check name | Code when it fails | What it catches |
@@ -76,10 +77,12 @@ from __future__ import annotations
 
 import logging
 import re
+import string
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cache
+from html import unescape
 from html.parser import HTMLParser
 from importlib import resources
 from itertools import pairwise
@@ -198,6 +201,9 @@ class _Collector(HTMLParser):
             self._link = None
         if tag == "math" and self._maths:
             self._maths -= 1
+        if self._stack and self._stack[-1][0] == tag:
+            self._stack.pop()
+            return
         names = [name for name, *_ in self._stack]
         if tag in names:  # pop to the matching start tag (closes anything left open)
             del self._stack[len(names) - 1 - names[::-1].index(tag) :]
@@ -307,8 +313,9 @@ def _skips_a_level(levels: list[int]) -> bool:
     return any(b > a + 1 for a, b in pairwise(levels))
 
 
-# An embedded picture, as the page's `<img>`s are written, and its data: base64 up to the quote.
-_PICTURE = re.compile(r'<img src="data:image/[a-z]+;base64,([A-Za-z0-9+/]*+=*+)"')
+# An embedded picture, as the page's `<img>`s are written, up to its data.
+_PICTURE = re.compile(r'<img src="data:image/[a-z]+;base64,')
+_BASE64 = (string.ascii_letters + string.digits + "+/=").encode("ascii")
 
 
 def _without_pictures(html: str) -> str:
@@ -318,18 +325,95 @@ def _without_pictures(html: str) -> str:
     one step: a search holds the interpreter's lock until it ends, and one over a page of 29 MB
     kept every other request waiting for seconds."""
     parts, at = [], 0
-    for picture in _PICTURE.finditer(html):
-        parts.append(html[at : picture.start(1)])
-        at = picture.end(1)
+    while (picture := _PICTURE.search(html, at)) is not None:
+        start, end = picture.end(), html.find('"', picture.end())
+        if end == -1:
+            break
+        data = html[start:end]
+        parts.append(html[at:start])
+        only_base64 = data.isascii() and not data.encode("ascii").translate(None, _BASE64)
+        at = end if only_base64 else start
     return "".join([*parts, html[at:]])
+
+
+# Text, then a tag as the page's own code writes one: small letters, one space before each
+# attribute, every value in double quotes. A title or a stylesheet comes whole, as its content is
+# no markup. It matches wherever it is tried: with no tag it is at the end of the page, or at
+# markup written some other way.
+_MARKUP = re.compile(
+    r"([^<]*+)(?:<(?:"
+    r"(title|style)>((?:[^<]++|<(?!/))*+)</\2>"
+    r'|(/?)([a-z][a-z0-9]*+)((?: [a-z][a-z0-9:-]*+(?:="[^"]*+")?+)*+)(/?)>'
+    r")?+)?+"
+)
+_ATTRIBUTE = re.compile(r' ([a-z][a-z0-9:-]*+)(="([^"]*+)")?+')
+_DOCTYPE = "<!doctype html>"
+# What `HTMLParser` does not read as the elements around it.
+_RAW_TEXT = frozenset(
+    {*HTMLParser.CDATA_CONTENT_ELEMENTS, "textarea", "title", "plaintext", "noscript"}
+)
+
+
+def _read_plain(html: str, readers: Sequence[HTMLParser]) -> bool:
+    """Call `readers` as `HTMLParser` would for `html`, in a third of its time. False, with some
+    calls made, when anything in the page is not written as `_MARKUP` says."""
+    starts = [r.handle_starttag for r in readers]
+    ends = [r.handle_endtag for r in readers]
+    texts = [r.handle_data for r in readers]
+    for found in _MARKUP.finditer(html, len(_DOCTYPE) if html.startswith(_DOCTYPE) else 0):
+        text, raw, inside, closing, tag, written, void = found.groups()
+        if text:
+            if "&" in text:
+                text = unescape(text)
+            for handle in texts:
+                handle(text)
+        if raw:
+            if raw == "title":
+                inside = unescape(inside)
+            for reader in readers:
+                reader.handle_starttag(raw, [])
+                if inside:
+                    reader.handle_data(inside)
+                reader.handle_endtag(raw)
+        elif tag is None:
+            return found.end() == found.end(1)  # the end of the page, or a "<" of no plain tag
+        elif closing:
+            if written or void:
+                return False
+            for handle in ends:
+                handle(tag)
+        else:
+            attrs = [
+                (name, unescape(value) if given else None)
+                for name, given, value in (_ATTRIBUTE.findall(written) if written else ())
+            ]
+            if void:
+                for reader in readers:
+                    reader.handle_startendtag(tag, attrs)
+            elif tag in _RAW_TEXT:
+                return False
+            else:
+                for handle in starts:
+                    handle(tag, attrs)
+    return False
+
+
+def _read(html: str) -> tuple[_Collector, _Tables]:
+    """What the rules need of the page, read once for both. A page that is not written as ours
+    are (`_read_plain`) is read by `HTMLParser`, from its start."""
+    doc, tables = _Collector(), _Tables()
+    if not _read_plain(html, (doc, tables) if "<table" in html else (doc,)):
+        doc, tables = _Collector(), _Tables()
+        for reader in (doc, tables):
+            reader.feed(html)
+            reader.close()
+    return doc, tables
 
 
 def static_checks(html: str) -> list[Check]:
     """One Check per rule (see the module docstring). Content-free: codes only."""
     html = _without_pictures(html)
-    doc = _Collector()
-    doc.feed(html)
-    doc.close()
+    doc, tables = _read(html)
     authored = _ADDRESS.sub(" ", " ".join(doc.authored_text))
     return [
         _check("html.lang", bool((doc.lang or "").strip()), "missing_lang"),
@@ -361,7 +445,7 @@ def static_checks(html: str) -> list[Check]:
         *_text_checks(doc),
         *_unread_page_rules(doc),
         # Only for documents with a <table>, so they come last.
-        *_table_rules(html),
+        *_table_rules(tables),
     ]
 
 
@@ -473,11 +557,8 @@ class _Tables(HTMLParser):
         )
 
 
-def _table_rules(html: str) -> list[Check]:
+def _table_rules(doc: _Tables) -> list[Check]:
     """The table rules (see the module docstring); none for a document without tables."""
-    doc = _Tables()
-    doc.feed(html)
-    doc.close()
     if not doc.tables:
         return []
     data = [(i, t) for i, t in enumerate(doc.tables) if not t.presentational]

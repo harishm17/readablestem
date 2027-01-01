@@ -78,6 +78,8 @@ def sample_html(notice: str | None = None) -> str:
 )  # fmt: skip
 def test_each_rule_reports_its_code(html, code):
     assert code in failed_codes(html)
+    # A page that is not written as ours are goes to another reader, with the same rules.
+    assert static_checks(html.replace("<main>", "<main >")) == static_checks(html)
 
 
 @pytest.mark.parametrize("address", [f"{BANNED}@example.edu", f"https://example.edu/{BANNED}/x"])
