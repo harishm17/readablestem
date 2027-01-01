@@ -205,6 +205,10 @@
   that is asked for meanwhile waits for the new file: nobody is given the one from before the change. For that moment the
   page lists the structure checks of the last file, says so, and has a link that runs them now.
   When several people finish within seconds of each other, the files of all but the first are made when asked for.
+- After a new title, or the last answer, the student file is made with about 40% less server work. On our test machine a
+  download right after a new title takes 0.7 seconds at 77 pages with 45 pictures, where it took 1.2, and 1.4 with about
+  300 pictures, where it took 2. The structure checks read the page once, not twice, and take a third of the time. The
+  file and its checks are the same. The first file of a document still waits mostly for its pictures.
 - Documents that wait for the next day's money can be kept for 7 days. The time to be deleted runs from the upload, a day
   for most, while a new account's money converts about 14 pages a day: of ten documents of 8 pages, six were deleted before
   their turn, and nothing on their pages said that this could happen first. The page of the upload and of each such

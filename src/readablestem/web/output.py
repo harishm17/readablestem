@@ -50,6 +50,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 from starlette.requests import Request
 
+from readablestem.core.types import DocumentResult
 from readablestem.pipeline.assemble import RENDER_VERSION, Stamp, mark_draft, render_version
 from readablestem.web import documents, shares, states
 from readablestem.web.database import as_utc, rowcount
@@ -275,6 +276,7 @@ def store_file(
     result: dict[str, Any],
     *,
     unasked: bool = False,
+    read: DocumentResult | None = None,
 ) -> bool:
     """Store the file made again of `job`, with the result as the render left it. False when
     nothing is stored: the row is no longer as it was read (`made_from`: `moves`, taken before the
@@ -284,9 +286,10 @@ def store_file(
     (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
     a decision (`decoration.settle`): the gate then answers for this file, not the one before.
     `unasked`: nobody has asked for the file. One that changes what the list says of the document is
-    then left for the person who opens it, so that no document changes its state on its own."""
-    still_open, title = documents.list_facts(result, job.filename)
-    facts = None if still_open else states.finished_facts(result)
+    then left for the person who opens it, so that no document changes its state on its own.
+    `read`: `result` as the render held it, so that it is not read again for those facts."""
+    still_open, title = documents.list_facts(result, job.filename, read)
+    facts = None if still_open else states.finished_facts(result, read)
     if unasked and (
         (still_open, title) != (job.open_decisions, job.result_title)
         or (

@@ -116,10 +116,11 @@ def _key(png: bytes, figure_type: str | None) -> Key:
     return hashlib.sha256(png).hexdigest(), figure_type
 
 
-def student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:
+def student_image(png: bytes, figure_type: str | None, key: Key | None = None) -> tuple[str, bytes]:
     """(MIME type, bytes) of the image to embed for a figure crop (see the module
-    docstring), from the cache when this crop was seen before with this figure type."""
-    key = _key(png, figure_type)
+    docstring), from the cache when this crop was seen before with this figure type.
+    `key`: the `_key` of the two, from a caller that made it already."""
+    key = key or _key(png, figure_type)
     now = time.monotonic()
     with _cache_lock:
         _expire(now)
@@ -180,14 +181,20 @@ def take_back(
     ones, is left out: the render encodes it again."""
     if record.get("encoder") != _encoder():
         return
-    shas = {hashlib.sha256(png).hexdigest() for png in crops}
-    wanted: dict[str, list[Key]] = {}
+    missing: list[tuple[Key, str]] = []
     with _cache_lock:
         for name, digest in record.items():
             sha, _, figure_type = name.partition(":")
             key = (sha, figure_type or None)
-            if sha in shas and key not in _cache:
-                wanted.setdefault(digest, []).append(key)
+            if name != "encoder" and key not in _cache:
+                missing.append((key, digest))
+    if not missing:
+        return  # as after most changes: the crops need not be hashed to say so
+    shas = {hashlib.sha256(png).hexdigest() for png in crops}
+    wanted: dict[str, list[Key]] = {}
+    for key, digest in missing:
+        if key[0] in shas:
+            wanted.setdefault(digest, []).append(key)
     if not wanted:
         return
     for found in _DATA_URI.finditer(html() or ""):
@@ -306,9 +313,10 @@ def img_html(png: bytes | None, alt: str, attrs: str, figure_type: str | None) -
     if _by_name.get():
         src = f"data:image/png;crop={hashlib.sha256(png).hexdigest()},"
     else:
-        mime, data = student_image(png, figure_type)
+        key = _key(png, figure_type)
+        mime, data = student_image(png, figure_type, key)
         encoded = base64.b64encode(data).decode("ascii")
         if (record := _record.get()) is not None:
-            record[_name(_key(png, figure_type))] = _digest(mime, encoded)
+            record[_name(key)] = _digest(mime, encoded)
         src = f"data:{mime};base64,{encoded}"
     return f'<img src="{src}" alt="{escape_text(alt)}"{attrs}>'

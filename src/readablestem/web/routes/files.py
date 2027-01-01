@@ -211,7 +211,7 @@ def _made_again(ctx: AppContext, session: Session, job: Job) -> bool:
         set_committed_value(job, "html", whole)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
-    return output.store_file(session, job, made_from, html, pictures, stored)
+    return output.store_file(session, job, made_from, html, pictures, stored, read=result)
 
 
 class CurrentFile[T](NamedTuple):

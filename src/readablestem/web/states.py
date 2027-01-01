@@ -777,7 +777,7 @@ def _can_read(result: object) -> bool:
     return True
 
 
-def finished_facts(result: object) -> dict[str, Any] | None:
+def finished_facts(result: object, read: DocumentResult | None = None) -> dict[str, Any] | None:
     """What the state of a finished job with no outcome code reads of its stored result, kept
     in `jobs.state_facts` whenever a result is stored (the `Job.result_json` set event in
     `web.db`): what its summary says (`whole`, `remains`: `counts_of`), the version that made
@@ -787,11 +787,11 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     them (`facts_stamp`): facts made by other code are made again, by an idle worker
     (`Worker.renew_older_facts`) or on first sight, so a list never shows a sentence or a label
     that this code would not say. None for a
-    result this version cannot read."""
+    result this version cannot read. `read`: the same result, when it was read already."""
     if not isinstance(result, dict):
         return None
     try:
-        counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
+        counts = counts_of(checked.of_result(read or DocumentResult.model_validate(result)))
     except ValidationError:
         return None
     version = result.get("pipeline_version")

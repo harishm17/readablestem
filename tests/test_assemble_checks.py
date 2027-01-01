@@ -78,6 +78,8 @@ def sample_html(notice: str | None = None) -> str:
 )  # fmt: skip
 def test_each_rule_reports_its_code(html, code):
     assert code in failed_codes(html)
+    # A page that is not written as ours are goes to another reader, with the same rules.
+    assert static_checks(html.replace("<main>", "<main >")) == static_checks(html)
 
 
 @pytest.mark.parametrize("address", [f"{BANNED}@example.edu", f"https://example.edu/{BANNED}/x"])
@@ -168,7 +170,8 @@ def test_no_search_reads_the_embedded_pictures_and_none_hides_a_character(monkey
     html = render_html(
         title="T", lang="en", elements=elements, fixes=fixes, crops={figure.id: crop}
     )
-    checks = static_checks(html)
+    # Not as ours are written, so that `HTMLParser` reads it and is counted.
+    checks = static_checks(html.replace("<main", "<main ", 1))
     pictures = re.findall(r'<img src="data:image/\w+;base64,([^"]+)"', html)
     assert pictures and all(base64.b64decode(p, validate=True) for p in pictures)
     assert searched < len(html) / 2
