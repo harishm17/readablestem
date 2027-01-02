@@ -320,14 +320,26 @@ def _drawn(*boxes: str) -> str:
         pytest.param(
             f'<span class="ltx_author_notes">One. {_noted("Two.")} Three.</span>', id="author"
         ),
+        # the words of the paragraph, then the drawing's: its boxes and its own lines
+        pytest.param(
+            f"One. <em>{_drawn('Three.')}</em> Two.".replace("</g>", "</g><text>Four.</text>"),
+            id="beside",
+        ),
     ],
 )
 def test_what_a_note_or_a_picture_holds_is_read_once_and_in_order(tmp_path, holds):
-    elements = read(f'<p class="ltx_p">Start. {holds}</p>', tmp_path).elements
-    text = " ".join(e.text or "" for e in elements)
+    reading = read(f'<p class="ltx_p">Start. {holds}</p>', tmp_path)
+    text = " ".join(e.text or "" for e in reading.elements)
     places = [text.find(word) for word in ("One", "Two", "Three")]
     assert -1 < places[0] < places[1] < places[2]
     assert text.count("One") == text.count("Two") == text.count("Three") == 1
+    assert text.count("Four") == holds.count("Four") and reading.unread_words == 0
+    # a drawing that is a figure: the picture made of it lacks what its boxes hold, so that counts
+    # (its own line is in the picture, so it is not written beside it)
+    drawing = _drawn("One. Two.").replace("</g>", "</g><text>Four.</text>")
+    figure = read(f'<figure class="ltx_figure"><p>Three. {drawing}</p></figure>', tmp_path)
+    assert figure.unread_words == 2
+    assert [e.text for e in figure.elements] == [None, "Three."]
 
 
 def test_an_xhtml_that_is_not_plain_is_refused(tmp_path):

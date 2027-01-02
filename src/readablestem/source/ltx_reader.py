@@ -33,9 +33,11 @@ What each part becomes:
 - a figure: one element per picture; the picture is the project's image file as a PNG; with
   no usable picture the figure is a required decision (`source_figure_missing`). A picture
   outside a float (centered, in a sentence, a list item or a table cell) is a figure of its own
-  straight after the block that holds it (the words it cut stay two words); a table that loses
-  a picture from a cell this way is a required decision (`source_table_picture`). The words
-  and blocks of a float beside its caption and pictures are read in order after them;
+  straight after the block that holds it (the words it cut stay two words). A drawing in a
+  paragraph whose svg has boxes (a formula or a `\\parbox` in a `picture`) is no figure: its words
+  follow the paragraph. A table that loses a picture from a cell this way is a required decision
+  (`source_table_picture`). The words and blocks of a float beside its caption and pictures are
+  read in order after them;
 - an error node in running text stays in the text as written; the conversion stops such a
   source (`source.report.stop`), so raw code never reaches a student. Every error counted here
   adds the required notice `source_error`. A formula LaTeX could not read in a table, which has
@@ -48,7 +50,8 @@ formula, or in a block the reader took whole (a figure, a table, loose text).
 Nothing is left out without a word: after the walk, every text and picture in LaTeXML's body
 that no rule read and that is not under an entry of `SKIP` is counted (`Reading.unread_words`,
 `unread_pictures`, the first words in `unread_start`), and a count above 0 is the required
-notice `source_unread`.
+notice `source_unread`. So is what stands in the boxes of a drawing that became a figure: the
+picture made of its svg does not show them.
 
 Nothing here runs TeX or opens a file outside the project folder.
 """
@@ -117,6 +120,7 @@ UNREAD_START_WORDS = 12
 # Written in a sentence where a picture stood: the picture is a figure of its own straight after
 # the block (`_Reader.loose`).
 PICTURE_MARK = " (picture below) "
+DRAWING_MARK = " (text of a drawing below) "  # for a drawing that is no figure (`_Reader.opened`)
 _SPACE = re.compile("[ \\t\\r\\n\\u00a0]+")
 _LEVEL = re.compile(r"^h([1-6])$")
 # What the reader leaves out on purpose, by tag or class, and why. Every other text and
@@ -139,6 +143,7 @@ _SKIP_CLASSES = frozenset(k for k in SKIP if k.startswith("ltx_"))
 # A formula of these alone is one line of characters: it can stand in plain words as it is.
 _LINE_OF_MATHS = frozenset(("math", "mrow", "mstyle", "mi", "mn", "mo", "mtext"))
 _INVISIBLE = dict.fromkeys(range(0x2061, 0x2065))  # the operators nobody sees (times, apply)
+_DRAWN_WORDS = frozenset(("text", "foreignObject"))  # where a drawing's svg holds its words
 # Struck text (ulem's `\\sout` and `\\xout`): kept and marked as deleted (`core.types.Run`).
 STRUCK = frozenset({"ltx_ulem_sout", "ltx_ulem_xout"})
 
@@ -317,6 +322,11 @@ def _is_picture(node: Node) -> bool:
     return _local(node.tag) in ("img", "svg") or "ltx_picture" in _classes(node)
 
 
+def _boxes(picture: Node) -> list[Node]:
+    """The boxes of a drawing that hold a formula or a block: what MuPDF leaves out of its image."""
+    return [n for n in picture.iter() if _local(n.tag) == "foreignObject"]
+
+
 def _itertext(node: Node) -> str:
     return "".join(node.itertext())
 
@@ -440,6 +450,9 @@ class _Reader:
         # element (`_flush_pictures`).
         self.read: set[int] = set()
         self.done: set[int] = set()
+        # drawings whose words are written (`_walk`), not a figure of them, and what in them is read
+        # with those words: their boxes, lines and notes
+        self.opened: set[int] = set()
         self.loose: list[Node] = []
         # inside `\\begin{verse}` or an author block: line ends are kept (a "break" run)
         self.keep_lines = False
@@ -574,14 +587,27 @@ class _Reader:
         classes = _classes(node)
         if _skipped(node) or id(node) in self.done:
             return False  # left out on purpose (`SKIP`), or already read by its float
-        if tag == "p" and any(_local(n.tag) == "foreignObject" for n in node.iter()):
-            # a picture whose svg holds blocks (a formula in a `picture`): they are the content
+        if tag == "p" and (drawn := [n for n in node.iter() if self._opens(n)]):
+            # a picture whose svg holds blocks (a formula in a `picture`): its words are the
+            # content, after those of the paragraph it stands in
+            inner = {id(n): n for picture in drawn for n in picture.iter()}.values()
+            parts = [n for n in inner if _local(n.tag) in _DRAWN_WORDS]
+            self.done.update(id(n) for n in drawn)
+            self.opened.update(id(n) for n in drawn)
+            self.opened.update(id(n) for n in inner if "ltx_note_content" in _classes(n))
+            if _has_words(node):
+                self._paragraph(node)
             self.read.add(id(node))
-            self.done.update(id(n) for n in node.iter() if _local(n.tag) == "svg")
-            for box in (n for n in node.iter() if _local(n.tag) == "foreignObject"):
-                if id(box) not in self.done:  # (a box in a box may be read with the outer one)
-                    self.done.add(id(box))
-                    self._walk_children(box, depth + 1)
+            self.read.difference_update(id(n) for n in inner)  # (a note marks all in it as read)
+            for part in parts:
+                if id(part) in self.opened or id(part) in self.done:
+                    continue  # (read with the one it is in, or in a figure)
+                self.opened.add(id(part))
+                if _local(part.tag) == "text":  # a line of words, read whole
+                    self.opened.update(id(n) for n in part.iter() if _local(n.tag) in _DRAWN_WORDS)
+                    self._paragraph(part)
+                else:
+                    self._walk_children(part, depth + 1)
             return True
         if _is_picture(node):  # a picture on its own, outside any float
             self._picture_element(node, None)
@@ -654,6 +680,11 @@ class _Reader:
             return True
         self._walk_children(node, depth)
         return False
+
+    def _opens(self, node: Node) -> bool:
+        """Whether `node` is a drawing with boxes that no rule has made a figure of."""
+        figure = id(node) in self.done and id(node) not in self.opened
+        return _is_picture(node) and not figure and bool(_boxes(node))
 
     def _walk_children(self, node: Node, depth: int) -> None:
         for child in _children(node):
@@ -763,8 +794,8 @@ class _Reader:
         runs, struck text) as (kind, start, end, data). A picture met here is left for the
         caller's block (`self.loose`, `_flush_pictures`). A note is written where it stands as
         " (note: ...)", or, with `notes`, handed to the caller. A picture in a sentence leaves
-        `PICTURE_MARK` where it stood, except with `marks` off (a heading's or a caption's
-        words: the picture follows as a figure of its own)."""
+        `PICTURE_MARK` or `DRAWING_MARK` where it stood, except with `marks` off (a heading's or
+        a caption's words: the picture follows as a figure of its own)."""
         parts: list[str] = []
         spans: list[Span] = []
         length = [0]
@@ -810,7 +841,7 @@ class _Reader:
             # the whole of it in order (beside an author's name, words stand between the notes),
             # then a note that is in a picture in it
             for content in [item, *(c for c in item.iter() if "ltx_note_content" in _classes(c))]:
-                if id(content) not in opened:
+                if id(content) not in opened and id(content) not in self.opened:
                     inside(content, depth)
             in_note[0] = kept
             if length[0] > start:
@@ -847,7 +878,7 @@ class _Reader:
                 raise ReadError("too deep")
             tag = _local(item.tag)
             classes = _classes(item)
-            if id(item) in self.done:
+            if id(item) in self.done and id(item) not in self.opened:
                 return
             if skip_tags and "ltx_tag" in classes:
                 return
@@ -865,7 +896,8 @@ class _Reader:
                     # where it stood, so its absence from the sentence is said (a picture
                     # link's words are written after it instead)
                     if not in_link[0]:
-                        emit(PICTURE_MARK)
+                        words = id(item) in self.opened and _itertext(item).strip()
+                        emit(DRAWING_MARK if words else PICTURE_MARK)
                 else:
                     gap[0] = bool(parts) and parts[-1][-1:].isalnum()
                 return
@@ -2048,21 +2080,28 @@ def _count_unread(reader: _Reader, body: Node) -> None:
     TeX), the pictures no figure was made of, and the first `UNREAD_START_WORDS` words."""
     out = reader.out
     first: list[str] = []
+    boxes: set[int] = set()
 
     def words(text: str | None) -> None:
         found = (text or "").split()
         out.unread_words += len(found)
         first.extend(found[: UNREAD_START_WORDS - len(first)])
 
-    def visit(item: Node, depth: int) -> None:
+    def visit(item: Node, depth: int, unseen: bool = False) -> None:
         if depth > MAX_DEPTH or _skipped(item):
             return
-        if id(item) in reader.done:
-            return  # taken whole: a picture made a figure of, a table read in its float
-        if _is_picture(item):
-            out.unread_pictures += 1
+        drawing = _local(item.tag) != "img" and (unseen or id(item) in reader.opened)
+        if _is_picture(item) and not drawing:
+            if unseen or id(item) not in reader.done:
+                out.unread_pictures += 1
+                return
+            for box in _boxes(item):  # a figure, whose picture leaves out a drawing's boxes
+                if id(box) not in boxes:
+                    visit(box, depth + 1, unseen=True)
             return
-        mine = id(item) not in reader.read
+        if unseen and _local(item.tag) == "foreignObject":
+            boxes.add(id(item))
+        mine = unseen or id(item) not in reader.read
         if _local(item.tag) == "math":
             if mine:
                 words(item.get("alttext") or _itertext(item))
@@ -2070,7 +2109,7 @@ def _count_unread(reader: _Reader, body: Node) -> None:
         if mine:
             words(item.text)
         for child in _children(item):
-            visit(child, depth + 1)
+            visit(child, depth + 1, unseen)
             if mine:
                 words(child.tail)
 
