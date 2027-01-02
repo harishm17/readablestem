@@ -161,6 +161,17 @@ def test_a_tagged_pdf_whose_pictures_were_not_all_read_is_not_said_to_have_none_
     assert "none with a description" not in row.pdf
 
 
+def test_an_example_is_read_as_the_rules_now_say_it():
+    result = card_result(UNTAGGED)
+    for fix in result.fixes:
+        if fix.equation is not None:
+            fix.equation.speech = "of older rules"
+    card = job_page.before_after(result)
+    assert card is not None
+    said = {e.element_id: e.html_reading for e in card.examples}
+    assert said == {"e1": "lambda squared minus 5 lambda", "e2": "v sub 0"}
+
+
 def test_the_links_of_the_file_are_not_set_against_the_clickable_areas_of_the_pdf():
     """A link over two lines is two areas of the PDF: fewer links in the file is no loss."""
     result = card_result(UNTAGGED.model_copy(update={"links": 11}))

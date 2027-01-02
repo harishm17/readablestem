@@ -216,7 +216,8 @@ or that it is a note. Every counter and the review screen use it.
 - **It is a reviewer's aid, not a screen reader.** It is never put into the file as a label, which would hide the structure of
   the formula from a screen reader (output.md, "Shape for screen readers").
 - A stored reading keeps the `SPEECH_VERSION` it was made with and is made again when that changes, unless a
-  person wrote it. Raise the version when a change alters what is said.
+  person wrote it. The next answer or edit stores the new ones (`web.review.store_change`), and so does making the
+  file again. Raise the version when a change alters what is said.
 
 ## Privacy
 

@@ -10,6 +10,7 @@ packages and are monkeypatched with small deterministic fakes here.
 
 from __future__ import annotations
 
+import json
 import re
 from html import escape, unescape
 
@@ -282,6 +283,39 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert job.html is not None and "p1-e3:accepted" in job.html
     assert "crops=3" in job.html  # the stored crops are passed to the assembler
     assert "Questions (3)" in web.browser.get(f"/jobs/{web.job_id}/review?list=1").text
+
+
+def test_an_answer_stores_the_readings_of_older_rules_as_the_rules_now_say_them(web):
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        stored = json.loads(json.dumps(job.result_json))
+        by_rules, by_hand = stored["fixes"][1]["equation"], stored["fixes"][2]["equation"]
+        by_rules |= {"speech": "of older rules", "speech_version": 0}
+        by_hand |= {"speech": "of a person", "speech_version": -1}
+        job.result_json = stored
+    assert post(web, "p1-e4", action="edit", decorative="true").status_code == 303
+    said = {f.element_id: f.equation.speech for f in result(web).fixes if f.equation}
+    assert said == {"p1-e2": "spoken form", "p1-e3": "of a person"}  # as the fake rules say
+
+
+def test_a_reading_made_again_is_no_change_of_what_students_get(web):
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        stored = json.loads(json.dumps(job.result_json))
+        for fix in stored["fixes"]:
+            if fix.get("equation"):
+                fix["equation"] |= {"speech": "of older rules", "speech_version": 0}
+        note = {"name": "equation.text_layer_style", "passed": False, "severity": "warning"}
+        stored["fixes"][1]["checks"] = [note | {"code": "style_mismatch"}]
+        job.result_json = stored | {"read_through_on": "2026-12-20"}
+    review = f"/jobs/{web.job_id}/review"
+    post(web, "p1-e2", action="accept")  # "Looks right" stores the new readings
+    sent = {"csrf_token": token(web.browser, review)}
+    sent["version"] = str(web.job(web.job_id).result_version)
+    web.browser.post(f"/jobs/{web.job_id}/undo", data=sent)
+    assert edits(web)[-1].action == "undo" and result(web).read_through_on is not None
+    post(web, "p1-e2", action="reject")  # its first snapshot holds the older reading
+    assert edits(web)[-1].after["outcome"][2] == "rejected"
 
 
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
