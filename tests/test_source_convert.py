@@ -770,11 +770,12 @@ def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand()
         f"heading: On {bar}",
         f"paragraph: See (note: Note {bar}, here.) it.",
         "table: ",
+        "figure: ",  # the picture of the table's linked cell
         f"figure: Plot {bar}, again",
     ]
     assert result.html.count("<mfrac>") == 7  # the six above and the table's caption
-    captions = [e.table.caption if e.table else e.caption for e in result.elements[-3:-1]]
-    assert all("a plus 1 over b" in (caption or "") for caption in captions)
+    captions = [e.table.caption if e.table else e.caption for e in result.elements]
+    assert sum("a plus 1 over b" in (caption or "") for caption in captions) == 2
     for place in "udtnrpw":
         assert f'href="https://example.org/{place}"' in result.html
     assert "[Uncaptioned image]" not in result.html  # (LaTeXML's words for a linked picture)
