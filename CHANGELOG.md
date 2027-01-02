@@ -320,6 +320,9 @@
 - The first look at a converted document with many formulas is quicker: on our test machine, 77 pages with 1,284 equations
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
+- The first look at a draft soon after its conversion is quicker again when it holds formulas: on our test machine one paper
+  shows it in 0.2 seconds, where it took 2.4. The formulas written for the finished page are kept for the draft, in memory
+  and for five minutes. The pages are the same.
 - A list inside another list after `min` or `max` is put into words in less time. The words are the same.
 - Formulas with many levels are read aloud faster, and pages with such formulas are written faster. The words and the
   pages are the same, and ordinary documents take as long as before.

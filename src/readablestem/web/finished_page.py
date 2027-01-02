@@ -80,6 +80,7 @@ class PageInputs:
 class _Answer(BaseModel):
     result: DocumentResult
     pictures: dict[str, str]
+    equations: dict[str, str | None]
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,7 @@ class FinishedPage:
     # The result as the render leaves it (its checks are those of this file), to be stored.
     result: dict[str, Any]
     pictures: dict[str, str]  # `Job.pictures`
+    equations: dict[str, str | None]  # as cleaned for it (`safe_html.cleaned_before`)
 
 
 class PageFailed(Exception):
@@ -126,11 +128,12 @@ def make(
     process, and for a `quick` document: `memory_mb` and `waiting` are `make_isolated`'s)."""
     from readablestem.pipeline import figure_images
     from readablestem.pipeline import options as run_options
+    from readablestem.pipeline.safe_html import cleaned_before
     from readablestem.web.review import rerender_html
 
     result = DocumentResult.model_validate(inputs.result)
     in_force = nullcontext() if options is None else run_options.using(options)
-    with in_force, figure_images.recorded() as pictures:
+    with in_force, figure_images.recorded() as pictures, cleaned_before({}) as equations:
         html = rerender_html(
             result,
             inputs.crops,
@@ -140,7 +143,7 @@ def make(
             filename=inputs.filename,
             stamp=inputs.stamp,
         )
-    return FinishedPage(inputs, html, _stored(result), pictures)
+    return FinishedPage(inputs, html, _stored(result), pictures, equations)
 
 
 def _stored(result: DocumentResult) -> dict[str, Any]:
@@ -182,7 +185,9 @@ def make_isolated(
     if len(head) > MAX_HEAD_BYTES:
         raise PageFailed("answer too large")
     answer = validator(_Answer).validate_json(head)
-    return FinishedPage(inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures)
+    return FinishedPage(
+        inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures, answer.equations
+    )
 
 
 def main() -> int:
@@ -197,7 +202,10 @@ def main() -> int:
     try:
         inputs, options = pickle.load(sys.stdin.buffer)
         page = make(inputs, options)
-        head = json.dumps({"result": page.result, "pictures": page.pictures})
+        answer = {"result": page.result, "pictures": page.pictures}
+        head = json.dumps(answer | {"equations": page.equations})
+        if len(head) > MAX_HEAD_BYTES:  # the page matters more: the first draft cleans them again
+            head = json.dumps(answer | {"equations": {}})
         with os.fdopen(out, "wb") as stream:
             stream.write(head.encode("utf-8") + b"\n")
             stream.write(page.html.encode("utf-8"))

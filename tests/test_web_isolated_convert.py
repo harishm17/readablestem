@@ -482,6 +482,17 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env, monke
     assert env.worker().requeue_expired() == (0, 0)
 
 
+def test_the_first_draft_takes_the_equations_the_worker_has_cleaned(env, monkeypatch):
+    monkeypatch.setattr(finished_page, "make", finished_page.make_isolated)
+    job_id = queue_job(env)
+    assert worker_with(env, converter=env.converter).run_once() == job_id
+    monkeypatch.setattr("readablestem.pipeline.safe_html._parsed", lambda mathml: None)
+    with env.client() as client:
+        login(client, ALICE)
+        page = client.get(f"/jobs/{job_id}/view").text
+    assert "Draft" in page and "<math " in page
+
+
 @pytest.mark.parametrize("limit", ["LIMIT_S", "MAX_HEAD_BYTES"])
 def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(
     env, monkeypatch, limit
