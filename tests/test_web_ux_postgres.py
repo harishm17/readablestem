@@ -78,7 +78,8 @@ def test_events_are_matched_counted_and_purged_on_postgres(factory, tmp_path):
     with db.session_scope(factory) as session:
         assert events.usage(session).by_person[0].cell(events.SIGNED_IN) == "0"
     # The admin page's numbers, counted by the database: days in UTC whatever its time zone is,
-    # each answer rounded before it is added, an outcome taken back.
+    # from the first of the 28 to the last, equal answers each rounded before they are added, an
+    # outcome taken back.
     late = datetime(2027, 3, 9, 23, 30, tzinfo=UTC)
     outcome = dict(kind="table", reason="none", outcome="kept", origin="page", source="browsing")
     outcome |= dict(mode="single", write_mode="single", release="0.5.46")
@@ -88,27 +89,34 @@ def test_events_are_matched_counted_and_purged_on_postgres(factory, tmp_path):
         session.add_all(
             [
                 events.make(user_id, events.DOWNLOADED, **job, code="open", at=late),
-                events.make(user_id, events.DOWNLOADED, **job, code="done", at=late),
-                *(events.make(user_id, events.MINUTES_SAVED, value=m, at=late) for m in (2.5, 3.5)),
+                events.make(user_id, events.DOWNLOADED, job_ref=job_ids[1], code="done", at=late),
+                *(
+                    events.make(user_id, events.MINUTES_SAVED, value=m, at=late)
+                    for m in (2.5, 2.5, 0.5)
+                ),
                 *(events.make(user_id, events.DECISION_MADE, **job, at=late) for _ in range(2)),
                 *(
                     events.make(user_id, events.DECISION_OUTCOME, value=n, at=late, **outcome)
                     for n in (3, -1)
                 ),
                 events.make(user_id, events.SIGNED_IN, at=late + timedelta(hours=1)),
-                events.make(user_id, events.SIGNED_IN, at=late - timedelta(days=40)),
+                # Half an hour before the first of the 28 days, and half an hour into it.
+                events.make(user_id, events.SIGNED_IN, at=late - timedelta(days=27)),
+                events.make(user_id, events.SIGNED_IN, at=late - timedelta(days=26, hours=23)),
             ]
         )
     with db.session_scope(factory) as session:
         session.execute(text("SET LOCAL TIME ZONE 'America/Los_Angeles'"))
         usage = events.usage(session, now=late + timedelta(hours=2))
+        other = events.usage(session, now=late + timedelta(hours=2), user_id=db.new_id())
+    assert (other.by_person, other.by_day) == ([], [])  # one account's numbers are its own
     (person,) = usage.by_person
     assert {
         key: person.cell(key) for key, _ in events.PERSON_COLUMNS if person.cell(key) != "0"
     } == {
-        "days": "3",
+        "days": "4",
         events.DOWNLOADED: "2",
-        "minutes": "6",
+        "minutes": "4",
         events.DECISION_MADE: "2",
         events.DECISIONS: "2",
         events.DOCUMENTS_REVIEWED: "1",
@@ -116,4 +124,5 @@ def test_events_are_matched_counted_and_purged_on_postgres(factory, tmp_path):
     assert [(row.label, row.cell("downloaded:open")) for row in usage.by_day] == [
         ("Mar 10, 2027", "0"),
         ("Mar 9, 2027", "1"),
+        ("Feb 11, 2027", "0"),
     ]
