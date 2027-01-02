@@ -69,10 +69,11 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from functools import cache
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.config import Settings
@@ -636,44 +637,64 @@ def pseudonym(user_id: str) -> str:
     return "u-" + user_id[:8]
 
 
+def _usage_keys(name: str, code: str | None) -> list[str]:
+    return [name, f"{name}:{code}"] if code else [name]
+
+
+def _utc_day(session: Session) -> ColumnElement[Any]:
+    """The UTC day of an event: a date on Postgres, its text on SQLite, which stores UTC."""
+    if session.get_bind().dialect.name == "postgresql":
+        return func.date(func.timezone("UTC", Event.created_at))
+    return func.date(Event.created_at)
+
+
 def usage(
     session: Session, *, days: int = 28, now: datetime | None = None, user_id: str | None = None
 ) -> Usage:
     """Counts per UTC day (the last `days` days, newest first; days with events only)
     and per person (every event kept), for the admin page; with `user_id`, only that
-    account's events (the support lookup). Numbers only. A beta has a few people and a few
-    thousand events, so they are counted here, not in SQL."""
+    account's events (the support lookup). Numbers only. The database counts: a year of a busy
+    service is over a million events, and read here they held up every other request."""
     now = as_utc(now) or utcnow()
-    first_day = (now - timedelta(days=days - 1)).date()
-    by_day: dict[str, UsageRow] = {}
+    first_day = datetime.combine((now - timedelta(days=days - 1)).date(), time.min, UTC)
+    mine = [] if user_id is None else [Event.user_id == user_id]
+    code = case((Event.name.in_([DOWNLOADED, WILL_POST]), Event.code))
+    # The two whose value is added up. Each value apart, so it is rounded before it is added.
+    value = case((Event.name.in_([MINUTES_SAVED, DECISION_OUTCOME]), Event.value))
+    day = _utc_day(session)
+
     by_person: dict[str, UsageRow] = {}
-    active: dict[str, set[str]] = {}
-    reviewed: dict[str, set[str]] = {}
-    query = select(
-        Event.user_id, Event.name, Event.code, Event.value, Event.created_at, Event.job_ref
-    )
-    if user_id is not None:
-        query = query.where(Event.user_id == user_id)
-    for who, name, code, value, created, job_ref in session.execute(query).all():
-        at = as_utc(created)
-        if at is None:
-            continue
-        day = at.date().isoformat()
-        keys = [name] + ([f"{name}:{code}"] if code and name in {DOWNLOADED, WILL_POST} else [])
+    for who, name, which, amount, n in session.execute(
+        select(Event.user_id, Event.name, code, value, func.count())
+        .where(*mine)
+        .group_by(Event.user_id, Event.name, code, value)
+    ):
         person = by_person.setdefault(who, UsageRow(pseudonym(who)))
-        person.counts.update(keys)
-        if name == MINUTES_SAVED and value is not None:
-            person.counts["minutes"] += round(value)
-        if name == DECISION_OUTCOME and value is not None:
-            person.counts[DECISIONS] += round(value)
-        if name == DECISION_MADE and job_ref:
-            reviewed.setdefault(who, set()).add(job_ref)
-        active.setdefault(who, set()).add(day)
-        if at.date() >= first_day:
-            by_day.setdefault(day, UsageRow(format_day(day, "short"))).counts.update(keys)
-    for who, person in by_person.items():
-        person.counts["days"] = len(active[who])
-        person.counts[DOCUMENTS_REVIEWED] = len(reviewed.get(who, ()))
+        person.counts.update({key: n for key in _usage_keys(name, which)})
+        if amount is not None:
+            person.counts["minutes" if name == MINUTES_SAVED else DECISIONS] += round(amount) * n
+    active = select(Event.user_id, day).where(*mine).distinct().subquery()
+    reviewed = (
+        select(Event.user_id, Event.job_ref)
+        .where(*mine, Event.name == DECISION_MADE, Event.job_ref.is_not(None))
+        .distinct()
+        .subquery()
+    )
+    for key, found in (("days", active), (DOCUMENTS_REVIEWED, reviewed)):
+        for who, n in session.execute(
+            select(found.c.user_id, func.count()).group_by(found.c.user_id)
+        ):
+            if who in by_person:  # not one whose first event came since the counts above
+                by_person[who].counts[key] = n
+
+    by_day: dict[str, UsageRow] = {}
+    for at, name, which, n in session.execute(
+        select(day, Event.name, code, func.count())
+        .where(*mine, Event.created_at >= first_day)
+        .group_by(day, Event.name, code)
+    ):
+        row = by_day.setdefault(str(at), UsageRow(format_day(str(at), "short")))
+        row.counts.update({key: n for key in _usage_keys(name, which)})
     return Usage(
         days=days,
         by_day=[by_day[d] for d in sorted(by_day, reverse=True)],

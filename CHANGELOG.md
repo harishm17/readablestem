@@ -236,6 +236,9 @@
 - The web process checks what a conversion sends it in little memory. The check ends at the first wrong item, and a
   message with more than 1 million lists and objects is refused before it is read, as one over 64 MB was. Documents
   dense with formulas or tables stay under that.
+- The admin page opens about twice as fast on a service with a long history: on our test machine, with 1.2 million usage
+  events of 36,000 accounts, 8.5 to 3.9 seconds. The database counts the usage tables now. Every event was read into the
+  web process, which took several hundred MB and held up the other pages until it was done. The numbers are the same.
 - A short file waits less often for a long one when part of the day's money is spent. With $4 of $10 spent, one page
   behind a 30-page file is ready in 20 seconds, where it took 170. Files used to wait until all that their calls might
   reserve at one moment was free, which is two to four times what they cost. Now each needs what its pages may cost,

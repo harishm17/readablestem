@@ -7,9 +7,10 @@ Uses test_web_postgres.py's server fixtures (TEST_POSTGRES_URL, else embedded pg
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import delete, text
 
 import test_web_postgres as shared
 from fixtures.web.support import fake_result, make_pdf, make_settings
@@ -76,3 +77,43 @@ def test_events_are_matched_counted_and_purged_on_postgres(factory, tmp_path):
         assert purge_old_events(session, db.utcnow()) == 1
     with db.session_scope(factory) as session:
         assert events.usage(session).by_person[0].cell(events.SIGNED_IN) == "0"
+    # The admin page's numbers, counted by the database: days in UTC whatever its time zone is,
+    # each answer rounded before it is added, an outcome taken back.
+    late = datetime(2027, 3, 9, 23, 30, tzinfo=UTC)
+    outcome = dict(kind="table", reason="none", outcome="kept", origin="page", source="browsing")
+    outcome |= dict(mode="single", write_mode="single", release="0.5.46")
+    job = {"job_ref": job_ids[0]}
+    with db.session_scope(factory) as session:
+        session.execute(delete(db.Event))
+        session.add_all(
+            [
+                events.make(user_id, events.DOWNLOADED, **job, code="open", at=late),
+                events.make(user_id, events.DOWNLOADED, **job, code="done", at=late),
+                *(events.make(user_id, events.MINUTES_SAVED, value=m, at=late) for m in (2.5, 3.5)),
+                *(events.make(user_id, events.DECISION_MADE, **job, at=late) for _ in range(2)),
+                *(
+                    events.make(user_id, events.DECISION_OUTCOME, value=n, at=late, **outcome)
+                    for n in (3, -1)
+                ),
+                events.make(user_id, events.SIGNED_IN, at=late + timedelta(hours=1)),
+                events.make(user_id, events.SIGNED_IN, at=late - timedelta(days=40)),
+            ]
+        )
+    with db.session_scope(factory) as session:
+        session.execute(text("SET LOCAL TIME ZONE 'America/Los_Angeles'"))
+        usage = events.usage(session, now=late + timedelta(hours=2))
+    (person,) = usage.by_person
+    assert {
+        key: person.cell(key) for key, _ in events.PERSON_COLUMNS if person.cell(key) != "0"
+    } == {
+        "days": "3",
+        events.DOWNLOADED: "2",
+        "minutes": "6",
+        events.DECISION_MADE: "2",
+        events.DECISIONS: "2",
+        events.DOCUMENTS_REVIEWED: "1",
+    }
+    assert [(row.label, row.cell("downloaded:open")) for row in usage.by_day] == [
+        ("Mar 10, 2027", "0"),
+        ("Mar 9, 2027", "1"),
+    ]
