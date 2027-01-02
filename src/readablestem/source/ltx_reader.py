@@ -245,6 +245,12 @@ def style_runs(text: str, spans: list[Span]) -> list[Run]:
     return sorted(found, key=lambda r: (r.start, r.end))
 
 
+def place_of(element: Element, elements: Sequence[Element]) -> int:
+    """Where the element itself stands, looked for from the end, where the last one made is.
+    (`list.index` and `list.remove` hold every field of the elements before it against its own.)"""
+    return next(i for i in range(len(elements) - 1, -1, -1) if elements[i] is element)
+
+
 def add_words(
     element: Element,
     words: str,
@@ -751,7 +757,7 @@ class _Reader:
     # ------------------------------------------------------------------ text
 
     def _drop(self, element: Element) -> None:
-        self.out.elements.remove(element)
+        del self.out.elements[place_of(element, self.out.elements)]
         self.counter -= 1
 
     def _paragraph(self, node: Node | None, *, skip_tags: bool = False) -> Element | None:

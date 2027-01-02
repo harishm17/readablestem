@@ -7,7 +7,7 @@ that matter later:
 - **R1, visible content with no trustworthy reading.** A page kept as its picture (a scan, a
   picture-only page, handwriting, vector ink, a page over the drawings cap, a page that could not
   be read, which is a typed page when it has typed text: `is_typed`), a scan with one typed line, a
-  typed page with handwriting on it (`page_type.ink_regions`), strokes that may be handwriting and
+  typed page with handwriting on it (`page_type.written_on`), strokes that may be handwriting and
   no text, and text turned into outlines under a recognition layer.
 - **R3, every other page with something on it.**
 
@@ -99,7 +99,7 @@ def reasons_for(
         if result.kind in ("scan_no_text", "scan_ocr"):
             return [SCAN_TYPED_LINE if page_type.keeps_text(result) else SCANNED]
         return [VECTOR_INK]
-    if page_type.ink_regions(result):
+    if page_type.written_on(result):
         return [MIXED_HANDWRITING, *also]
     if typed and result.kind == "vector_no_text" and "invisible_without_image" in result.reasons:
         return [OUTLINED_TEXT, TYPED_TEXT]

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -194,21 +195,14 @@ def apply(elements: list[Element], tagged: TaggedPdf) -> list[Element]:
     if not tagged:
         return elements
     updates: dict[str, dict] = {}
+    waiting: defaultdict[tuple[int, str], deque[Element]] = defaultdict(deque)
+    for e in elements:
+        text = e.text or ""
+        if e.kind in (Kind.HEADING, Kind.PARAGRAPH) and 0 < len(text) <= MAX_HEADING_CHARS:
+            waiting[e.page, _key(text)].append(e)
     for heading in tagged.headings:
-        wanted = _key(heading.text)
-        match = next(
-            (
-                e
-                for e in elements
-                if e.page == heading.page
-                and e.id not in updates
-                and e.kind in (Kind.HEADING, Kind.PARAGRAPH)
-                and e.text
-                and len(e.text) <= MAX_HEADING_CHARS
-                and _key(e.text) == wanted
-            ),
-            None,
-        )
+        alike = waiting.get((heading.page, _key(heading.text)))
+        match = alike.popleft() if alike else None  # each line takes one tag
         if match is None:
             continue
         reason = f"{REASON_TAGGED}{heading.level}"
@@ -217,6 +211,7 @@ def apply(elements: list[Element], tagged: TaggedPdf) -> list[Element]:
             update["kind"] = Kind.HEADING
         updates[match.id] = update
     figures = [e for e in elements if e.kind == Kind.FIGURE]
+    tags_on = Counter(tag.page for tag in tagged.figures)
     for tag in tagged.figures:
         text = usable_alt(tag.alt)
         if text is None:
@@ -226,6 +221,6 @@ def apply(elements: list[Element], tagged: TaggedPdf) -> list[Element]:
             best = max(on_page, key=lambda e: _overlap(e.bbox, tag.bbox or e.bbox), default=None)
             if best is not None and _overlap(best.bbox, tag.bbox) >= MIN_OVERLAP:
                 updates[best.id] = {"source_alt": text}
-        elif len(on_page) == 1 and sum(1 for t in tagged.figures if t.page == tag.page) == 1:
+        elif len(on_page) == 1 and tags_on[tag.page] == 1:
             updates[on_page[0].id] = {"source_alt": text}
     return [e.model_copy(update=updates[e.id]) if e.id in updates else e for e in elements]

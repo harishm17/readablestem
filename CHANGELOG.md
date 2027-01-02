@@ -282,6 +282,10 @@
   full of screenshots can stay larger than before.
 - Files with plots from matplotlib and other Type 3 fonts can be shrunk. Their check never came to an end, so after half
   a minute the part was refused as too slow, however often it was tried.
+- Cutting out a tall picture takes less work when one of its edges runs through a line of text that is not its own. Most
+  pictures were quick already. The pictures are the same.
+- Pages with much on them, and tagged files with many headings, are read with less work and the same result. So are Word
+  files with many pictures and captions, where Word files are switched on.
 - A large file cut into parts starts sooner. The parts were cut out and checked one after another; on a server with six
   processors or more it is now up to five at once. Ten chapters of an 82 MB book take 4 seconds, where they took 12.
   The files of one upload are checked the same way, so 28 files take 4 seconds, not 6. The parts and their order are the

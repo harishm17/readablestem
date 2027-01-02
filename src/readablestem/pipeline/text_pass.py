@@ -494,11 +494,17 @@ class _Aligner:
 
     def __init__(self, glyphs: dict[int, list[Glyph]]) -> None:
         self._glyphs = glyphs
+        self._by_height: dict[int, _ByHeight] = {}  # by page
         self._cache: dict[str, tuple[list[Glyph], list[int | None]]] = {}
 
     def glyphs_in(self, element: Element) -> list[Glyph]:
-        page = self._glyphs.get(element.page, [])
-        return [g for g in page if _centre_in(g.bbox, element.bbox, BOX_SLACK)]
+        number = element.page
+        page = self._glyphs.get(number, [])
+        if number not in self._by_height:
+            self._by_height[number] = _ByHeight(page)
+        x0, y0, x1, y1 = element.bbox
+        area = (x0 - BOX_SLACK, y0 - BOX_SLACK, x1 + BOX_SLACK, y1 + BOX_SLACK)
+        return [page[i] for i in sorted(self._by_height[number].inside(area))]
 
     def of(self, element: Element) -> tuple[list[Glyph], list[int | None]]:
         if element.id not in self._cache:
@@ -1240,10 +1246,12 @@ def highlighted_glyphs(glyphs: Sequence[Glyph], marks: Iterable[Highlight]) -> s
     highlight (`is_highlight_colour`) and the height of one line of the glyphs it holds
     (`HIGHLIGHT_MAX_HEIGHT`)."""
     marked: set[int] = set()
-    for mark in marks:
-        if mark.rgb is not None and not is_highlight_colour(mark.rgb):
-            continue
-        inside = [i for i, g in enumerate(glyphs) if _centre_in(g.bbox, mark.bbox, 0.0)]
+    lit = [m for m in marks if m.rgb is None or is_highlight_colour(m.rgb)]
+    if not lit:
+        return marked
+    index = _ByHeight(glyphs)
+    for mark in lit:
+        inside = index.inside(mark.bbox)
         if mark.rgb is not None and inside:
             size = sorted(glyphs[i].size for i in inside)[len(inside) // 2]
             height = mark.bbox[3] - mark.bbox[1]
