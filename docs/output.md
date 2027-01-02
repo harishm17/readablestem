@@ -151,6 +151,8 @@ Written as `<mark>`, with "marked:" for screen readers, because most do not anno
 
 The same elements are used. A style that covers at least 70% of a paragraph belongs to the paragraph and is not emphasis.
 A picture in the middle of a sentence is placed after the paragraph, and the sentence says "(picture below)".
+A LaTeX drawing with formulas or paragraph boxes in a paragraph is written as its words, and the sentence
+says "(text of a drawing below)".
 
 ## Audiences of notices
 

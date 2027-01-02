@@ -69,6 +69,10 @@
   was kept, at the first picture, and nothing said that the others were gone.
 - In a LaTeX document the words of a footnote or a picture that stands inside another one are written once. They were
   repeated.
+- In a LaTeX document the words beside a drawing (`picture`, `pspicture`, `\rput`) that holds a formula or a paragraph box
+  are on the page, with “(text of a drawing below)” where it stood, and all the drawing's words follow. They were left
+  out, and nothing said so. Where such a drawing is a figure, its picture lacks the formulas, boxes and images placed in
+  it: they are now counted with what could not be read, and the person is told.
 - In a LaTeX document an address, an email or a note beside an author's name is kept when it has a footnote in it. It was
   left out, and nothing said so.
 - More LaTeX documents with an algorithm inside another algorithm (`algpseudocode`) convert.
