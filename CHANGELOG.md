@@ -97,6 +97,9 @@
 - A file of up to 1,000 pages is kept so that its pages can be chosen. The limit was 500, which refused whole textbooks. A
   file over 100 pages is also checked in seconds. Its scanned pages were counted twice, once for the whole file, where
   nothing used the number, and that took up to the 30 seconds an upload has. The parts are checked and counted as before.
+- A long file with many small pictures on its pages is checked sooner after its pages are chosen: in one such file, 100 pages
+  took 8 seconds in place of 18. The search for words hidden under a cover marks all of a page's places at once. Before, it
+  marked them one by one, and each took longer the more pages had been read. What it finds is the same.
 - A zip of a whole LaTeX project folder is taken when it also holds a license, a `.gitignore`, a Makefile or another file
   that the document does not use. Those files are left out. One such file refused the whole project before. A project whose
   source reads a file of a kind that cannot be read, such as an `.eps` picture, is still refused.

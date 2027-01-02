@@ -1271,7 +1271,7 @@ def _cover_test(
 ) -> list[bool]:
     """For each candidate run of covered text: is it really hidden? Render the page (a
     one-page copy, unrotated, with its annotations: a box drawn with an annotation tool
-    hides like one in the page), remove the runs with redactions that remove text only,
+    hides like one in the page), remove the runs with a redaction that removes text only,
     render again: text that still showed changes pixels in its box. `over`: the boxes of the
     page's other glyphs, which are not looked at: a redaction takes them too where they are
     printed on top of the cover. The largest
@@ -1298,10 +1298,12 @@ def _cover_test(
             return [False] * len(runs)
         matrix = pymupdf.Matrix(COVER_ZOOM, COVER_ZOOM)
         before = one.get_pixmap(matrix=matrix, clip=clip, colorspace=pymupdf.csGRAY, alpha=False)
+        boxes = []
         for i in tested:  # a little inside the glyphs, so their neighbours stay
             x0, y0, x1, y1 = runs[i][0]
             inset = min(REDACT_INSET, (x1 - x0) / 4)
-            one.add_redact_annot(pymupdf.Rect(x0 + inset, y0, x1 - inset, y1), fill=())
+            boxes.append(pymupdf.Rect(x0 + inset, y0, x1 - inset, y1))
+        _mark_for_removal(copy, one, boxes)
         one.apply_redactions(
             images=pymupdf.mupdf.PDF_REDACT_IMAGE_NONE,
             graphics=pymupdf.mupdf.PDF_REDACT_LINE_ART_NONE,
@@ -1319,6 +1321,17 @@ def _cover_test(
     hidden_votes = sum(verdict.values())
     majority = hidden_votes * 2 > len(verdict)
     return [verdict.get(i, majority) for i in range(len(runs))]
+
+
+def _mark_for_removal(doc: pymupdf.Document, page: pymupdf.Page, boxes: list[pymupdf.Rect]) -> None:
+    """One redaction that holds all the boxes, in place of one for each: every annotation made
+    and every change of one looks through all that MuPDF keeps of the pages read before. After
+    a hundred pages full of small pictures 24 redactions took 0.1 s on each page."""
+    redaction = page.add_redact_annot(boxes[0], fill=(), cross_out=False)
+    to_pdf = ~page.transformation_matrix
+    corners = [p * to_pdf for box in boxes for p in (box.tl, box.tr, box.bl, box.br)]
+    numbers = " ".join(f"{p.x:f} {p.y:f}" for p in corners)
+    doc.xref_set_key(redaction.xref, "QuadPoints", f"[{numbers}]")
 
 
 # Annotations shown as an icon the reader opens or moves: never drawn to hide anything.
