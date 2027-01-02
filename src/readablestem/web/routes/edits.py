@@ -54,6 +54,7 @@ from readablestem.web.review import (
 )
 from readablestem.web.routes.job_access import NOT_FOUND, element_ref, job_access, require_done
 from readablestem.web.routes.review import (
+    _load_result,
     _split_redirect,
     _stale_page,
     done_message,
@@ -229,20 +230,15 @@ def _invalid_screen(
     )
 
 
-def _page_of(request: Request, job_id: str, user: CurrentUser, ref: str) -> tuple[int, str]:
-    """The 1-based page and the id of an element of the user's job, named by its id or its
-    stable id (404 otherwise)."""
-    with session_scope(get_ctx(request).factory) as session:
-        job = job_access(session, job_id, user, REVIEW)
-        require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
+def _named(result: DocumentResult, ref: str) -> Element:
+    """The element of a document named by its id or its stable id (404 otherwise)."""
     element_id = element_ref(result, ref)
     element = next((e for e in result.elements if e.id == element_id), None) or next(
         (b.element for b in result.left_out_blocks if b.element.id == element_id), None
     )  # a paragraph left out is still listed on its page, to put back
     if element is None:
         raise PageError(404, *NOT_FOUND)
-    return element.page + 1, element_id
+    return element
 
 
 @router.post("/jobs/{job_id}/edit/{element_id}", dependencies=[Depends(require_csrf)])
@@ -277,9 +273,17 @@ def edit_element(
         "split",
     }:
         raise PageError(404, *NOT_FOUND)
-    page, element_id = _page_of(request, job_id, user, element_id)
+    page = 1
+
+    def find(result: DocumentResult) -> list[str]:
+        """Looked up in the row the write has locked, so that the result is read once."""
+        nonlocal page, element_id
+        element = _named(result, element_id)
+        page, element_id = element.page + 1, element.id
+        return [element_id]
 
     def make(result: DocumentResult) -> StructureChange:
+        find(result)
         if action == "text":
             return page_edits.edit_text(result, element_id, text)
         if action == "role":
@@ -301,11 +305,12 @@ def edit_element(
             user,
             version,
             make,
-            acts_on=None if action == "split" else lambda _: [element_id],
+            acts_on=None if action == "split" else find,
         )
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as exc:
+        find(_load_result(request, job_id, user))  # a split is refused before it is looked up
         log_event(logger, "review_stale", job_id=job_id)
         flash(request, STALE_FLASH, undo=False, kind="warning")
         return back_to_page(exc.job_id, page)
@@ -341,7 +346,6 @@ def _page_size(
     request: Request, job_id: str, user: CurrentUser, number: str
 ) -> tuple[int, float, float]:
     """(0-based page, width, height in points) of a page of the user's job."""
-    from readablestem.web.routes.review import _load_result
     from readablestem.web.routes.split import resolve_page_sizes
 
     result = _load_result(request, job_id, user)

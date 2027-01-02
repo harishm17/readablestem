@@ -188,6 +188,8 @@
   connection's round trip of 100 ms, in about 0.5 seconds at 77 pages, where it took 0.65, and in 0.9 at 156 pages, where
   it took 1.3. The server works half as long for it, so several people who answer at once wait less for each other. What an
   answer stores and what the pages show are the same as before. Short documents were quick already and stay so.
+- In a long document, a change to a line (its words, a heading, a quotation, a split, left out or put back) is stored in
+  less time: on our test machine 0.46 seconds at 100 pages, where it took 0.67. What is stored is the same.
 - A document converted before an update that changed how equations are read aloud is as quick to review and open as a new
   one. The first answer now saves the new readings. Before, every question, draft and opening of its page made them all
   again: with 1,100 equations on 100 pages the next question came after 2.8 seconds on the server and now comes after 0.5.
@@ -301,6 +303,7 @@
 - The first look at a converted document with many formulas is quicker: on our test machine, 77 pages with 1,284 equations
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
+- A list inside another list after `min` or `max` is put into words in less time. The words are the same.
 - Back to a help page, a guide, or the pricing, security or offices page shows it at once in Firefox and Safari for
   somebody who is not signed in. The browser asked for the whole page again, which took a round trip to the server.
   A page opened through a link is still asked about each time, so a change shows at once.
@@ -311,6 +314,8 @@
 - The page of a finished document with many formulas opens about twice as fast, and so does its review record: on our test
   machine, 77 pages with 797 equations take 0.25 seconds, where they took 0.54, and 20 pages with 240 take 0.09, where
   they took 0.17. The pages are the same as before.
+- “Listen as a student” opens sooner the first time for a long document with many pictures: on our test machine in 1.5
+  seconds at 100 pages, where it took 2.4, and in 0.6 at 30 pages, where it took 1.0. What it says is the same.
 - The first look at a document after an update that changed how pages are written is quicker. Its pictures are taken from
   the file that is stored, not prepared again: on our test machine a document of 10 pages opens in 0.2 seconds, where it
   took 1.7, and one of 30 pages with many pictures in 0.9, where it took 5. The page is the same as before.

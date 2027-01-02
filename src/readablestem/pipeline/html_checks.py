@@ -318,7 +318,7 @@ _PICTURE = re.compile(r'<img src="data:image/[a-z]+;base64,')
 _BASE64 = (string.ascii_letters + string.digits + "+/=").encode("ascii")
 
 
-def _without_pictures(html: str) -> str:
+def without_pictures(html: str) -> str:
     """The page without the data of its pictures: most of many pages, and nothing a rule reads.
     Only base64 letters between their data URL's comma and its closing quote are left out, so
     whatever a document puts there, no character that is not text goes unseen. One picture is
@@ -414,7 +414,7 @@ def _read(html: str) -> tuple[_Collector, _Tables]:
 
 def static_checks(html: str) -> list[Check]:
     """One Check per rule (see the module docstring). Content-free: codes only."""
-    html = _without_pictures(html)
+    html = without_pictures(html)
     doc, tables = _read(html)
     authored = _ADDRESS.sub(" ", " ".join(doc.authored_text))
     return [

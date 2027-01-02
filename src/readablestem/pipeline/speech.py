@@ -2128,8 +2128,8 @@ def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | Non
         stated = any(_text_of(cells[-1]).startswith(("subject to", "s.t.")) for cells in rows)
         if len(rows) > 1 and not stated and all(len(cells) == 1 for cells in rows):
             of = [] if kids[i - 1].tag in _SCRIPTS | _OVER_UNDER else ["of"]
-            words = [*of, "the values,", *_speak_mtable(table)[:-1]]
-            words += [f"{_speak_mtable(table)[-1]};", "end values"]
+            values = _speak_mtable(table)
+            words = [*of, "the values,", *values[:-1], f"{values[-1]};", "end values"]
             return words, 3 if closer in {"}", "", "."} else 2
     if opener in _MATRIX_FENCES:
         if closer != _MATRIX_FENCES[opener]:
