@@ -20,8 +20,6 @@ only).
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,13 +39,17 @@ from readablestem.pipeline import (
     language,
     output_chars,
 )
-from readablestem.web import drafts, drawing, export_store, ranges
+from readablestem.web import drafts, drawing, export_store, ranges, states
 from readablestem.web.db import Job, JobStatus, stored_crops, utcnow
 
 # A part's file name is "<name> (pages 31-59).pdf" (`web.routes.parts.part_filename`).
 _PART_SUFFIX = re.compile(r"\s*\(pages [^)]*\)\s*$")
 DEFAULT_TITLE = "Combined document"
 NAMED_AT_MOST = 3  # parts a sentence names before "and N more" (as the review screen's notices)
+
+
+class PartsChanged(Exception):
+    """A part was changed or deleted since the request asked which parts there are."""
 
 
 @dataclass(frozen=True)
@@ -63,8 +65,8 @@ def kept_parts(
     `job` must be a part; one that is not has none. A part with a decision still open is a
     draft and is held back by the same rule as a download (`web.output.export_state`). When two
     parts name a page in common (the same pages converted twice) the newest is kept and the
-    older one left out, so the file never holds a page twice. `to_join`: read each part's result
-    with its row, so what is joined is what was asked whether it is ready."""
+    older one left out, so the file never holds a page twice. `to_join`: read the rows again, each
+    with its result, so what is joined is what was asked whether it is ready."""
     # Imported here: `output` imports the app's dependencies, which import the worker, and the
     # worker imports this module. At the top it made `import readablestem.web.worker` fail on
     # its own (tests/test_ops_limits.py run alone).
@@ -119,11 +121,7 @@ def language_check(kept: list[KeptPart]) -> str:
     language was assumed or mixed and is not yet confirmed, or when the parts disagree and no
     language has most of them (`combine.common_language`). The answer is made on the part's
     own page, where the language is changed."""
-    parts = []
-    for item in kept:
-        data = item.job.result_json or {}
-        codes = [n.get("code") for n in data.get("notices") or [] if isinstance(n, dict)]
-        parts.append((str(data.get("lang") or language.DEFAULT_LANG), combine.unconfirmed(codes)))
+    parts = [states.language_facts(item.job) for item in kept]
     pages = [f"pages {item.job.part_label}" for item in kept]  # as the page's rows say them
     if len(parts) < 2:
         return ""
@@ -202,26 +200,25 @@ def combined_file(
     The HTML is kept whichever type is asked for, and the others are made from it: joining and
     drawing all the pages is most of the work of each. One request at a time makes each file type
     of a source; the next finds it kept. One that waited as long as it may makes it itself.
-    The key is the first part's version and `RENDER_VERSION`, and a digest of the title and each
-    part's id, version, pages and stored result, so a new decision, a release, a part added,
-    deleted or made again each build once more. It is deleted with any part of the group
-    (`ops.retention.delete_jobs`). Raises what `combined_html` and `make` raise."""
+    The key is the first part's version and `RENDER_VERSION`, and a digest of the title, the contact
+    line and each part's id, pages and what its row says that changes with its result
+    (`output.moves`, and for a file made again, which can change the result, its two columns). So a
+    new decision, a release, a part added, deleted or made again each build once more, and a kept
+    file is found without reading a result. Only the page sizes added to an old result
+    (`routes.split`) change none of these, and no joined file has them. It is deleted with any part
+    of the group (`ops.retention.delete_jobs`). Raises `PartsChanged`, and what `combined_html` and
+    `make` raise."""
     from readablestem.web import output  # as in `kept_parts`
 
     first = kept[0].job
     title = title_of(first)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
+    as_read = {k.job.id: output.moves(k.job) for k in kept}
     parts = [
-        "{}:{}:{}:{}".format(
-            k.job.id,
-            k.job.result_version or 0,
-            ",".join(map(str, k.pages)),
-            hashlib.sha256(json.dumps(k.job.result_json, sort_keys=True).encode()).hexdigest(),
-        )
+        repr((k.job.id, k.pages, *as_read[k.job.id], k.job.html_version, k.job.html_stale))
         for k in kept
     ]
     options = "|".join([*parts, contact or ""])
-    as_read = {k.job.id: output.moves(k.job) for k in kept}
 
     def key(kind: str) -> str:
         version = first.result_version or 0
@@ -257,7 +254,10 @@ def combined_file(
 
     def draw() -> bytes:
         with drawing.turn(session):
-            return combined_html(session, kept)[0].encode("utf-8")
+            now = kept_parts(session, first, to_join=True)
+            if {k.job.id: output.moves(k.job) for k in now} != as_read:
+                raise PartsChanged
+            return combined_html(session, now)[0].encode("utf-8")
 
     def convert() -> bytes:
         page = once("html", draw)

@@ -219,8 +219,8 @@ class Job(Base):
     # outcome code (`web.states.finished_facts`): so the list, the batch page and the counts
     # name the state without loading the result. Set with the two above when no decision is
     # open; NULL while one is, on a row from before the column and for a result this version
-    # cannot read, which `states.load` fills on first sight. Counts and sentences only, never
-    # the document's words.
+    # cannot read, which `states.load` fills on first sight. Counts, sentences and the language
+    # only, never the document's words.
     state_facts: Mapped[dict | None] = mapped_column(JSON)
     # The render version written in `html`'s head (`pipeline.assemble.render_version`), set
     # whenever `html` is assigned (`_keep_html_version`), so "is the page made by an older
