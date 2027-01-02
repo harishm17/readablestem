@@ -26,7 +26,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult, Element, Kind
-from readablestem.web import page_edits, page_images, queue
+from readablestem.web import page_edits, page_images, queue, read_results
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -235,7 +235,7 @@ def _page_of(request: Request, job_id: str, user: CurrentUser, ref: str) -> tupl
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, REVIEW)
         require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
+        result = read_results.to_look_up(job)
     element_id = element_ref(result, ref)
     element = next((e for e in result.elements if e.id == element_id), None) or next(
         (b.element for b in result.left_out_blocks if b.element.id == element_id), None

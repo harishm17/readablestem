@@ -87,6 +87,16 @@ def keep_written(job: Job) -> None:
         _keep(job, _made_from(job), job.result_json.read)
 
 
+def to_look_up(job: Job) -> DocumentResult:
+    """The job's result, not to be changed, for a write that first looks something up in it: the
+    kept one where it still holds. One read for this is not kept, as the write replaces it, and a
+    reading of a formula may be as older rules wrote it. `job` is read as for `to_show`."""
+    kept = CACHE.get(job.id, _made_from(job), "result")
+    if kept is not None:
+        return kept.result
+    return DocumentResult.model_validate(job.result_json or {})
+
+
 def to_show(job: Job) -> DocumentResult:
     """The job's result, not to be changed. The caller has just read `job` behind its access
     check."""
