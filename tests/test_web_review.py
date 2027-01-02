@@ -298,6 +298,26 @@ def test_an_answer_stores_the_readings_of_older_rules_as_the_rules_now_say_them(
     assert said == {"p1-e2": "spoken form", "p1-e3": "of a person"}  # as the fake rules say
 
 
+def test_a_reading_made_again_is_no_change_of_what_students_get(web):
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, web.job_id)
+        stored = json.loads(json.dumps(job.result_json))
+        for fix in stored["fixes"]:
+            if fix.get("equation"):
+                fix["equation"] |= {"speech": "of older rules", "speech_version": 0}
+        note = {"name": "equation.text_layer_style", "passed": False, "severity": "warning"}
+        stored["fixes"][1]["checks"] = [note | {"code": "style_mismatch"}]
+        job.result_json = stored | {"read_through_on": "2026-12-20"}
+    review = f"/jobs/{web.job_id}/review"
+    post(web, "p1-e2", action="accept")  # "Looks right" stores the new readings
+    sent = {"csrf_token": token(web.browser, review)}
+    sent["version"] = str(web.job(web.job_id).result_version)
+    web.browser.post(f"/jobs/{web.job_id}/undo", data=sent)
+    assert edits(web)[-1].action == "undo" and result(web).read_through_on is not None
+    post(web, "p1-e2", action="reject")  # its first snapshot holds the older reading
+    assert edits(web)[-1].after["outcome"][2] == "rejected"
+
+
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     before = settled(web)
     web.pipeline.rendered.clear()  # the finish made the page once already

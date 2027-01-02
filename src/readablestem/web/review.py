@@ -65,7 +65,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -287,7 +287,7 @@ class ReviewChange:
     def same_content(self) -> bool:
         """Students get the same: a person only looked at what was there, or undid that."""
         kept = (SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS) - {"checks", "reviewed"}
-        return all(self.before.get(name) == self.after.get(name) for name in kept)
+        return content_of(self.before, kept) == content_of(self.after, kept)
 
     @property
     def element_id(self) -> str:
@@ -525,6 +525,16 @@ def snapshot(fix: Fix) -> dict[str, Any]:
     decision can change, so `undo_last` can put it back. Snapshots stored before the
     checks and `reviewed` were in them cannot be undone."""
     return fix.model_dump(mode="json", include=set(SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS))
+
+
+def content_of(fields: Mapping[str, Any], names: Collection[str]) -> dict[str, Any]:
+    """These fields of a snapshot, to compare with another's. An equation's spoken reading is left
+    out: it is made from the MathML, and made again when the rules change (`store_change`)."""
+    found = {name: fields.get(name) for name in names}
+    if isinstance(equation := found.get("equation"), Mapping):
+        made = {"speech", "speech_version"}
+        found["equation"] = {k: v for k, v in equation.items() if k not in made}
+    return found
 
 
 def field_id(prefix: str, element_id: str) -> str:
