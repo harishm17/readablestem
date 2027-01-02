@@ -169,6 +169,21 @@ def test_text_under_a_box_with_other_text_on_it_is_covered(on_top: tuple[int, in
     assert _page_with(slide).text.covered_chars == len("Asentencenobodycanseeunderthebox")
 
 
+def test_covered_words_are_told_from_showing_ones_on_a_turned_page_cut_to_a_part():
+    """The words are removed at their own places also where the visible part of the page does
+    not begin at the corner of its sheet; words missed there would count as covered."""
+
+    def sheet(page: pymupdf.Page) -> None:
+        page.insert_text((72, 300), "Nobody can see these words", fontsize=14)
+        page.draw_rect((60, 280, 400, 310), color=None, fill=(1, 1, 1))
+        page.insert_text((72, 400), "These show", fontsize=14)
+        page.draw_rect((60, 380, 400, 410), color=None, fill=(1, 1, 0), fill_opacity=0.5)
+        page.set_cropbox(pymupdf.Rect(40, 150, 500, 600))
+        page.set_rotation(90)
+
+    assert _page_with(sheet).text.covered_chars == len("Nobodycanseethesewords")
+
+
 def test_a_page_of_paper_rules_alone_is_blank():
     from fixtures.handwriting.make_fixtures import ruled
 
