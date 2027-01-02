@@ -579,7 +579,9 @@ class _Reader:
             self.read.add(id(node))
             self.done.update(id(n) for n in node.iter() if _local(n.tag) == "svg")
             for box in (n for n in node.iter() if _local(n.tag) == "foreignObject"):
-                self._walk_children(box, depth + 1)
+                if id(box) not in self.done:  # (a box in a box may be read with the outer one)
+                    self.done.add(id(box))
+                    self._walk_children(box, depth + 1)
             return True
         if _is_picture(node):  # a picture on its own, outside any float
             self._picture_element(node, None)
@@ -774,6 +776,7 @@ class _Reader:
         after_break = [False]  # a kept line end was just written: no space follows it
         in_note = [False]  # a note's own mark and number are left out, its items are its words
         gap = [False]  # a picture stood between two letters: the words it cut are two words
+        opened: set[int] = set()  # the nodes whose words are written
 
         def emit(text: str) -> None:
             if gap[0]:
@@ -804,9 +807,11 @@ class _Reader:
             before = len(parts), length[0]
             emit(" (note: ")
             start, kept, in_note[0] = length[0], in_note[0], True
-            contents = [c for c in item.iter() if "ltx_note_content" in _classes(c)] or [item]
-            for content in contents:
-                inside(content, depth)
+            # the whole of it in order (beside an author's name, words stand between the notes),
+            # then a note that is in a picture in it
+            for content in [item, *(c for c in item.iter() if "ltx_note_content" in _classes(c))]:
+                if id(content) not in opened:
+                    inside(content, depth)
             in_note[0] = kept
             if length[0] > start:
                 trim()
@@ -816,6 +821,7 @@ class _Reader:
                 length[0] = before[1]
 
         def inside(item: Node, depth: int) -> None:
+            opened.add(id(item))
             if item.text:
                 emit(_SPACE.sub(" ", item.text))
             for child in _children(item):

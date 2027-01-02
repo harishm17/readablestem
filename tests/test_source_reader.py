@@ -297,6 +297,39 @@ def test_a_reference_the_source_makes_is_a_link_to_the_element_it_names(tmp_path
         ] == [("site", "uri", "https://example.org/c"), ("2", "internal", "Next")]
 
 
+def _noted(words: str) -> str:
+    return (
+        '<span class="ltx_note ltx_role_footnote"><sup class="ltx_note_mark">1</sup>'
+        f'<span class="ltx_note_outer"><span class="ltx_note_content">{words}</span></span></span>'
+    )
+
+
+def _drawn(*boxes: str) -> str:
+    inner = "".join(
+        f'<foreignObject><div xmlns="{XHTML}"><p class="ltx_p">{box}</p></div></foreignObject>'
+        for box in boxes
+    )
+    return f'<svg xmlns="http://www.w3.org/2000/svg"><g>{inner}</g></svg>'
+
+
+@pytest.mark.parametrize(
+    "holds",
+    [
+        pytest.param(_noted("One. " + _noted("Two. " + _noted("Three."))), id="note"),
+        pytest.param(_drawn(_drawn(_drawn("One."), "Two."), "Three."), id="picture"),
+        pytest.param(
+            f'<span class="ltx_author_notes">One. {_noted("Two.")} Three.</span>', id="author"
+        ),
+    ],
+)
+def test_what_a_note_or_a_picture_holds_is_read_once_and_in_order(tmp_path, holds):
+    elements = read(f'<p class="ltx_p">Start. {holds}</p>', tmp_path).elements
+    text = " ".join(e.text or "" for e in elements)
+    places = [text.find(word) for word in ("One", "Two", "Three")]
+    assert -1 < places[0] < places[1] < places[2]
+    assert text.count("One") == text.count("Two") == text.count("Three") == 1
+
+
 def test_an_xhtml_that_is_not_plain_is_refused(tmp_path):
     bad = b'<!DOCTYPE html [<!ENTITY x "y">]><html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'
     with pytest.raises(reader.ReadError):

@@ -67,6 +67,11 @@
   missing, and the person was asked about words that had not been read.
 - A figure or table with several captions in a LaTeX document keeps all of them, each at its own picture. Only the last
   was kept, at the first picture, and nothing said that the others were gone.
+- In a LaTeX document the words of a footnote or a picture that stands inside another one are written once. They were
+  repeated.
+- In a LaTeX document an address, an email or a note beside an author's name is kept when it has a footnote in it. It was
+  left out, and nothing said so.
+- More LaTeX documents with an algorithm inside another algorithm (`algpseudocode`) convert.
 - A LaTeX document that loads `hyperref` through `bookmark` converts. `\hypersetup` or `\href` stopped it.
 - LaTeX documents that are already converted stay as they are. A new version of the file has all of this.
 - A title, a problem report, a new course, a course name and a symbol with its note stay in the browser tab until they are
@@ -304,7 +309,8 @@
   show their draft in 0.9 seconds, where it took 1.8, and one page with 233 in 0.15, where it took 0.5. The files are the
   same as before. A text with hundreds of opening brackets in an equation no longer stops a page from being checked.
 - A list inside another list after `min` or `max` is put into words in less time. The words are the same.
-- Formulas with many levels are read aloud faster. The words are the same, and ordinary documents take as long as before.
+- Formulas with many levels are read aloud faster, and pages with such formulas are written faster. The words and the
+  pages are the same, and ordinary documents take as long as before.
 - Back to a help page, a guide, or the pricing, security or offices page shows it at once in Firefox and Safari for
   somebody who is not signed in. The browser asked for the whole page again, which took a round trip to the server.
   A page opened through a link is still asked about each time, so a change shows at once.

@@ -188,6 +188,14 @@ AS_IN_THE_PDF = {
         ],
         [],
     ),
+    "an algorithm in a line of another": (
+        "\\documentclass{article}\\usepackage{algpseudocode}\\begin{document}\n"
+        "\\begin{algorithmic}\\State One\\\\ Two \\State\n"
+        "\\begin{algorithmic}\\State Three\\\\ \\textbf{Four \\\\ five}\\end{algorithmic}\n"
+        "\\end{algorithmic}\n\\end{document}\n",
+        ["One", "Two", "Three", "Four five"],
+        [],
+    ),
     "algorithmic": (
         "\\documentclass{article}\\usepackage[Procedure]{algorithm}\n"
         "\\usepackage[noend]{algorithmic}\\begin{document}\n"

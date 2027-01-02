@@ -10,7 +10,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind, Link
-from readablestem.pipeline import equation_step, figure_details, text_words, validate
+from readablestem.pipeline import assemble, equation_step, figure_details, text_words, validate
 from readablestem.pipeline.math_canonical import latex_stream
 from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.source import intake, report
@@ -99,6 +99,11 @@ SOURCE = "\\documentclass{article}\\begin{document}"
         pytest.param(latex_stream, "x^{" * 22 + "2" + "}" * 22, id="powers-in-powers"),
         pytest.param(
             equation_step.read_latex, r"\si{\kilo " * 22 + "g" + "}" * 22, id="units-in-units"
+        ),
+        pytest.param(
+            assemble.estimate_width_em,
+            "<mtable><mtr><mtd>" * 20 + "<mn>1</mn>" + "</mtd></mtr></mtable>" * 20,
+            id="tables-in-tables",
         ),
     ],
 )

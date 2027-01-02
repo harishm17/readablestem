@@ -518,6 +518,14 @@ def _width_em(node: XmlElement) -> float:
     if name == "mspace":
         width = node.attrib.get("width", "")
         return float(width[:-2]) if re.fullmatch(r"\d+(\.\d+)?em", width) else 0.0
+    if name == "mtable":
+        columns: list[float] = []  # widest cell per column
+        for row in children:
+            for i, cell in enumerate(row):
+                if i == len(columns):
+                    columns.append(0.0)
+                columns[i] = max(columns[i], _width_em(cell))
+        return sum(columns) + 0.8 * max(0, len(columns) - 1)
     widths = [_width_em(child) for child in children]
     if not widths:
         return 0.0
@@ -537,14 +545,6 @@ def _width_em(node: XmlElement) -> float:
         return sum(widths) + 0.5
     if name == "mmultiscripts":
         return widths[0] + _SCRIPT_SCALE * sum(widths[1:]) / 2
-    if name == "mtable":
-        columns: list[float] = []  # widest cell per column
-        for row in children:
-            for i, cell in enumerate(row):
-                if i == len(columns):
-                    columns.append(0.0)
-                columns[i] = max(columns[i], _width_em(cell))
-        return sum(columns) + 0.8 * max(0, len(columns) - 1)
     return sum(widths)  # rows, styles and anything else laid out in a line
 
 
