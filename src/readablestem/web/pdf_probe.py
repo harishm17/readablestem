@@ -121,6 +121,8 @@ from readablestem.web import tagged_cut
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     import pymupdf
 
     from readablestem.pipeline.page_type import ImagePageCount
@@ -424,9 +426,18 @@ def _outline_glyphs(
                     if _fold(char.get("c", "")) in chars and not box.is_empty:
                         found.append(box)
     gap = MARK_GAP_PT
-    for box in found:
-        outline = pymupdf.Rect(box.x0 - gap, box.y0 - gap, box.x1 + gap, box.y1 + gap)
-        page.draw_rect(outline, color=MARK_COLOR, width=width_pt)
+    outlines = [pymupdf.Rect(b.x0 - gap, b.y0 - gap, b.x1 + gap, b.y1 + gap) for b in found]
+    _draw_rects(page, outlines, color=MARK_COLOR, width=width_pt)
+
+
+def _draw_rects(page: pymupdf.Page, rects: Iterable[pymupdf.Rect], **style: Any) -> None:
+    """`page.draw_rect` of each, written to the page once: each call of it adds a content stream
+    to the page and reads the page again."""
+    shape = page.new_shape()
+    for rect in rects:
+        shape.draw_rect(rect)
+        shape.finish(**style)
+    shape.commit()
 
 
 SNAP_PAD_PT = 1.5  # room left round the text when a band is snapped to whole lines
@@ -565,11 +576,10 @@ def render(
         if snap and clip is not None:
             keep = pymupdf.Rect(box) if box is not None else None
             area, hide = snap_band(current, area, keep)
-            for rect in hide:  # in this child's copy only: it is never saved
-                current.draw_rect(rect, color=None, fill=HIDE_COLOR, width=0)
+            # in this child's copy only: it is never saved
+            _draw_rects(current, hide, color=None, fill=HIDE_COLOR, width=0)
         elif trim and clip is not None:
-            for rect in cut_words(current, area):
-                current.draw_rect(rect, color=None, fill=HIDE_COLOR, width=0)
+            _draw_rects(current, cut_words(current, area), color=None, fill=HIDE_COLOR, width=0)
         if area.is_empty or area.width < 0.5 or area.height < 0.5:
             raise ProbeRejected("empty_region")
         side = min(max_side, RENDER_MAX_SIDE_PX)

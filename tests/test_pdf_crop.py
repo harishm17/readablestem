@@ -140,6 +140,26 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
     assert region is not None and 100 < region[1] < 104
 
 
+def test_the_edge_of_a_tall_picture_is_looked_at_in_one_copy(monkeypatch):
+    """PyMuPDF copies the whole strip each time its pixels are asked for: once, not for each row."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.draw_rect(pymupdf.Rect(200, 60, 500, 700), color=(0, 0, 0), fill=(0, 0, 0))
+    words = "The mast is one picture."
+    page.insert_text((72, 400), words, fontsize=11)
+    beside = Element(
+        id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=(70, 385, 195, 405), order=1, text=words
+    )
+    copies = []
+    samples = pymupdf.Pixmap.samples
+    monkeypatch.setattr(
+        pymupdf.Pixmap, "samples", property(lambda p: copies.append(p.height) or samples.fget(p))
+    )
+    region = clear_region(doc.tobytes(), element((188, 58, 502, 702)), [beside])
+    assert region is not None and 190 < region[0] < 200  # clear of the words
+    assert 1 <= len(copies) <= 4 < max(copies)
+
+
 def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
     """The words on both sides of an icon in a line stay two blocks, as with the picture read."""
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)

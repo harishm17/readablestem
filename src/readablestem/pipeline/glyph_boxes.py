@@ -146,12 +146,23 @@ def draw(page: pymupdf.Page, **kwargs: Any) -> pymupdf.Pixmap:
     left out of the reads are decoded whole first, once, as PyMuPDF's own reads leave them: MuPDF
     then draws a part of the page from the whole picture. Without that it decodes only the part it
     draws, and sets it down up to half a pixel off."""
+    _decode_left_out()
+    return pymupdf.Page.get_pixmap(page, **kwargs)
+
+
+def drawn_once(page: pymupdf.Page) -> pymupdf.DisplayList:
+    """The page to draw many parts of: its `get_pixmap` gives what `draw` does, and the page is
+    read here once, not again for each part."""
+    _decode_left_out()
+    return page.get_displaylist()
+
+
+def _decode_left_out() -> None:
     mupdf = pymupdf.mupdf
     for image, _ in _LEFT_OUT.values():
         with suppress(RuntimeError, mupdf.FzErrorBase):  # a broken picture has no pixels
             mupdf.fz_get_unscaled_pixmap_from_image(image)
     _LEFT_OUT.clear()
-    return pymupdf.Page.get_pixmap(page, **kwargs)
 
 
 def close(document: pymupdf.Document) -> None:

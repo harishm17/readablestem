@@ -58,8 +58,8 @@ import re
 import statistics
 import time
 import unicodedata
-from collections import Counter
-from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -258,13 +258,6 @@ PROBE_GUARD_S = 20.0
 PAGE_MAX_PATHS = 50_000
 PAGE_MAX_ITEMS = 500_000
 OVER_CAP_REASON = "drawings_over_cap"
-
-# Handwriting regions on a typed page (mixed_ink): strokes closer than this join one
-# region; a region is padded by REGION_PAD. More than MAX_REGIONS regions on a page
-# become one region round all of them.
-REGION_GAP = 24.0
-REGION_PAD = 4.0
-MAX_REGIONS = 6
 
 OCR_FONT = re.compile(r"GlyphLess|^\.SF|^\.Apple|^\.Helvetica", re.IGNORECASE)
 SPACES = frozenset({0x20, 0xA0, 0x09, 0x0A, 0x0D, 0x3000})
@@ -800,7 +793,8 @@ def text_stats(
     spans: list[BBox] = []
     glyphs: list[BBox] = []  # what the visible text covers, for the shares
     clips: list[tuple[BBox, list[tuple[int, int]], int]] = []
-    fills = _fill_boxes(images, drawings)
+    boxes = _fill_boxes(images, drawings)
+    fills = None if boxes is None else _Strips((b, b) for b in boxes)
     maybe_flat: list[tuple[BBox, list[tuple[int, int]], dict[str, Any]]] = []  # `_flat_spans`
     for block in raw_blocks:
         if block.get("type") != 0:
@@ -845,7 +839,7 @@ def text_stats(
                     if origins:
                         maybe_flat.append(((b[0], b[1], b[2], b[3]), origins, span))
     _text_shares(page, stats, glyphs, images)
-    if spans and _maybe_covered(spans, images, drawings):
+    if spans and _maybe_covered(spans, images, drawings, fills):
         covered = _covered(page, _thick_strokes(drawings))
         if covered:
             stats.covered = covered
@@ -965,7 +959,7 @@ def _linear_levels() -> Any:
     return np.array([contrast.relative_luminance((v, v, v)) for v in range(256)])
 
 
-def _may_be_flat(span: dict[str, Any], box: Sequence[float], fills: Sequence[BBox] | None) -> bool:
+def _may_be_flat(span: dict[str, Any], box: Sequence[float], fills: _Strips[BBox] | None) -> bool:
     """The span could be lost on the page: its colour is light (`FLAT_LIGHT` against white),
     or it lies over an image or an opaque fill (`_across`: a rule that touches its edge is not
     behind it). Dark text on the bare page is seen, and needs no render."""
@@ -976,7 +970,7 @@ def _may_be_flat(span: dict[str, Any], box: Sequence[float], fills: Sequence[BBo
     if white < FLAT_LIGHT:
         return True
     b = (box[0], box[1], box[2], box[3])
-    return any(_across(b, f) for f in fills)
+    return any(_across(b, f) for f in fills.near(b))
 
 
 def _flat_spans(
@@ -1121,19 +1115,20 @@ def _clip_run(span: dict[str, Any]) -> tuple[BBox, list[tuple[int, int]], int] |
 
 
 def _maybe_covered(
-    spans: Sequence[BBox], images: Sequence[BBox], drawings: Sequence[dict[str, Any]] | None
+    spans: Sequence[BBox],
+    images: Sequence[BBox],
+    drawings: Sequence[dict[str, Any]] | None,
+    fills: _Strips[BBox] | None,
 ) -> bool:
     """Some visible span lies under an image, a shading, an opaque filled shape or a
     thick stroke (either order): the shape spans the middle of the line's height and
     overlaps it sideways, so a box over one word of a line counts (`_covered` then looks
     glyph by glyph). Annotations count: MuPDF lists their appearance with the drawings.
-    MuPDF's image blocks include shadings."""
-    shapes = _fill_boxes(images, drawings)
-    if shapes is None:
-        shapes = [*images, (-1e9, -1e9, 1e9, 1e9)]  # unknown: look at the paint order
-    else:
-        shapes += _thick_strokes(drawings) or []
-    return any(_across(s, b) for s in spans for b in shapes)
+    MuPDF's image blocks include shadings. `fills`: the boxes of `_fill_boxes`."""
+    if fills is None:  # unknown: look at the paint order
+        fills = _Strips((b, b) for b in (*images, (-1e9, -1e9, 1e9, 1e9)))
+    thick = _Strips((b, b) for b in _thick_strokes(drawings) or ())
+    return any(_across(s, b) for s in spans for held in (fills, thick) for b in held.near(s))
 
 
 def _thick_strokes(drawings: Sequence[dict[str, Any]] | None) -> list[BBox] | None:
@@ -1191,6 +1186,7 @@ def _covered(
     ]
     if not covers:
         return set()
+    at_height = _Strips((box, (i, box)) for i, box in covers)
     # One run per line of a trace span (a span can hold a whole paragraph): the box of its
     # covered glyphs only, so the render test removes nothing else.
     runs: list[tuple[BBox, list[tuple[int, int]], int]] = []  # (glyphs' box, places, chars)
@@ -1202,7 +1198,7 @@ def _covered(
     for s, span in enumerate(spans):
         seq = int(span.get("seqno", -1))
         sbox = span["bbox"]
-        later = [b for i, b in covers if i > seq and _overlap(sbox, b)]
+        later = [b for i, b in at_height.near(sbox) if i > seq and _overlap(sbox, b)]
         if not later:
             continue
         lines: dict[int, list[tuple[Sequence[float], tuple[int, int]]]] = {}
@@ -1220,10 +1216,11 @@ def _covered(
     if not runs:
         return set()
     under = {place for _, places, _ in runs for place in places}
+    tested_near = _Strips((box, box) for box, _, _ in runs)
     over = [
         ch[3]
         for s, span in enumerate(spans)
-        if any(_overlap(span["bbox"], box) for box, _, _ in runs)
+        if any(_overlap(span["bbox"], box) for box in tested_near.near(span["bbox"]))
         for c, ch in enumerate(span.get("chars", ()))
         if (s, c) not in under
     ]
@@ -1248,6 +1245,45 @@ def _covered(
 def _char(glyph: Sequence[Any]) -> str:
     """The character of a glyph of the paint-order trace."""
     return chr(glyph[0]) if isinstance(glyph[0], int) else str(glyph[0])
+
+
+STRIP_PT = 16.0  # a line of text with its leading
+STRIPS = 320  # (past the largest page taken; what is above or below is in the first or the last)
+
+
+class _Strips[T]:
+    """Things kept by the strips of the page their box reaches, so that a box is held only
+    against those at its height: a form can have thousands of words and of ruled cells."""
+
+    def __init__(self, things: Iterable[tuple[Sequence[float], T]] = ()) -> None:
+        self._held: defaultdict[int, list[T]] = defaultdict(list)
+        for box, thing in things:
+            self.add(box, thing)
+
+    def add(self, box: Sequence[float], thing: T) -> None:
+        for strip in self._reached(box):
+            self._held[strip].append(thing)
+
+    def near(self, box: Sequence[float]) -> Iterable[T]:
+        """What was added with a box that can meet `box`, once for each strip both reach."""
+        if not self._held:  # (most pages, asked for each word)
+            return ()
+        reached = self._reached(box)
+        if len(reached) == 1:
+            return self._held.get(reached[0], ())
+        return itertools.chain.from_iterable(self._held.get(strip, ()) for strip in reached)
+
+    def last_first(self, y: float) -> Iterator[T]:
+        """What was added with a box that can hold the height `y`, the latest first."""
+        return reversed(self._held.get(self._strip(y), []))
+
+    def _reached(self, box: Sequence[float]) -> range:
+        a, b = self._strip(box[1]), self._strip(box[3])
+        return range(min(a, b), max(a, b) + 1)
+
+    @staticmethod
+    def _strip(y: float) -> int:
+        return int(min(STRIPS - 1, max(0.0, y / STRIP_PT)))
 
 
 def _overlap(a: Sequence[float], b: Sequence[float]) -> bool:
@@ -1447,25 +1483,24 @@ def without_annotation_art(
     page.set_rotation(0)
     try:
         shown = [a for a in annotations(page) if not a.flags & _NOT_SHOWN]
-        boxes = [tuple(a.rect) for a in shown]
-        art = [tuple(a.rect) for a in shown if a.type[0] in ANNOTATION_ART]
+        boxes = [(tuple(a.rect), a.type[0]) for a in shown]
     finally:
         page.set_rotation(turned)
-    if not art:
+    if not any(kind in ANNOTATION_ART for _, kind in boxes):
         return drawings
+    s = _ART_SLACK
+    grown = [((b[0] - s, b[1] - s, b[2] + s, b[3] + s), kind) for b, kind in boxes]
+    every = _Strips((b, b) for b, _ in grown)
+    art = _Strips((b, b) for b, kind in grown if kind in ANNOTATION_ART)
 
-    def inside(rect: Sequence[float], within: Sequence[Sequence[float]]) -> bool:
-        s = _ART_SLACK
+    def inside(rect: Sequence[float], within: _Strips[BBox]) -> bool:
         return any(
-            b[0] - s <= rect[0]
-            and b[1] - s <= rect[1]
-            and rect[2] <= b[2] + s
-            and rect[3] <= b[3] + s
-            for b in within
+            b[0] <= rect[0] and b[1] <= rect[1] and rect[2] <= b[2] and rect[3] <= b[3]
+            for b in within.near(rect)
         )
 
     start = len(drawings)
-    while start > 0 and inside(drawings[start - 1]["rect"], boxes):
+    while start > 0 and inside(drawings[start - 1]["rect"], every):
         start -= 1
     return [d for i, d in enumerate(drawings) if i < start or not inside(d["rect"], art)]
 
@@ -1549,7 +1584,7 @@ def paint_visibility(
     painted before it that holds its middle is not near-white (a slide's dark background,
     a coloured panel), or when no fill holds it and a picture does (`images`, in the same
     frame; pictures are taken to be painted first)."""
-    under: list[tuple[Sequence[float], bool]] = []  # (box, near-white) of opaque fills
+    under = _Strips[tuple[Sequence[float], bool]]()  # (box, near-white) of opaque fills
     out = []
     for d in drawings:
         rect = d.get("rect")
@@ -1563,7 +1598,7 @@ def paint_visibility(
             and _area(rect) >= UNDER_MIN_AREA
             and not (isinstance(opacity, int | float) and opacity < UNDER_MIN_OPACITY)
         ):
-            under.append((rect, _white(d.get("fill"))))
+            under.add(rect, (rect, _white(d.get("fill"))))
     return out
 
 
@@ -1571,7 +1606,7 @@ def _seen(
     colour: object,
     opacity: object,
     rect: Sequence[float] | None,
-    under: Sequence[tuple[Sequence[float], bool]],
+    under: _Strips[tuple[Sequence[float], bool]],
     images: Sequence[Sequence[float]],
 ) -> bool:
     """Paint of `colour` over `rect` is seen (`paint_visibility`)."""
@@ -1582,7 +1617,7 @@ def _seen(
     if rect is None:
         return False
     mx, my = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
-    for box, white in reversed(under):
+    for box, white in under.last_first(my):
         if box[0] <= mx <= box[2] and box[1] <= my <= box[3]:
             return not white
     return any(b[0] <= mx <= b[2] and b[1] <= my <= b[3] for b in images)
@@ -1785,19 +1820,27 @@ def _size_twin_share(boxes: Sequence[BBox]) -> float:
         key = (int(math.log(w) / step), int(math.log(h) / step))
         cells.setdefault(key, []).append((w, h))
         sizes.append((w, h, key))
+    furthest = 1 + int(1 / step)  # a side is 0.01 or more, the absolute tolerance
+    outward = sorted(range(-furthest, furthest + 1), key=abs)  # a stroke's own cell first
     twins = 0
     for w, h, (i, j) in sizes:
         tw = max(SIZE_TWIN_TOLERANCE * w, SIZE_TWIN_ABS)
         th = max(SIZE_TWIN_TOLERANCE * h, SIZE_TWIN_ABS)
-        found = 0
         reach_i = 1 + int(tw / w / step)  # cells to look at either side
         reach_j = 1 + int(th / h / step)
-        for di in range(-reach_i, reach_i + 1):
-            for dj in range(-reach_j, reach_j + 1):
+        found = 0
+        for di in outward[: 2 * reach_i + 1]:
+            for dj in outward[: 2 * reach_j + 1]:
                 for w2, h2 in cells.get((i + di, j + dj), ()):
                     if abs(w2 - w) <= tw and abs(h2 - h) <= th:
                         found += 1
-        twins += found > 1  # itself plus at least one other
+                        if found > 1:  # itself and one other: no more are asked for
+                            break
+                if found > 1:
+                    break
+            if found > 1:
+                break
+        twins += found > 1
     return twins / len(boxes)
 
 
@@ -2436,62 +2479,9 @@ def without_picture(result: PageTypeResult) -> PageTypeResult:
     )
 
 
-def ink_regions(result: PageTypeResult) -> list[BBox]:
-    """Boxes (display space) of the handwriting on a typed page (mixed_ink), as
-    `stroke_regions`."""
-    if result.kind != "mixed_ink":
-        return []
-    return stroke_regions(result.ink.stroke_boxes)
-
-
-def stroke_regions(strokes: Sequence[BBox]) -> list[BBox]:
-    """Regions of handwriting from pen-stroke boxes (display space): strokes within
-    REGION_GAP of each other form one region, padded by REGION_PAD; more than MAX_REGIONS
-    become one box round all of them."""
-    if not strokes:
-        return []
-    boxes = sorted(strokes)
-    regions: list[list[float]] = []
-    for b in boxes:
-        for r in regions:
-            if (
-                b[0] <= r[2] + REGION_GAP
-                and r[0] <= b[2] + REGION_GAP
-                and b[1] <= r[3] + REGION_GAP
-                and r[1] <= b[3] + REGION_GAP
-            ):
-                r[0], r[1] = min(r[0], b[0]), min(r[1], b[1])
-                r[2], r[3] = max(r[2], b[2]), max(r[3], b[3])
-                break
-        else:
-            regions.append(list(b))
-    merged = True
-    while merged and len(regions) > 1:  # regions that grew into each other
-        merged = False
-        for i in range(len(regions)):
-            for j in range(i + 1, len(regions)):
-                a, c = regions[i], regions[j]
-                if a[0] <= c[2] and c[0] <= a[2] and a[1] <= c[3] and c[1] <= a[3]:
-                    a[:] = [min(a[0], c[0]), min(a[1], c[1]), max(a[2], c[2]), max(a[3], c[3])]
-                    del regions[j]
-                    merged = True
-                    break
-            if merged:
-                break
-    if len(regions) > MAX_REGIONS:
-        regions = [
-            [
-                min(r[0] for r in regions),
-                min(r[1] for r in regions),
-                max(r[2] for r in regions),
-                max(r[3] for r in regions),
-            ]
-        ]
-    pad = REGION_PAD
-    return [
-        (r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad)
-        for r in sorted(regions, key=lambda r: (r[1], r[0]))
-    ]
+def written_on(result: PageTypeResult) -> bool:
+    """Is there handwriting on the typed page (mixed_ink), in strokes that were found?"""
+    return result.kind == "mixed_ink" and bool(result.ink.stroke_boxes)
 
 
 # ---------------------------------------------------------------------------- the upload

@@ -176,7 +176,12 @@ def take_form_fields(page: pymupdf.Page) -> list[FormField]:
     display = _Display.of(page)
     taken: list[tuple[pymupdf.Widget, FormField]] = []
     try:
-        for widget in list(page.widgets() or []):
+        # (one walk: PyMuPDF's `widgets` starts the page's list again for each field)
+        widget, widgets = page.first_widget, []
+        while widget is not None:
+            widgets.append(widget)
+            widget = widget.next
+        for widget in widgets:
             kind = _FIELD_KINDS.get(widget.field_type_string)
             if kind is None:
                 continue

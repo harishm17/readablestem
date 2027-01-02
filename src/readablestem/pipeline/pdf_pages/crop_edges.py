@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from difflib import SequenceMatcher
+from functools import cache, partial
 
 import pymupdf
 
@@ -93,36 +94,50 @@ def _placed_lines(
         for line in block.get("lines", [])
         if (letters := _letters("".join(span["text"] for span in line["spans"])))
     ]
-    blocks = [(pymupdf.Rect(o.bbox), _letters(o.text)) for o in others if o.text]
-    out = [
-        box
-        for box, letters in lines
-        if any((box.tl + box.br) / 2 in owner and _found(letters, words) for owner, words in blocks)
-    ]
-    out += _caption_lines(lines, _letters(element.caption)) if element.caption else []
-    return [box for box in out if box.intersects(region)]
+    blocks = [(*o.bbox, _letters(o.text)) for o in others if o.text]
+
+    def placed(box: pymupdf.Rect, letters: str) -> bool:
+        x, y = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+        return any(
+            x0 <= x < x1 and y0 <= y < y1 and _found(letters, words)
+            for x0, y0, x1, y1, words in blocks
+        )
+
+    out = [box for box, letters in lines if box.intersects(region) and placed(box, letters)]
+    caption = _caption_lines(lines, _letters(element.caption)) if element.caption else []
+    return out + [box for box in caption if box.intersects(region)]
 
 
-def _flat(page: pymupdf.Page, strip: pymupdf.Rect, lines: list[pymupdf.Rect]) -> bool:
+def _flat(drawn: pymupdf.DisplayList, strip: pymupdf.Rect, lines: list[pymupdf.Rect]) -> bool:
     """Is there nothing in the strip but the lines, on a ground of one color?"""
-    pixmap = glyph_boxes.draw(
-        page, matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=strip, colorspace=pymupdf.csGRAY, alpha=False
+    pixmap = drawn.get_pixmap(
+        matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=strip, colorspace=pymupdf.csGRAY, alpha=False
     )
-    seen: set[int] = set()
-    boxes = [
-        pymupdf.Rect(*(v * ZOOM for v in (b.x0 - GAP, b.y0 - GAP, b.x1 + GAP, b.y1 + GAP))).round()
-        for b in lines
-    ]
+    seen = b""  # the levels found so far, each once
+    across: list[list[tuple[int, int]]] = [[] for _ in range(pixmap.height)]  # of each row
+    for b in lines:
+        if b.y1 + 2 * GAP < strip.y0 or b.y0 - 2 * GAP > strip.y1:
+            continue  # (most of the page's lines are not in the strip)
+        if b.x1 + 2 * GAP < strip.x0 or b.x0 - 2 * GAP > strip.x1:
+            continue
+        letters = (b.x0 - GAP, b.y0 - GAP, b.x1 + GAP, b.y1 + GAP)
+        box = pymupdf.Rect(*(v * ZOOM for v in letters)).round()
+        for row in range(max(0, box.y0 - pixmap.y), min(pixmap.height, box.y1 - pixmap.y)):
+            across[row].append((box.x0 - pixmap.x, box.x1 - pixmap.x))
+    samples = pixmap.samples  # (a copy of the whole picture each time it is asked for)
     for row in range(pixmap.height):
-        y = pixmap.y + row
-        across = [(b.x0 - pixmap.x, b.x1 - pixmap.x) for b in boxes if b.y0 <= y < b.y1]
-        pixels = pixmap.samples[row * pixmap.stride : row * pixmap.stride + pixmap.width]
-        start = 0
-        for x0, x1 in sorted(across):
-            seen.update(pixels[start : max(start, x0)])
+        pixels = samples[row * pixmap.stride : row * pixmap.stride + pixmap.width]
+        start, parts = 0, []
+        for x0, x1 in sorted(across[row]):
+            parts.append(pixels[start : max(start, x0)])
             start = max(start, x1)
-        seen.update(pixels[start:])
-    return not seen or max(seen) - min(seen) <= FLAT
+        parts.append(pixels[start:])
+        # (only the levels not seen yet: most of a strip is its ground)
+        if new := b"".join(parts).translate(None, seen):
+            seen += bytes(set(new))
+            if max(seen) - min(seen) > FLAT:
+                return False  # the rows below change nothing
+    return True
 
 
 def clear_region(pdf_bytes: bytes, element: Element, others: Iterable[Element]) -> BBox | None:
@@ -136,9 +151,16 @@ def clear_region(pdf_bytes: bytes, element: Element, others: Iterable[Element]) 
         if region.is_empty:
             return None
         lines = _placed_lines(page, region, element, others)
+        drawn = cache(partial(glyph_boxes.drawn_once, page))  # (most edges cross no line)
+
+        @cache  # the same strip is met again at other lines and after another edge has moved
+        def flat(strip: pymupdf.Rect, without: int | None = None) -> bool:
+            left = [x for x in lines if without is None or x is not lines[without]]
+            return _flat(drawn(), strip, left)
+
         moved = False
         while True:
-            for line in lines:
+            for n, line in enumerate(lines):
                 near = line.height / 2  # a whole line that stands at the edge goes too
                 cuts = {
                     "y0": (line.y0 - near < region.y0 < line.y1, line.y1 + GAP),
@@ -163,12 +185,7 @@ def clear_region(pdf_bytes: bytes, element: Element, others: Iterable[Element]) 
                     edge = pymupdf.Rect(strip)
                     inward = GAP / 2 if side[1] == "0" else -GAP / 2
                     setattr(edge, side, to - inward)
-                    rest = [other for other in lines if other is not line]
-                    if (
-                        smaller.is_empty
-                        or not _flat(page, strip, lines)
-                        or not _flat(page, edge, rest)
-                    ):
+                    if smaller.is_empty or not flat(strip) or not flat(edge, n):
                         continue
                     region, moved = smaller, True
                     break

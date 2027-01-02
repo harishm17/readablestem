@@ -106,6 +106,7 @@ from readablestem.source.ltx_reader import (
     headers_to_choose,
     link_internal,
     needs_decision,
+    place_of,
     said,
     style_runs,
     table_caption,
@@ -174,7 +175,7 @@ class _Reader:
         return element
 
     def _drop(self, element: Element) -> None:
-        self.out.elements.remove(element)
+        del self.out.elements[place_of(element, self.out.elements)]
         self.counter -= 1
 
     # ------------------------------------------------------------------ blocks
@@ -802,14 +803,14 @@ class _Reader:
         one leaves the paragraph); any other stays a paragraph."""
         for element in [e for e in self.out.elements if e.id in self.captions]:
             formulas = [e for e in self.out.elements if e.parent_id == element.id]
-            elements = [e for e in self.out.elements if e not in formulas]
-            at = elements.index(element)
+            elements = [e for e in self.out.elements if e.parent_id != element.id]
+            at = place_of(element, elements)
             after = elements[at - 1] if at > 0 else None
             before = elements[at + 1] if at + 1 < len(elements) else None
             for target in (after, before):
                 if target is None or not self._captioned(target, element, formulas):
                     continue
-                self.out.elements.remove(element)
+                del self.out.elements[place_of(element, self.out.elements)]
                 break
 
     def _captioned(self, target: Element, paragraph: Element, formulas: list[Element]) -> bool:
@@ -835,7 +836,7 @@ class _Reader:
             if self.math_failed > failed_before:
                 self.out.fixes[target.id] = needs_decision(fix, FORMULA_UNREAD)
             for formula in formulas:  # the caption's own line holds them
-                self.out.elements.remove(formula)
+                del self.out.elements[place_of(formula, self.out.elements)]
                 self.math_failed -= self.out.fixes.pop(formula.id).status is not Status.ACCEPTED
             return True
         return False
