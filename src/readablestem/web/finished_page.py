@@ -15,7 +15,8 @@ is checked as data. Its HTML is not: it is read by the pipeline's checks, only n
 a person opens is made from the checked result. So `make_isolated` starts another confined child,
 which gets the checked result and the crops and never the PDF. It runs `make`, the render the web
 process runs (`review.rerender_html`), so the file is byte for byte the one the first view would
-have made.
+have made. The formulas it cleaned come with it for the next draft (`drafts.keep_equations`), and
+are taken as the page is: as they come.
 
 `python -m readablestem.web.finished_page MEMORY_BYTES CPU_SECONDS` is that child: a pickle from
 the parent on stdin (the parent is trusted), and on stdout one line of JSON, then the HTML. The
