@@ -37,6 +37,7 @@ from itertools import pairwise
 
 from readablestem.core.types import Kind
 from readablestem.pipeline import script_marks
+from readablestem.pipeline.html_checks import read_plain, without_pictures
 
 logger = logging.getLogger(__name__)
 
@@ -188,9 +189,14 @@ class _Builder(HTMLParser):
 
 
 def parse(html: str) -> _Builder:
+    """The page as a tree, the data of its pictures left out. A page that is not written as ours
+    are (`read_plain`) is read by `HTMLParser`, from its start."""
+    html = without_pictures(html)
     builder = _Builder()
-    builder.feed(html)
-    builder.close()
+    if not read_plain(html, (builder,)):
+        builder = _Builder()
+        builder.feed(html)
+        builder.close()
     builder.proves = _PROVES.search(html) is not None
     return builder
 
@@ -446,6 +452,7 @@ class _Transcript:
         self.picture_url = picture_url
         self.draw_math = draw_math
         self.items: list[Item] = []
+        self._said: dict[str, str] = {}  # MathML -> its fresh reading, which nothing else decides
         self.lang = ""
         self.told = ""  # the language the listener takes the words to be in
         self.full = False
@@ -557,10 +564,17 @@ class _Transcript:
             said = speakable(self.speeches.get(key, "")) if key else ""
             if said:
                 return said
+        mathml = _xml(node)
+        if mathml not in self._said:
+            self._said[mathml] = self._fresh_reading(mathml)
+        return self._said[mathml]
+
+    @staticmethod
+    def _fresh_reading(mathml: str) -> str:
         from readablestem.pipeline import speech
 
         try:
-            return speakable(speech.mathml_to_speech(_xml(node)))
+            return speakable(speech.mathml_to_speech(mathml))
         except Exception as exc:  # a reading aid: one bad equation never stops the page
             logger.warning("listen_speech_failed", extra={"exc_type": type(exc).__name__})
             return ""
