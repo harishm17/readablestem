@@ -125,6 +125,7 @@ def _lists(
     again ("Problem 3 (continued)") does not."""
     alone = {(n.name, next(iter(n.places))) for n in read.values() if len(n.places) == 1}
     named: dict[tuple[str, str, int], list[str]] = {}
+    numbers: dict[tuple[str, str, int], set[str]] = {}  # those in each of `named`
     found: list[list[str]] = []
     running: list[_List] = []  # the lists that may still go on, the innermost last
     for h in headings:
@@ -132,11 +133,14 @@ def _lists(
             continue
         if n.name or n.depth > 1:
             kind = next((k for k in n.places if (n.name, k) in alone), min(n.places))
-            ids = named.get((n.name, kind, n.depth), [])
-            if not ids or n.number in {read[i].number for i in ids} - {read[ids[-1]].number}:
-                ids = named[n.name, kind, n.depth] = []
+            key = (n.name, kind, n.depth)
+            ids = named.get(key, [])
+            if not ids or (n.number in numbers[key] and n.number != read[ids[-1]].number):
+                ids = named[key] = []
+                numbers[key] = set()
                 found.append(ids)
             ids.append(h.id)
+            numbers[key].add(n.number)
             continue
         fits = [at for at, one in enumerate(running) if one.next(n)]
         if fits:  # the list at the level nearest to the one read, the innermost of two as near
@@ -179,7 +183,8 @@ def level_outline(
         return dict(levels), set()
     highest = min(depth.values())
     sections = {i: levels[i] for i, at in depth.items() if at == highest}
-    counts = Counter(levels[i] for i in _under(headings, levels, sections) or sections)
+    place = {h.id: n for n, h in enumerate(headings)}
+    counts = Counter(levels[i] for i in _under(headings, place, levels, sections) or sections)
     top = max((n, level) for level, n in counts.items())[1]
     to = {i: min(6, top + at - highest) for i, at in depth.items()}
     out: dict[str, int] = {}
@@ -223,7 +228,7 @@ def level_series(
         return any(h.page == page_of[i] and out[h.id] > out[i] for i, h in after)
 
     for ids in _lists(headings, read, levels):
-        under = _under(headings, out, {i: out[i] for i in ids})
+        under = _under(headings, place, out, {i: out[i] for i in ids})
         counts = Counter(out[i] for i in under or ids)
         usual = max((n, level) for level, n in counts.items())[1]
         again = False
@@ -240,33 +245,39 @@ def level_series(
         alone = len({read[i].number for i in ids}) < 2 or len({page_of[i] for i in ids}) < 2
         if alone and not again:
             continue
-        divided = _divided(headings, out, ids, read, usual)
+        divided = _divided(headings, place, out, ids, read, usual)
         to = max(usual, min((out[i] for i in divided), default=0) + 1)
-        then = _under(headings, out, dict.fromkeys(ids, to))
+        then = _under(headings, place, out, dict.fromkeys(ids, to))
         moving = [i for i in ids if i not in under or then.get(i) in {under[i], *divided}]
-        out = _moved(headings, out, dict.fromkeys(moving, to), placed, outlined)
+        _move(headings, place, out, dict.fromkeys(moving, to), placed, outlined)
         placed.update(ids)
     return out
 
 
 def _under(
-    headings: Sequence[Element], levels: Mapping[str, int], at: Mapping[str, int]
+    headings: Sequence[Element],
+    place: Mapping[str, int],
+    levels: Mapping[str, int],
+    at: Mapping[str, int],
 ) -> dict[str, str]:
     """The heading that each of `at`, at the level it names, stands under on its page, the others
-    of `at` left out; no entry for one that stands under none."""
+    of `at` left out; no entry for one that stands under none. `place`: where each heading is in
+    `headings`."""
     out: dict[str, str] = {}
-    for n, h in enumerate(headings):
-        for above in reversed(headings[:n]) if h.id in at else ():
-            if above.page != h.page:
+    for i, level in at.items():
+        for n in range(place[i] - 1, -1, -1):
+            above = headings[n]
+            if above.page != headings[place[i]].page:
                 break
-            if above.id not in at and levels[above.id] < at[h.id]:
-                out[h.id] = above.id
+            if levels[above.id] < level and above.id not in at:
+                out[i] = above.id
                 break
     return out
 
 
 def _divided(
     headings: Sequence[Element],
+    place: Mapping[str, int],
     levels: Mapping[str, int],
     ids: Sequence[str],
     read: Mapping[str, _Numbered],
@@ -277,54 +288,64 @@ def _divided(
     level 1, each heading as its page's title, says nothing of what is above it. A heading whose
     own page shows it within the series ("2." of the exercises of 2.1), or shows one of the series
     after it and not below it, is not one the series divides."""
-    place = {h.id: n for n, h in enumerate(headings)}
+    wanted = {i: (read[i].name, read[i].parent) for i in ids}
+    if not any(parent for _, parent in wanted.values()):
+        return set()
+    on_page: defaultdict[int, list[str]] = defaultdict(list)
+    for i in ids:
+        on_page[headings[place[i]].page].append(i)
 
     def apart(above: Element) -> bool:
         return any(
-            headings[place[i]].page == above.page
-            and levels[i] < levels[above.id] + (place[i] > place[above.id])
-            for i in ids
+            levels[i] < levels[above.id] + (place[i] > place[above.id])
+            for i in on_page.get(above.page, ())
         )
 
     out: set[str] = set()
-    for n, h in enumerate(headings):
-        if h.id not in ids:
+    top = usual if usual > 1 else 6
+    parts: list[Element] = []  # the headings whose part of the file this place is in
+    held: defaultdict[tuple[str, str], list[Element]] = defaultdict(list)  # those, by number
+    for h in headings[: place[ids[-1]] + 1]:
+        if h.id in wanted:
+            found = (e for e in held[wanted[h.id]] if levels[e.id] <= top and not apart(e))
+            if (first := next(found, None)) is not None:
+                out.add(first.id)
             continue
-        wanted = (read[h.id].name, read[h.id].parent)
-        top, found = usual if usual > 1 else 6, None
-        for above in reversed(headings[:n]):
-            if above.id in ids or levels[above.id] > top:
-                continue
-            said = read.get(above.id)
-            if said is not None and (said.name, said.number) == wanted and not apart(above):
-                found = above.id
-            top = levels[above.id]
-        if found is not None:
-            out.add(found)
+        while parts and levels[parts[-1].id] > levels[h.id]:
+            ended = parts.pop()
+            if (said := read.get(ended.id)) is not None:
+                held[said.name, said.number].pop()
+        parts.append(h)
+        if (said := read.get(h.id)) is not None:
+            held[said.name, said.number].append(h)
     return out
 
 
-def _moved(
+def _move(
     headings: Sequence[Element],
-    levels: Mapping[str, int],
+    place: Mapping[str, int],
+    levels: dict[str, int],
     to: Mapping[str, int],
     placed: Collection[str],
     outlined: Collection[str],
-) -> dict[str, int]:
-    """The levels with each heading of `to` at the level it names, with what stands under it on
+) -> None:
+    """Puts each heading of `to` at the level it names in `levels`, with what stands under it on
     its page, up to a heading that has its place (`placed`). One whose level the PDF states, in its
     tags or its outline (`outlined`), does not move."""
-    out = dict(levels)
-    page, base, shift = None, 0, 0  # the last of `to` on this page, and its move
-    for h in headings:
-        level = levels[h.id]
-        if h.id in outlined or page_read_level(h) is None:
-            page = None
-        elif h.id in to:
-            page, base, shift = h.page, level, to[h.id] - level
-            out[h.id] = min(6, to[h.id])
-        elif h.page == page and level > base and h.id not in placed:
-            out[h.id] = max(1, min(6, level + shift))
-        else:
-            page = None
-    return out
+
+    def stated(h: Element) -> bool:
+        return h.id in outlined or page_read_level(h) is None
+
+    for i in to:
+        first = headings[place[i]]
+        if stated(first):
+            continue
+        base, shift = levels[i], to[i] - levels[i]
+        levels[i] = min(6, to[i])
+        for n in range(place[i] + 1, len(headings)):
+            h = headings[n]
+            if h.page != first.page or h.id in to or h.id in placed or stated(h):
+                break
+            if levels[h.id] <= base:
+                break
+            levels[h.id] = max(1, min(6, levels[h.id] + shift))

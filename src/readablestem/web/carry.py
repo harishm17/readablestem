@@ -278,6 +278,15 @@ def _distance(old: DocumentResult, a: Element, new: DocumentResult, b: Element) 
     return abs(a.page - b.page) * PAGE_WEIGHT + abs(ax - bx) + abs(ay - by)
 
 
+def _alone(
+    result: DocumentResult, elements: Iterable[Element], crops: Mapping[str, Crop]
+) -> dict[tuple[object, ...], str]:
+    """The id of each of these items by its picture and its place, where only one has the two."""
+    spots = {e.id: (_look(e.id, crops), e.page, _centre(result, e)) for e in elements}
+    count = Counter(spots.values())
+    return {spot: element_id for element_id, spot in spots.items() if count[spot] == 1}
+
+
 def order_apart(
     old: DocumentResult, new: DocumentResult, was: Mapping[str, str] | None = None
 ) -> Callable[[str, str], float]:
@@ -576,10 +585,30 @@ def carry_decisions(
     # one with the same words before or after it). Words kept as a
     # picture have none to keep where nothing is asked: that decision is listed as not used.
     apart = order_apart(old, new)
+
+    def usable(o: str, n: str) -> bool:
+        return not (old_fixes[o].status is Status.REJECTED and _silent(new_fixes[n]))
+
     matched: dict[str, str] = {}  # new id -> old id
     for print_, new_ids in new_by_print.items():
         old_ids = old_by_print.get(print_, [])
         one = len(old_ids) == len(new_ids) == 1
+        if len(old_ids) * len(new_ids) > 1:
+            # Of many alike, one that alone has its picture and place in both files, with the same
+            # words around it, comes before every other pair it is in below: it is matched here.
+            then = _alone(old, [old_elements[o] for o in old_ids], old_crops)
+            now = _alone(new, [new_elements[n] for n in new_ids], new_crops)
+            still = {
+                now[spot]: then[spot]
+                for spot in now
+                if spot in then
+                and apart(then[spot], now[spot]) == 0
+                and usable(then[spot], now[spot])
+            }
+            matched |= still
+            new_ids = [n for n in new_ids if n not in still]
+            held = set(still.values())
+            old_ids = [o for o in old_ids if o not in held]
         pairs = sorted(
             (
                 _look(o, old_crops) != _look(n, new_crops),
@@ -590,7 +619,7 @@ def carry_decisions(
             )
             for n in new_ids
             for o in old_ids
-            if not (old_fixes[o].status is Status.REJECTED and _silent(new_fixes[n]))
+            if usable(o, n)
             and (one or old_fixes[o].kind not in TEXT_DECISION_KINDS or apart(o, n) < math.inf)
         )
         used_old: set[str] = set()

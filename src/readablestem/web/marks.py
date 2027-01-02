@@ -40,6 +40,7 @@ into the other margin (`_space_tags`).
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 BBox = tuple[float, float, float, float]
@@ -263,15 +264,32 @@ def _space_tags(
     def box(at: float, i: int) -> BBox:
         return (at, base[i][1], at + tag_w, base[i][3])
 
-    order = sorted(range(len(marks)), key=lambda i: middles[i])
-    crowded: set[int] = set()
-    for at, i in enumerate(order):
-        for j in order[at + 1 :]:
-            if middles[j] - middles[i] >= tag_h:
+    spots: dict[BBox, list[int]] = {}  # the numbers that start in the same place, looked at once
+    for i in range(len(marks)):
+        spots.setdefault(box(lefts[i], i), []).append(i)
+    crowded = {i for held in spots.values() if len(held) > 1 for i in held}
+    order = sorted(spots, key=lambda spot: spot[1])
+    for at, a in enumerate(order):
+        for b in order[at + 1 :]:
+            if b[1] - a[1] >= tag_h:
                 break
-            if _overlaps_box(box(lefts[i], i), box(lefts[j], j)):
-                crowded.update((i, j))
-    taken = [box(lefts[i], i) for i in range(len(marks)) if i not in crowded]
+            if _overlaps_box(a, b):
+                crowded.update(spots[a], spots[b])
+    # The places taken, in bands as high as a number: one can only cover those in its own band
+    # and in the two beside it.
+    taken: dict[int, set[BBox]] = defaultdict(set)
+
+    def take(spot: BBox) -> None:
+        taken[int(spot[1] // tag_h)].add(spot)
+
+    def free(spot: BBox) -> bool:
+        band = int(spot[1] // tag_h)
+        near = (taken.get(n, ()) for n in (band - 1, band, band + 1))
+        return not any(_overlaps_box(spot, other) for others in near for other in others)
+
+    for i in range(len(marks)):
+        if i not in crowded:
+            take(box(lefts[i], i))
 
     def fitting(margin: tuple[float, float], near: float) -> list[float]:
         count = int((margin[1] - margin[0]) / tag_w + 1e-6)
@@ -293,13 +311,13 @@ def _space_tags(
             opposite = (0.0, text[0]) if margin[0] > 0 else (text[1], page_size[0])
             places = fitting(margin, lefts[i]) + fitting(opposite, page_size[0] / 2)
         for at in places:
-            if not any(_overlaps_box(box(at, i), other) for other in taken):
+            if free(box(at, i)):
                 marks[i].tag_x = at + TAG_HALF_PX * px
                 lefts[i] = at
                 if margin is not None:
                     rows.setdefault((middles[i], at > page_size[0] / 2), []).append(i)
                 break
-        taken.append(box(lefts[i], i))
+        take(box(lefts[i], i))
     for row in rows.values():
         across = sorted(lefts[i] for i in row)
         for at, i in zip(across, sorted(row, key=lambda i: marks[i].element[0]), strict=True):

@@ -420,6 +420,25 @@ def _marker_ranges(text: str) -> list[tuple[int, int]]:
     return [(m.start(), m.end()) for m in INLINE_MARKER_RE.finditer(text)]
 
 
+def _places(spans: Iterable[tuple[int, int]]) -> set[int]:
+    """Every place in the text that one of `spans` takes up."""
+    return {at for start, end in spans for at in range(start, end)}
+
+
+def _by_place(spans: Iterable[tuple[int, int]]) -> defaultdict[int, list[int]]:
+    """Place in the text -> which of `spans` (by number) take it up."""
+    found: defaultdict[int, list[int]] = defaultdict(list)
+    for i, (start, end) in enumerate(spans):
+        for at in range(start, end):
+            found[at].append(i)
+    return found
+
+
+def _touching(by_place: dict[int, list[int]], start: int, end: int) -> list[int]:
+    """Which spans of `_by_place` share a place with the text from `start` to `end`, in order."""
+    return sorted({i for at in range(start, end) for i in by_place.get(at, ())})
+
+
 def _caseless(c: str) -> str:
     """One character without its case (a character whose lower case is longer stays itself)."""
     lower = c.lower()
@@ -691,15 +710,16 @@ def context_words(text: str, start: int, end: int) -> int:
     return len(_CONTEXT_WORD.findall(_URL_TEXT.sub(" ", rest)))
 
 
-def unclear_link_text(text: str, context: int = 0) -> bool:
-    """Link text that does not say where the link goes: "click here" and the like, or a
-    long bare URL with fewer than `URL_CONTEXT_WORDS` words around it (`context`, from
-    `context_words`; see `UNCLEAR_LINK_TEXT`)."""
-    plain = " ".join(text.split())
-    if _URL_TEXT.fullmatch(plain.replace(" ", "")) and len(plain) > LONG_URL_CHARS:
-        return context < URL_CONTEXT_WORDS
+def unclear_link(text: str, start: int, end: int) -> str:
+    """The text of the link at [start, end) of an element's `text` when it does not say where the
+    link goes, else "": "click here" and the like, or a long bare URL with fewer than
+    `URL_CONTEXT_WORDS` words around it, which are counted only for one (see
+    `UNCLEAR_LINK_TEXT`)."""
+    plain = visible_text(text, start, end)
+    if len(plain) > LONG_URL_CHARS and _URL_TEXT.fullmatch(plain.replace(" ", "")):
+        return plain if context_words(text, start, end) < URL_CONTEXT_WORDS else ""
     words = re.sub(r"[^\w\s]", " ", plain.casefold())
-    return " ".join(words.split()) in UNCLEAR_LINK_TEXT
+    return plain if " ".join(words.split()) in UNCLEAR_LINK_TEXT else ""
 
 
 # ============================================================================ typed addresses
@@ -762,13 +782,15 @@ def typed_addresses(
         href = f"mailto:{match.group()}"
         if is_safe_href(href):
             candidates.append((match.start(), match.end(), href))
-    spans = [*((k.start, k.end) for k in taken), *_marker_ranges(text)]
+    if not candidates:
+        return []
+    covered = _places([*((k.start, k.end) for k in taken), *_marker_ranges(text)])
     found: list[Link] = []
     for start, end, href in sorted(candidates, key=lambda c: (c[0], -c[1])):
-        if any(s < end and start < e for s, e in spans):
+        if not covered.isdisjoint(range(start, end)):
             continue  # on a link of the file, or on maths; or inside the address before it
         found.append(Link(start=start, end=end, kind="typed", href=href))
-        spans.append((start, end))
+        covered.update(range(start, end))
     return found
 
 
@@ -814,6 +836,7 @@ _BARE_CUE = re.compile(
     r"subtracting|subtract|multiplying|multiply|dividing|divide|equating|equate|see)\s*$",
     re.IGNORECASE,
 )
+_LONGEST_CUE = len("differentiating")
 _BARE_JOIN = re.compile(r"\s*(?:,|and|or|&|to|from|into|with|by|,\s*and|,\s*or)\s*", re.IGNORECASE)
 # A caption's own number ("Figure 2.3", "Fig. 4:", "Table 1.") at the start of a caption.
 _CAPTION_NUMBER = {
@@ -970,17 +993,19 @@ def references(text: str) -> list[Reference]:
             for number in numbers.finditer(match.group("rest")):
                 start, end = offset + number.start(), offset + number.end()
                 found.append(Reference(start, end, kind, number.group()))
-    taken = [(r.start, r.end) for r in found]
+    taken = _places((r.start, r.end) for r in found)
     cued_end = -1  # end of the last bare reference an equation cue introduced
     for match in BARE_EQUATION_REF.finditer(text):
-        if not text[: match.start()].strip():
+        start = before = match.start()
+        while before and text[before - 1].isspace():
+            before -= 1  # the end of the word before it
+        if not before:
             continue  # "(1) Measure the speed": an enumeration label, not a reference
-        before = text[: match.start()]
-        joined = cued_end >= 0 and _BARE_JOIN.fullmatch(text[cued_end : match.start()])
-        if not (joined or _BARE_CUE.search(before)):
+        joined = cued_end >= 0 and _BARE_JOIN.fullmatch(text, cued_end, start)
+        if not (joined or _BARE_CUE.search(text, max(0, before - _LONGEST_CUE), start)):
             continue  # "Repeat steps (2) and (3)", "three parts: (1) ..., (2) ...": a list
-        if not any(s < match.end() and match.start() < e for s, e in taken):
-            found.append(Reference(match.start(), match.end(), "equation", match.group(), True))
+        if taken.isdisjoint(range(start, match.end())):
+            found.append(Reference(start, match.end(), "equation", match.group(), True))
             cued_end = match.end()
     return sorted(found, key=lambda r: r.start)
 
@@ -990,17 +1015,16 @@ def widen_internal(text: str, links: list[Link]) -> list[Link]:
     "1") is widened to the whole reference, so the link text says what it points at. The
     PDF's own target is kept; a reference holding more than one link is left alone."""
     out = list(links)
-    for ref in references(text):
-        inside = [i for i, k in enumerate(out) if ref.start <= k.start and k.end <= ref.end]
-        crossing = [
-            k
-            for k in out
-            if k.start < ref.end
-            and ref.start < k.end
-            and not (ref.start <= k.start and k.end <= ref.end)
-        ]
-        if len(inside) == 1 and not crossing and out[inside[0]].kind == "internal":
-            out[inside[0]] = out[inside[0]].model_copy(update={"start": ref.start, "end": ref.end})
+    by_place = _by_place((k.start, k.end) for k in out)
+    for ref in references(text) if out else ():
+        on_it = _touching(by_place, ref.start, ref.end)
+        if len(on_it) != 1:
+            continue
+        link = out[on_it[0]]
+        if ref.start <= link.start and link.end <= ref.end and link.kind == "internal":
+            out[on_it[0]] = link.model_copy(update={"start": ref.start, "end": ref.end})
+            for at in (*range(ref.start, link.start), *range(link.end, ref.end)):
+                by_place[at].append(on_it[0])
     return out
 
 
@@ -1013,10 +1037,11 @@ def to_the_number(
     links: those with no number in their words, two of them, or one that nothing or more than
     one thing has. A target that is the element itself (`element_id`) changes nothing."""
     found = references(text) if links else []
+    by_place = _by_place((r.start, r.end) for r in found)
     out: list[Link] = []
     for link in links:
-        named = [r for r in found if r.start < link.end and link.start < r.end]
-        target = targets.named(named[0]) if len(named) == 1 else None
+        named = _touching(by_place, link.start, link.end)
+        target = targets.named(found[named[0]]) if len(named) == 1 else None
         if link.kind == "internal" and target not in (None, element_id):
             link = link.model_copy(update={"target_id": target})
         out.append(link)
@@ -1030,16 +1055,19 @@ def crossrefs(
     inline markers, and none where the number names no target or more than one, or where the
     target is the element itself (`element_id`: "Theorem 2.1 (Rolle)." at the start of
     theorem 2.1)."""
-    markers = _marker_ranges(text)
+    named = references(text)
+    if not named:
+        return []
+    covered = _places([*((k.start, k.end) for k in taken), *_marker_ranges(text)])
     found: list[Link] = []
-    for ref in references(text):
+    for ref in named:
         target = targets.named(ref)
-        spans = [*((k.start, k.end) for k in (*taken, *found)), *markers]
         if target is None or target == element_id:
             continue
-        if any(s < ref.end and ref.start < e for s, e in spans):
+        if not covered.isdisjoint(range(ref.start, ref.end)):
             continue
         found.append(Link(start=ref.start, end=ref.end, kind="crossref", target_id=target))
+        covered.update(range(ref.start, ref.end))
     return found
 
 
@@ -1812,8 +1840,7 @@ def annotate(
         if element.kind in RUNNING_KINDS:
             own = widen_internal(element.text, own)
         for link in own:
-            shown = visible_text(element.text, link.start, link.end)
-            if unclear_link_text(shown, context_words(element.text, link.start, link.end)):
+            if unclear_link(element.text, link.start, link.end):
                 unclear[(element.page, element.id)] += 1
         # Neither is a link of the file, so neither is judged for its text above.
         own = _guessed_links(element, own, targets, _wraps(element, aligner))

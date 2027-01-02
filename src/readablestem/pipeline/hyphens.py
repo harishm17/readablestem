@@ -159,6 +159,9 @@ def keeps_hyphen(
 
 
 _SCHEME = re.compile(r"[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
+# The same scheme looked for anywhere in a text: only from where a word begins, so a long word
+# is read once. What stands in the word before the scheme's first letter is group 1.
+_SCHEME_IN = re.compile(r"(?<![a-z0-9+.\-])([0-9+.\-]*+)[a-z][a-z0-9+.\-]*+://", re.IGNORECASE)
 _ADDRESS_END = "/._-="
 _CUT_CHARS = 24  # how much of each side of a linked break is kept to know it again
 _OPENERS = "([{<\"'\u201c\u2018"
@@ -200,6 +203,10 @@ def _host_unfinished(token: str) -> bool:
 LinkCuts = frozenset[tuple[str, str]]
 
 
+def _without_scheme(address: str) -> str:
+    return _SCHEME_IN.sub(r"\1", address, count=1).removeprefix("mailto:").lower()
+
+
 def link_cut(uri: str, first: str, second: str) -> tuple[str, str] | None:
     """What a printed address, linked on two lines, says about its break: (end of `first`,
     start of `second`), or None. `first` and `second` are the texts under two link
@@ -216,8 +223,8 @@ def link_cut(uri: str, first: str, second: str) -> tuple[str, str] | None:
         return None
     if a.endswith(".") and b[0].isupper():
         return None
-    shown = _SCHEME.sub("", a + b, count=1).removeprefix("mailto:").lower()
-    if shown not in _SCHEME.sub("", uri, count=1).removeprefix("mailto:").lower():
+    shown = _without_scheme(a + b)
+    if shown not in _without_scheme(uri):
         return None
     return a[-_CUT_CHARS:], b[:_CUT_CHARS]
 
