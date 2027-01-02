@@ -722,7 +722,9 @@ def facts_made_by(site: Site, stamp: str, **said) -> None:
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, site.job_id)
         assert job is not None and job.state_facts
-        job.state_facts = {**job.state_facts, "by": stamp, **said}
+        # An earlier release kept no language.
+        kept = {k: v for k, v in job.state_facts.items() if k[:4] != "lang"}
+        job.state_facts = {**kept, "by": stamp, **said}
 
 
 @pytest.mark.parametrize("where", ["in a child", "small, so in the worker"])

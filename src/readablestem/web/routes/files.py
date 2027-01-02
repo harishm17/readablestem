@@ -675,7 +675,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER)
         require_done(job)
-        kept = combine_rules.kept_parts(session, job, to_join=True)
+        kept = combine_rules.kept_parts(session, job)
         if len(kept) < 2:  # nothing to join yet: the page says what each part still needs
             return _combine_page(request, session, job)
         if is_head(request):  # the name and type only: nothing joined, no clock restarted
@@ -691,6 +691,13 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
             name = name.removesuffix(".html") + "." + file_type
             media = exports.media_type(file_type)
         as_read = [output.moves(k.job) for k in kept]
+        changed = PageError(
+            409,
+            "The parts changed while they were joined",
+            "A part was deleted or changed meanwhile. Nothing was downloaded. Try again to "
+            "join the parts as they are now.",
+            context={"job_id": job_id},
+        )
         try:
             body = combine_rules.combined_file(
                 session,
@@ -698,6 +705,8 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 file_type,
                 make=lambda html, title: exports.make_file(file_type, html, title),
             )
+        except combine_rules.PartsChanged:
+            raise changed from None
         except combine_rules.combine.CombineError as exc:
             log_event(logger, "combine_failed", code=exc.code)
             raise PageError(
@@ -726,13 +735,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
         # Joined from the parts as they were read: one deleted or changed since is not joined.
         there = restart_clocks(session, [k.job for k in kept], ctx.settings)
         if [output.moves(job) for job in there] != as_read:
-            raise PageError(
-                409,
-                "The parts changed while they were joined",
-                "A part was deleted or changed meanwhile. Nothing was downloaded. Try again to "
-                "join the parts as they are now.",
-                context={"job_id": job_id},
-            )
+            raise changed
     for part_id in [k.job.id for k in kept]:
         events.record_download(
             ctx.factory,

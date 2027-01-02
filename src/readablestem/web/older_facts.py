@@ -13,9 +13,9 @@ small one is read here, where starting a child would take over a second, and a l
 confined child, as `finished_page` does.
 
 `python -m readablestem.web.older_facts MEMORY_BYTES CPU_SECONDS` is that child: the file name as
-one line of JSON and then the stored result on stdin, the facts as JSON on stdout. The parent uses
-the answer only to compare it with what is stored. The child writes no file and no log: a failure is
-its exit status.
+one line of JSON and then the stored result on stdin, the facts as JSON on stdout. The parent stores
+the answer only if the list would say the same with it (`states.say_the_same`). The child writes no
+file and no log: a failure is its exit status.
 """
 
 from __future__ import annotations

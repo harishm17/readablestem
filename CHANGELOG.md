@@ -284,6 +284,10 @@
   of the parts, where each was already prepared for the page, and prepares only the others: on our test machine the first
   joined file of 160 pages with 317 pictures comes in 3 seconds, where it took 12, and one of 317 pages in 6, where it
   took 15. The file is the same as before, byte for byte.
+- The joined file of a document over 100 pages comes at once when it is taken again and no part has changed: on our test
+  machine in 0.08 seconds for 300 pages, where it took 0.45. The page that lists the parts opens in 0.01 seconds, where it
+  took 0.24 for 300 pages and 0.9 for 1,000. Documents converted before this release get the faster list with their next
+  change or the next version of the converter. The files are the same as before.
 - The pages say beforehand that a long document gets no page to paste into Canvas. A Canvas page holds about 500 KB, often
   20 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
   download the zip again for a page that it cannot have.

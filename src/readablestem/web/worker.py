@@ -1928,7 +1928,7 @@ class Worker:
                     # A file made again by the release before this one moves none of the above.
                     cast(Job.state_facts, Text) == as_stored,
                 )
-                .values(state_facts={**before, "by": states.facts_stamp()})
+                .values(state_facts=made["state_facts"])
                 .execution_options(synchronize_session=False)
             )
             return rowcount(done) == 1

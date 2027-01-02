@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from readablestem.core.page_checks import ROWS
 from readablestem.core.page_checks import TABLE as CHECK_LINES
 from readablestem.core.types import DocumentResult
-from readablestem.pipeline import checked, checked_words
+from readablestem.pipeline import checked, checked_words, combine, language
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.web import job_page, strings
@@ -783,7 +783,8 @@ def finished_facts(result: object, read: DocumentResult | None = None) -> dict[s
     `web.db`): what its summary says (`whole`, `remains`: `counts_of`), the version that made
     it (`rerun_step`) and `plain`, whether none of the result's gap notes or notices has a
     word to add (`gaps_of`, `_held`). A plain result is read by
-    `load` from these alone; any other has its result read. `by` names the code that made
+    `load` from these alone; any other has its result read. `lang` and `lang_open` are for the page
+    that joins the parts of a long file (`language_facts`). `by` names the code that made
     them (`facts_stamp`): facts made by other code are made again, by an idle worker
     (`Worker.renew_older_facts`) or on first sight, so a list never shows a sentence or a label
     that this code would not say. None for a
@@ -795,6 +796,7 @@ def finished_facts(result: object, read: DocumentResult | None = None) -> dict[s
     except ValidationError:
         return None
     version = result.get("pipeline_version")
+    lang, lang_open = _language(result)
     return {
         "whole": counts.whole,
         "remains": counts.remains,
@@ -803,12 +805,31 @@ def finished_facts(result: object, read: DocumentResult | None = None) -> dict[s
         "plain": not (
             words.outage_message(result) or words.unread_message(result) or _held(result)
         ),
+        "lang": lang,
+        "lang_open": lang_open,
     }
 
 
 def say_the_same(facts: dict[str, Any] | None, others: dict[str, Any] | None) -> bool:
-    """Do two `finished_facts` make the same state, whichever release made them?"""
-    return {**(facts or {}), "by": None} == {**(others or {}), "by": None}
+    """Do two `finished_facts` make the same state, whichever release made them? The language is
+    not in it, and facts from before it was kept have none."""
+    aside = ("by", "lang", "lang_open")
+    one, other = ({k: v for k, v in (f or {}).items() if k not in aside} for f in (facts, others))
+    return one == other
+
+
+def _language(result: Mapping[str, Any]) -> tuple[str, bool]:
+    codes = [n.get("code") for n in result.get("notices") or [] if isinstance(n, dict)]
+    return str(result.get("lang") or language.DEFAULT_LANG), combine.unconfirmed(codes)
+
+
+def language_facts(job: Job) -> tuple[str, bool]:
+    """The language of a finished job, and whether it was assumed or mixed and still waits for its
+    owner: from the stored facts, or from the result where they do not have it."""
+    facts = job.state_facts or {}
+    if _facts_current(facts) and "lang" in facts:
+        return facts["lang"], facts["lang_open"]
+    return _language(job.result_json or {})
 
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:

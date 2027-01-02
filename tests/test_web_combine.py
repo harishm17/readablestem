@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlalchemy import delete, func, select, update
 
-from fixtures.web.support import ALICE, fake_output, login
+from fixtures.web.support import ALICE, fake_output, login, token
 from readablestem.core.types import ConversionOutput, Status
 from readablestem.ops import retention
 from readablestem.pipeline import figure_images
@@ -78,7 +78,7 @@ def test_the_parts_are_joined_in_page_order_with_unique_ids_and_markers_that_con
         again = dict(figure, id="p1-e99", page=figure["page"] + 1)  # the same picture, a page on
         result["elements"] = [*result["elements"], again]
         result["fixes"] = [*result["fixes"], dict(fix, element_id="p1-e99")]
-        row.result_json = result
+        row.result_json, row.result_version = result, (row.result_version or 0) + 1
         crop = session.scalars(
             select(Blob).where(Blob.job_id == row.id, Blob.element_id == figure["id"])
         ).one()
@@ -173,9 +173,9 @@ def test_the_pages_are_drawn_once_for_every_file_type_and_again_after_a_change(w
         at_once = list(pool.map(lambda b, t: b.get(url + t), browsers, ("epub", "html", "html")))
     assert [r.status_code for r in at_once] == [200] * 3 and len(drawn) == 1
     assert at_once[1].content == at_once[2].content == web.alice.get(url + "html").content
-    with session_scope(web.ctx.factory) as session:  # the last part changes, not the first
-        row = session.get(Job, jobs[2].id)
-        row.result_json = dict(row.result_json, lang="de")
+    part = f"/jobs/{jobs[2].id}"  # the last part changes, not the first
+    said = {"csrf_token": token(web.alice, part), "lang": "de"}
+    assert web.alice.post(f"{part}/language", data=said).status_code == 303
     assert web.alice.get(url + "epub").content != at_once[0].content and len(drawn) == 2
     with session_scope(web.ctx.factory) as session:
         retention.delete_jobs(session, [jobs[2].id])
@@ -218,6 +218,23 @@ def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypat
     assert kept_files(web) == 0
 
 
+def test_a_part_finished_while_the_others_are_joined_is_in_the_next_file(web, monkeypatch):  # noqa: F811
+    _, jobs = three_finished_parts(web)
+
+    def last_part(status) -> None:
+        with session_scope(web.ctx.factory) as session:
+            session.get(Job, jobs[2].id).status = status
+
+    last_part(JobStatus.RUNNING)
+    turn = combine_rules.drawing.turn
+    monkeypatch.setattr(
+        combine_rules.drawing, "turn", lambda *a, **k: (last_part(JobStatus.DONE), turn(*a, **k))[1]
+    )
+    asked = combine(web, jobs[0])
+    assert asked.status_code == 200 and "p9-e0" not in ids_of(asked.text)
+    assert "p9-e0" in ids_of(combine(web, jobs[0]).text)
+
+
 # ----------------------------------------------------------------------------- the page
 
 
@@ -231,5 +248,15 @@ def test_the_combine_page_offers_the_ready_parts_and_says_what_it_leaves_out(web
         ]
         row.result_json = result
         row.open_decisions = len(result["fixes"])
+        row = session.get(Job, jobs[2].id)  # a guessed language, in facts from before it was kept
+        guessed = {"code": "lang_assumed", "message": "", "review": "none"}
+        row.result_json = dict(row.result_json, notices=[guessed])
+        row.state_facts = {k: v for k, v in row.state_facts.items() if k[:4] != "lang"}
     page = text_of(web.alice.get(f"/jobs/{jobs[0].id}/combine/parts").text)
     assert "Combine the 2 ready parts (leaves out 1)" in page
+    asked = "The language of 1 part was assumed or could not be settled"
+    assert asked in page and "Open the part for pages 9-12" in page
+    with session_scope(web.ctx.factory) as session:  # stored again, so the facts say it
+        row = session.get(Job, jobs[2].id)
+        row.result_json = dict(row.result_json)
+    assert asked in text_of(web.alice.get(f"/jobs/{jobs[0].id}/combine/parts").text)
