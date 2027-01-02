@@ -581,7 +581,6 @@ the write.
 The next question and the picture beside it need the whole result again. The web process keeps the
 last one it read of each document for them (`web/read_results.py`), 64 MB in all and five minutes
 after the last use. It is used only while the row still says what it said when that result was read.
-An edit of a line looks up its page in it too.
 It is only shown: a write always starts from the locked row. A route that shows it must not change it,
 and code that stores a result without raising a count must change something in `_made_from`.
 
