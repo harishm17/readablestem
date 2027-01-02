@@ -254,7 +254,8 @@ def combined_file(
 
     def draw() -> bytes:
         with drawing.turn(session):
-            now = kept_parts(session, first, to_join=True)
+            # A part finished since then was not asked for: it is in the next file.
+            now = [k for k in kept_parts(session, first, to_join=True) if k.job.id in as_read]
             if {k.job.id: output.moves(k.job) for k in now} != as_read:
                 raise PartsChanged
             return combined_html(session, now)[0].encode("utf-8")

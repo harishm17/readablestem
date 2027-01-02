@@ -218,6 +218,23 @@ def test_nothing_is_kept_of_a_part_deleted_while_the_file_is_made(web, monkeypat
     assert kept_files(web) == 0
 
 
+def test_a_part_finished_while_the_others_are_joined_is_in_the_next_file(web, monkeypatch):  # noqa: F811
+    _, jobs = three_finished_parts(web)
+
+    def last_part(status) -> None:
+        with session_scope(web.ctx.factory) as session:
+            session.get(Job, jobs[2].id).status = status
+
+    last_part(JobStatus.RUNNING)
+    turn = combine_rules.drawing.turn
+    monkeypatch.setattr(
+        combine_rules.drawing, "turn", lambda *a, **k: (last_part(JobStatus.DONE), turn(*a, **k))[1]
+    )
+    asked = combine(web, jobs[0])
+    assert asked.status_code == 200 and "p9-e0" not in ids_of(asked.text)
+    assert "p9-e0" in ids_of(combine(web, jobs[0]).text)
+
+
 # ----------------------------------------------------------------------------- the page
 
 
