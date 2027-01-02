@@ -186,7 +186,8 @@ def test_a_figure_gets_the_projects_picture_and_its_caption(tmp_path):
     [
         ("table", "", ["table", "figure"], "(picture below)"),
         ("figure", "(a)", ["figure", "table"], "(picture above) (a)"),
-        ("figure", "", ["figure"], None),  # a grid of nothing but the figure's pictures
+        # a grid of nothing but the figure's pictures
+        ("figure", '<img src="plot.png"/>', ["figure", "figure"], None),
     ],
 )
 def test_a_picture_in_a_cell_of_a_float_is_a_figure_where_the_cell_says(
@@ -194,8 +195,12 @@ def test_a_picture_in_a_cell_of_a_float_is_a_figure_where_the_cell_says(
 ):
     (tmp_path / "plot.png").write_bytes(png_bytes())
     table = f'<table class="ltx_tabular"><tr><td><img src="plot.png"/>{cell}</td></tr></table>'
-    result = read(f'<figure class="ltx_{kind}">{table}</figure>', tmp_path)
-    assert kinds(result) == order and len(result.images) == 1
+    lost = '<figure class="ltx_figure"><figcaption>A lost drawing</figcaption></figure>'
+    result = read(
+        f'<figure class="ltx_{kind}">{table}<figcaption>Plots</figcaption></figure>{lost}', tmp_path
+    )
+    assert kinds(result) == [*order, "figure"] and len(result.images) == order.count("figure")
+    assert result.elements[-1].id not in result.images  # its caption is not the last plot's
     tables = [e.table for e in result.elements if e.table]
     assert [c.text for t in tables for c in t.cells] == ([said] if said else [])
 

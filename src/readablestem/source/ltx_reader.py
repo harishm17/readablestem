@@ -1170,21 +1170,23 @@ class _Reader:
     def _table(self, node: Node, caption: Node | None) -> Element | None:
         """A grid (one table element), or its caption and one list item per row when it is too
         large; the pictures in its cells follow it as figures (`self.loose`), unless the figure
-        it stands in has them already. The element that holds the caption."""
+        it stands in has them already. The element that holds the caption, if any."""
         cell_refs: list[tuple[int, int, int, int, str]] = []
         pictures = self._pictures_in(node)
         mark = PICTURE_MARK if pictures else PICTURE_ABOVE
         grid = _grid(node, cell_refs, mark)
-        self.loose.extend(pictures)
-        if grid is not None and {c.text for c in grid.cells} - {""} == {PICTURE_ABOVE.strip()}:
+        words = {word for c in grid.cells for word in c.text.split()} if grid is not None else set()
+        if words == set(PICTURE_ABOVE.split()):
             self._take(node)  # it only sets the figure's pictures side by side
             return None
         element = self._new(Kind.TABLE, text=None)
         if grid is None:
             self._drop(element)
             holder = self._paragraph(caption, skip_tags=True) if caption is not None else None
+            self.loose.extend(pictures)  # after the caption, whose paragraph would take them
             self._flatten_table(node, mark)
             return holder
+        self.loose.extend(pictures)
         self._take(node)  # every cell's text and formulas are in the grid
         for inner in node.iter():
             if "ltx_ERROR" in _classes(inner):
@@ -1320,6 +1322,8 @@ class _Reader:
             line = self._paragraph(cap, skip_tags=True)
             if line is not None:
                 line.printed = _printed_tag(cap)
+        if captions or tables:
+            self.pictured.clear()  # a later float's lone caption is not for a picture in this one
 
     def _number(self, node: Node, element: Element, own: Node | None, last: Node | None) -> None:
         """The number of `element`'s `own` caption. LaTeXML gives a float (`node`) one id and one
