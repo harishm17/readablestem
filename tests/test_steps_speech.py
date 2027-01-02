@@ -579,8 +579,7 @@ def test_a_stored_reading_from_older_rules_is_made_again_unless_a_person_wrote_i
 
 
 def test_tables_deep_inside_each_other_are_read() -> None:
-    """Each table decides how its rows are said by the words of its cells. Said again to read
-    them, the cells took 2.9 times as long for each table inside another: minutes for these."""
+    """Each table decides how its rows are said by the words of its cells, at every level."""
     latex, words = "x", "x"
     for _ in range(14):
         rows = rf"1 & {latex} \\ 0 & \text{{otherwise}}"
