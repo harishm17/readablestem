@@ -120,6 +120,7 @@ UNREAD_START_WORDS = 12
 # Written in a sentence where a picture stood: the picture is a figure of its own straight after
 # the block (`_Reader.loose`).
 PICTURE_MARK = " (picture below) "
+PICTURE_ABOVE = " (picture above) "  # in a figure's `tabular`: the figure's pictures come first
 DRAWING_MARK = " (text of a drawing below) "  # for a drawing that is no figure (`_Reader.opened`)
 _SPACE = re.compile("[ \\t\\r\\n\\u00a0]+")
 _LEVEL = re.compile(r"^h([1-6])$")
@@ -1168,17 +1169,21 @@ class _Reader:
 
     def _table(self, node: Node, caption: Node | None) -> Element | None:
         """A grid (one table element), or its caption and one list item per row when it is too
-        large; the pictures in its cells follow it as figures (`self.loose`). The element that
-        holds the caption."""
+        large; the pictures in its cells follow it as figures (`self.loose`), unless the figure
+        it stands in has them already. The element that holds the caption."""
         cell_refs: list[tuple[int, int, int, int, str]] = []
-        grid = _grid(node, cell_refs)
         pictures = self._pictures_in(node)
+        mark = PICTURE_MARK if pictures else PICTURE_ABOVE
+        grid = _grid(node, cell_refs, mark)
         self.loose.extend(pictures)
+        if grid is not None and {c.text for c in grid.cells} - {""} == {PICTURE_ABOVE.strip()}:
+            self._take(node)  # it only sets the figure's pictures side by side
+            return None
         element = self._new(Kind.TABLE, text=None)
         if grid is None:
             self._drop(element)
             holder = self._paragraph(caption, skip_tags=True) if caption is not None else None
-            self._flatten_table(node)
+            self._flatten_table(node, mark)
             return holder
         self._take(node)  # every cell's text and formulas are in the grid
         for inner in node.iter():
@@ -1203,7 +1208,7 @@ class _Reader:
         self.chars += sum(len(c.text) for c in grid.cells)
         return element
 
-    def _flatten_table(self, node: Node) -> None:
+    def _flatten_table(self, node: Node, mark: str) -> None:
         """A table too large for a grid: one list item per row, its cells joined by " | ", each
         read as running text (a formula is an equation of the item; links and bold, italic and
         code runs are kept). It is no longer a table: a required notice (`FLATTENED_NOTICE`)."""
@@ -1223,7 +1228,7 @@ class _Reader:
                 text, found = self._inline_text(cell, item)
                 self.loose, self.errors = loose, errors
                 if not text and id(cell) in pictured:
-                    text = PICTURE_MARK.strip()
+                    text = mark.strip()
                 if not text:
                     continue
                 shift = shown + 3 if pieces else 0
@@ -1268,11 +1273,11 @@ class _Reader:
         taken = {id(cap) for cap in own.values()}
         for table in tables:
             element = self._table(table, own.get(id(table)))
-            self.done.update(id(n) for n in table.iter())
             if element is not None:
                 holders.append(element)
                 self._number(node, element, own.get(id(table)), caption)
             self._flush_pictures()  # a picture in a cell follows its table
+            self.done.update(id(n) for n in table.iter())
         for picture in self._pictures_in(node):
             if id(picture) not in inside:
                 element = self._picture_element(picture, own.get(id(picture)))
@@ -1732,9 +1737,10 @@ def _own_conversion(latex: str, display: Display) -> EquationFix | None:
 # ---------------------------------------------------------------------------- tables
 
 
-def _grid(table: Node, refs: list[tuple[int, int, int, int, str]]) -> TableGrid | None:
-    """The grid of `table`. `refs` takes the links of its cells to a place in the document as
-    (row, col, start, end, id): they are made once every element exists (`link_internal`)."""
+def _grid(table: Node, refs: list[tuple[int, int, int, int, str]], mark: str) -> TableGrid | None:
+    """The grid of `table`, with `mark` where a picture stood. `refs` takes the links of its cells
+    to a place in the document as (row, col, start, end, id): they are made once every element
+    exists (`link_internal`)."""
     from readablestem.pipeline.validate import author_factorials
 
     rows: list[tuple[Node, str]] = []  # (tr, section)
@@ -1765,7 +1771,7 @@ def _grid(table: Node, refs: list[tuple[int, int, int, int, str]]) -> TableGrid 
                 col_span = max(1, min(int(cell.get("colspan", "1")), 50))
             except ValueError:
                 row_span = col_span = 1
-            text, styled = squashed(*_cell_text(cell))
+            text, styled = squashed(*_cell_text(cell, mark))
             links: list[Link] = []
             for kind, a, b, extra in styled:
                 if kind == "ref":
@@ -1782,7 +1788,8 @@ def _grid(table: Node, refs: list[tuple[int, int, int, int, str]]) -> TableGrid 
                 latex = author_factorials((maths[0].get("alttext") or "").strip()) or None
                 mathml = _serialise_math(maths[0]) or None
             elif maths and not any("ltx_ERROR" in _classes(n) for n in cell.iter()):
-                latex, mathml = _mixed_cell(cell)  # words and formulas: the whole cell as maths
+                # words and formulas: the whole cell as maths
+                latex, mathml = _mixed_cell(cell, mark)
             header = None
             if tag == "th":
                 header = "col" if section == "thead" or "ltx_th_column" in _classes(cell) else "row"
@@ -1922,9 +1929,9 @@ def _one_line(latex: str | None) -> str:
     return (latex or "").replace("%\n", "")
 
 
-def _cell_text(cell: Node) -> tuple[str, list[Span]]:
+def _cell_text(cell: Node, mark: str) -> tuple[str, list[Span]]:
     """The text of a cell as written and the spans of its styled words and links (offsets into
-    it). A picture leaves `PICTURE_MARK`, also in a cell that holds nothing else."""
+    it). A picture leaves `mark`, also in a cell that holds nothing else."""
     parts: list[str] = []
     spans: list[Span] = []
     length = 0
@@ -1939,8 +1946,8 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
             start = length
             if _is_picture(child):  # a figure of its own after the table (`_table`)
                 if not in_link:
-                    parts.append(PICTURE_MARK)
-                    length += len(PICTURE_MARK)
+                    parts.append(mark)
+                    length += len(mark)
             elif _local(child.tag) == "math":
                 shown = _one_line(child.get("alttext")) or "".join(child.itertext())
                 parts.append(shown)
@@ -1956,7 +1963,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
                     if label and parts and parts[-1][-1:].isalnum():
                         parts.append(" ")
                         length += 1
-                    text = label or PICTURE_MARK
+                    text = label or mark
                     parts.append(text)
                     length += len(text)
                     start = length - len(label or "")
@@ -1976,7 +1983,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
     return "".join(parts), spans
 
 
-def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
+def _mixed_cell(cell: Node, mark: str) -> tuple[str | None, str | None]:
     """A cell of words and formulas as one formula (SW18.3): the cell in LaTeX, the words in
     `\\text{}`, and the MathML of it, LaTeXML's own for each formula and `<mtext>` for the words,
     through the sanitiser every source equation goes through. (None, None) when it does not
@@ -2001,7 +2008,7 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
             if _local(child.tag) == "math":
                 parts.append(child)
             elif _is_picture(child):
-                say(PICTURE_MARK)
+                say(mark)
             else:
                 visit(child)
             if child.tail:

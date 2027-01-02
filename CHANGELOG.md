@@ -73,6 +73,9 @@
   are on the page, with “(text of a drawing below)” where it stood, and all the drawing's words follow. They were left
   out, and nothing said so. Where such a drawing is a figure, its picture lacks the formulas, boxes and images placed in
   it: they are now counted with what could not be read, and the person is told.
+- In a LaTeX document a picture in a cell of a `table` float is a figure after the table, as the cell says. It was left out.
+  Where a `tabular` sets the pictures of a figure side by side, its cells say “(picture above)”, because the pictures come
+  first. They said “below”. Such a `tabular` with no words of its own is no longer written as a table.
 - In a LaTeX document an address, an email or a note beside an author's name is kept when it has a footnote in it. It was
   left out, and nothing said so.
 - More LaTeX documents with an algorithm inside another algorithm (`algpseudocode`) convert.
