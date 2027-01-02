@@ -58,14 +58,22 @@ def test_state_with_conditions(latex: str, speech: str) -> None:
 # --------------------------------------------------------- arrows in table cells
 
 
-def test_equilibrium_arrow_cell() -> None:
-    latex = (
-        r"\begin{array}{ccc} \mathrm{H_2O(l)} & \rightleftharpoons &"
-        r" \mathrm{H^+(aq)} + \mathrm{OH^-(aq)} \end{array}"
-    )
-    assert (
-        say(latex) == "H 2 O liquid, is in equilibrium with H plus aqueous, plus O H minus aqueous"
-    )
+@pytest.mark.parametrize(
+    ("rest", "speech"),
+    [
+        (
+            r"\rightleftharpoons & \mathrm{H^+(aq)} + \mathrm{OH^-(aq)}",
+            "H 2 O liquid, is in equilibrium with H plus aqueous, plus O H minus aqueous",
+        ),
+        # a second arrow, which is no chemistry: every cell is read alone
+        (
+            r"\leftrightharpoons & \mathrm{H^+(aq)} & \to & x",
+            "H 2 O liquid equilibrium arrow H plus aqueous right arrow x",
+        ),
+    ],
+)
+def test_equilibrium_arrow_cell(rest: str, speech: str) -> None:
+    assert say(rf"\begin{{array}}{{ccccc}} \mathrm{{H_2O(l)}} & {rest} \end{{array}}") == speech
 
 
 # ------------------------------------------------------------- excited nuclides

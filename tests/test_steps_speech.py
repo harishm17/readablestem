@@ -576,3 +576,15 @@ def test_a_stored_reading_from_older_rules_is_made_again_unless_a_person_wrote_i
         reading_for(stored(SPEECH_VERSION)) == "capital K equals 2"
     )  # the rules in force wrote it
     assert reading_for(stored(-1)) == "capital K equals 2"  # a person wrote it: never replaced
+
+
+def test_tables_deep_inside_each_other_are_read() -> None:
+    """Each table decides how its rows are said by the words of its cells. Said again to read
+    them, the cells took 2.9 times as long for each table inside another: minutes for these."""
+    latex, words = "x", "x"
+    for _ in range(14):
+        rows = rf"1 & {latex} \\ 0 & \text{{otherwise}}"
+        latex = rf"\left\{{\begin{{array}}{{ll}} {rows} \end{{array}}\right."
+        condition = f"if {words}" if words.startswith("cases") else words
+        words = f"cases: case 1: 1, {condition}; case 2: 0, otherwise; end cases"
+    assert say(latex) == words

@@ -1097,7 +1097,10 @@ def _transposable(base: ET.Element) -> bool:
     if base.tag == "mrow" and len(base) > 2:
         bracketed = _mo_text(base[0]) in {"(", "["} and _mo_text(base[-1]) in {")", "]"}
         inside = base.iterfind(".//*")  # below the brackets: `iter()` would start at `base`
-        return bracketed and any(n.tag == "mtable" or _transposable(n) for n in inside)
+        # (the tokens decide: asking each bracket inside again would double with each level)
+        return bracketed and any(
+            n.tag == "mtable" or (n.tag in {"mi", "mn"} and _transposable(n)) for n in inside
+        )
     return False
 
 
@@ -1510,15 +1513,19 @@ _AMOUNT_SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
 _ARITHMETIC = frozenset("+−-×·⋅*/()%")
 
 
-def _signed_amount(script: ET.Element) -> list[str] | None:
-    """The words of a script that is a sign and an amount (`+5`, `-0.4`, `\\text{+5}`), the sign
-    first; None for a sign alone (`0^{+}`) or anything else."""
+def _amount_sign(script: ET.Element) -> str | None:
+    """The sign of a script that is a sign and an amount (`+5`, `-0.4`, `\\text{+5}`); None for a
+    sign alone (`0^{+}`) or anything else. The amount is not said to find out: what is said to
+    decide and said again to read takes twice the time for each level of nesting."""
     if script.tag == "mrow" and len(script) >= 2:
-        sign = _AMOUNT_SIGNS.get(_mo_text(script[0]) or "")
-        return [sign, *_speak(script)[1:]] if sign else None
+        return _AMOUNT_SIGNS.get(_mo_text(script[0]) or "")
     text = _text_of(script) if script.tag in {"mn", "mtext"} else ""
-    sign, amount = _AMOUNT_SIGNS.get(text[:1]), text[1:].strip()
-    return [sign, amount] if sign and amount[:1].isdigit() else None
+    return _AMOUNT_SIGNS.get(text[:1]) if text[1:].strip()[:1].isdigit() else None
+
+
+def _amount_words(script: ET.Element, sign: str) -> list[str]:
+    """The words of a script that `_amount_sign` found a sign in, the sign first."""
+    return [sign, *(_speak(script)[1:] if script.tag == "mrow" else [_text_of(script)[1:].strip()])]
 
 
 def _can_have_uncertainty(base: ET.Element, sub: ET.Element, sup: ET.Element) -> bool:
@@ -1544,8 +1551,8 @@ def _uncertainty_words(node: ET.Element) -> list[str] | None:
     signs are opposite. On an empty base (`36\\,^{+5}_{-4}`) they are those of what stands before.
     None when the scripts are something else."""
     base = node[0] if len(node) == 3 and not _no_base(node[0]) else None
-    under, over = _signed_amount(node[-2]), _signed_amount(node[-1])
-    if under is None or over is None or under[0] == over[0]:
+    under, over = _amount_sign(node[-2]), _amount_sign(node[-1])
+    if under is None or over is None or under == over:
         return None
     if base is None:
         if id(node) not in _PRECEDED.get():
@@ -1554,7 +1561,8 @@ def _uncertainty_words(node: ET.Element) -> list[str] | None:
         return None
     else:
         _hint(node, UNCERTAINTY_INTENT)
-    amounts = [",", "within", *over, "and", *under]
+    most, least = _amount_words(node[-1], over), _amount_words(node[-2], under)
+    amounts = [",", "within", *most, "and", *least]
     words = [*(_speak(base) if base is not None else []), *amounts]
     return [*words, *([","] if id(node) in _CONTINUED.get() else [])]
 
@@ -1745,11 +1753,12 @@ def _speak_munderover(node: ET.Element) -> list[str]:
         if _only_space(under):
             return _speak(base)
         return [*_accent_base(base), "with", *_speak(under), _label_end(node, "below")]
-    above = [*_speak(over), _label_end(node, "above")]
+    above, below = _speak(over), _speak(under)
     if _text_of(base) in _REACTS:  # as printed, and as an arrow with one label over the other
-        below = [*_speak(under), _label_end(node, "below")]
-        return [*_accent_base(base), "with", *_speak(over), "above and", *below]
-    return [*_accent_base(base), "with", *_speak(under), "below and", *above]
+        labels = [*above, "above and", *below, _label_end(node, "below")]
+    else:
+        labels = [*below, "below and", *above, _label_end(node, "above")]
+    return [*_accent_base(base), "with", *labels]
 
 
 def _is_token(node: ET.Element) -> bool:
@@ -1926,7 +1935,7 @@ def _speak_mtable(node: ET.Element, line: str = "line") -> list[str]:
     for filled in cells_by_row:
         # A row of half-reaction cells with an arrow in a cell of its own reads as one row. A
         # ruled or value table says its cells, not its lines: a bar is said inside a fenced matrix.
-        row = speech_chem.row_parts(filled, _speak)
+        row = speech_chem.row_parts(filled, _speak, _mark_row)
         parts = row if row is not None else _lined_row_words(filled, set(), where)
         if aligned and row is None:
             for k in range(1, len(filled)):
@@ -2036,6 +2045,20 @@ def _case_word(text: str) -> str | None:
     return first if first in _CASE_WORDS else None
 
 
+_OPENS_WITH = "opens-with"  # attribute on a cell: what `_cell_word` found
+
+
+def _cell_word(cell: ET.Element) -> str | None:
+    """The word of `_CASE_WORDS` a cell starts with, found once in a reading and kept on the cell.
+    To find it the whole cell is said, with every table inside it: asked at each saying, that
+    would multiply the time with each level of nesting."""
+    word = cell.get(_OPENS_WITH)
+    if word is None:
+        word = _case_word(" ".join(_speak(cell))) or ""
+        cell.set(_OPENS_WITH, word)
+    return word or None
+
+
 def _has_relation(cell: ET.Element) -> bool:
     """Does the cell hold an operator of the relation class (`=`, `<`, `\\in`, `\\mid`, ...)? The
     operator's class decides (`core.mathchars.is_relation`), not a list of signs. A relation in a
@@ -2078,20 +2101,14 @@ def _is_value(cell: ET.Element) -> bool:
     """A value cell of a braced table is anything with no operator of the relation class and no
     condition word: numbers, letters, arithmetic, `|x|`, `\\sum`, `e^{-|x|}` and a text
     ("no service")."""
-    return (
-        not _has_relation(cell)
-        and _case_word(" ".join(_speak(cell))) is None
-        and not _word_after_variable(cell)
-    )
+    return not _has_relation(cell) and _cell_word(cell) is None and not _word_after_variable(cell)
 
 
 def _states(cell: ET.Element) -> bool:
     """Does the cell state a condition: a relation, a condition word ("if", "otherwise"; "where"
     only introduces what follows it) or a word after a variable?"""
     return (
-        _has_relation(cell)
-        or _case_word(" ".join(_speak(cell))) not in {None, "where"}
-        or _word_after_variable(cell)
+        _has_relation(cell) or _cell_word(cell) not in {None, "where"} or _word_after_variable(cell)
     )
 
 

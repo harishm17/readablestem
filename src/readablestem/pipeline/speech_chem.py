@@ -991,14 +991,12 @@ def _over_arrow(node: ET.Element, speak: Speak) -> list[str] | None:
         return None
     arrow = _arrow_words(node[0])
     label = _text(node[1])
-    if arrow is None or not label:
-        return None
+    if arrow not in (["reacts to form"], ["is in equilibrium with"]) or not label:
+        return None  # (before the label is said: the caller says it then)
     with_ = "with heat" if label in _HEAT else " ".join(["with", *speak(node[1])])
     if arrow == ["reacts to form"]:
         return ["reacts,", with_ + ", to form"]
-    if arrow == ["is in equilibrium with"]:
-        return ["is in equilibrium with,", with_]
-    return None
+    return ["is in equilibrium with,", with_]
 
 
 def _reacts(kids: list[ET.Element], i: int) -> bool:
@@ -1142,9 +1140,10 @@ def read_at(
         return [*said[:-1], said[-1].removesuffix(",") if i == len(kids) - 1 else said[-1]], 1
     if _text(node) == LONE_PAIR and dotted():
         return ["lone pair" + "," * (i < len(kids) - 1)], 1  # (`:\ddot{Cl}-`)
-    arrow = _over_arrow(node, speak) or _arrow_words(node)
-    if arrow is not None and _reacts(kids, i):
-        return arrow, 1
+    if _is_arrow(node) and _reacts(kids, i):  # (first: to say its label is work)
+        arrow = _over_arrow(node, speak) or _arrow_words(node)
+        if arrow is not None:
+            return arrow, 1
     if _couple(kids, i):
         return ["slash"], 1
     if _joins(kids, i):
@@ -1175,28 +1174,32 @@ def _is_arrow_cell(cell: ET.Element) -> bool:
     return len(parts) == 1 and _is_arrow(parts[0])
 
 
-def row_parts(cells: list[ET.Element], speak: Speak) -> list[str] | None:
+def row_parts(
+    cells: list[ET.Element], speak: Speak, mark: Callable[[list[ET.Element]], None]
+) -> list[str] | None:
     """The readings of the cells of a table row that has an arrow in a cell of its own (a
     half-reaction: species, arrow, species). The arrow cell, the cell before it and the cell
     after it read as one run, so the arrow gets the species around it ("reacts to form") and
     a state symbol knows the species before it; the other cells read alone. None when the row
-    has no such arrow or the run is not chemistry; the caller then reads every cell alone."""
+    has no such arrow or the run is not chemistry; the caller then reads every cell alone, with
+    the signs of the runs before that one read as in their run (`mark`)."""
     arrows = {k for k, cell in enumerate(cells) if _is_arrow_cell(cell)}
     if not arrows:
         return None
-    spoken: list[str] = []
+    parts: list[ET.Element] = []
     k = 0
     while k < len(cells):
         if k in arrows or k + 1 in arrows:
             end = min(k + (2 if k in arrows else 3), len(cells))
             flat = [part for cell in cells[k:end] for part in _cell_parts(cell)]
-            if not is_chem_row(flat):
+            if not is_chem_row(flat):  # (found before a cell is said: the caller says them all)
                 return None
+            mark(flat)
             row = ET.Element("mrow")
             row.extend(flat)
-            spoken.append(" ".join(speak(row)))
+            parts.append(row)
             k = end
         else:
-            spoken.append(" ".join(speak(cells[k])))
+            parts.append(cells[k])
             k += 1
-    return spoken
+    return [" ".join(speak(part)) for part in parts]

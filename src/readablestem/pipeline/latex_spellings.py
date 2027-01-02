@@ -144,6 +144,15 @@ def _letter(match: re.Match[str]) -> str:
 def written_out(latex: str) -> str:
     r"""`latex` with each command and environment of the table written as the converter takes it.
     A command inside a text argument stays what the writer wrote (`text_spans`)."""
+    return _write(latex, {})
+
+
+def _write(latex: str, done: dict[str, str]) -> str:
+    """`written_out`, each argument once: `done` holds the written ones. A command that is left as
+    it is has its arguments searched again, which doubled the time with each one inside it."""
+    if latex in done:
+        return done[latex]
+    given = latex
     latex = _LETTERS_IN_TEXT.sub(_letter, latex)
     latex = _NOT_CLOSER.sub(lambda m: r"\not" + (" " if m[1] else ""), latex)
     spans = text_spans(latex)
@@ -159,7 +168,7 @@ def written_out(latex: str) -> str:
         count, write = _WRITTEN[name]
         arguments: list[str] = []
         while len(arguments) < count and (found := _argument(latex, end)) is not None:
-            arguments.append(written_out(found[0]))
+            arguments.append(_write(found[0], done))
             end = found[1]
         written = write(*arguments) if len(arguments) == count else None
         if written is None:
@@ -170,4 +179,5 @@ def written_out(latex: str) -> str:
         if re.search(r"\\[A-Za-z]+$", out) and latex[end : end + 1].isalpha():
             out += " "
         pos = search = end
-    return _ENVIRONMENT.sub(_environment, out + latex[pos:])
+    done[given] = _ENVIRONMENT.sub(_environment, out + latex[pos:])
+    return done[given]

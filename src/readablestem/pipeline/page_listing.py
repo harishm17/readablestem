@@ -447,6 +447,9 @@ def _tex(node: Node) -> str:
             return f"\\text{{{written}}}"
         alphabet = _ALPHABETS.get(node.get("mathvariant"))
         return f"\\{alphabet}{{{written}}}" if alphabet else written
+    if node.tag == "mtable":
+        rows = (_matrix_row(row, node.get("columnlines").split()) for row in kids)
+        return "\\begin{matrix} " + " \\\\ ".join(rows) + " \\end{matrix}"
     made = [_tex(k) for k in kids]
     a, b, c = (*made, "", "", "")[:3]
     match node.tag:
@@ -477,9 +480,6 @@ def _tex(node: Node) -> str:
             return f"\\overset{{{b}}}{{{a}}}"
         case "munder":
             return f"\\underset{{{b}}}{{{a}}}"
-        case "mtable":
-            rows = (_matrix_row(row, node.get("columnlines").split()) for row in kids)
-            return "\\begin{matrix} " + " \\\\ ".join(rows) + " \\end{matrix}"
         case "mtd":
             return " ".join(made)
         case _:

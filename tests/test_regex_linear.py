@@ -11,6 +11,7 @@ import pytest
 
 from readablestem.core.types import Element, Kind, Link
 from readablestem.pipeline import equation_step, figure_details, text_words, validate
+from readablestem.pipeline.math_canonical import latex_stream
 from readablestem.pipeline.pdf_pages import page_facts
 from readablestem.source import intake, report
 from work_support import cpu_limit
@@ -95,6 +96,10 @@ SOURCE = "\\documentclass{article}\\begin{document}"
             id="table-cell",
         ),
         pytest.param(lambda line: page_facts.read(_page(line)), "(" * 1200, id="pdf-line"),
+        pytest.param(latex_stream, "x^{" * 22 + "2" + "}" * 22, id="powers-in-powers"),
+        pytest.param(
+            equation_step.read_latex, r"\si{\kilo " * 22 + "g" + "}" * 22, id="units-in-units"
+        ),
     ],
 )
 def test_reading_a_long_run_takes_time_in_proportion(read, text: str) -> None:
