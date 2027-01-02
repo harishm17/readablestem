@@ -66,7 +66,7 @@ from readablestem.pipeline.checked_words import (
     source_noun,
 )
 from readablestem.pipeline.source_facts import flattened_parts
-from readablestem.pipeline.speech import GREEK, SYMBOLS, refresh_readings
+from readablestem.pipeline.speech import GREEK, SYMBOLS, course_readings, reading_for
 from readablestem.web import notice_places, outcome
 from readablestem.web.messages import HANDLED_MESSAGES, NOTICE_MANY, explain_notice
 from readablestem.web.outcome import unread_phrase
@@ -468,15 +468,18 @@ def _lost_sentence(parts: list[str]) -> str:
 def _examples(
     result: DocumentResult, crop_sizes: dict[str, tuple[int, int] | None] | None = None
 ) -> list[Example]:
-    """Up to four equations whose text layer loses the most, display ones first."""
-    refresh_readings(result)
+    """Up to four equations whose text layer loses the most, display ones first. A reading that
+    older rules wrote is made again only for those shown (`speech.reading_for`)."""
     fixes = _first_fixes(result)
+    course = course_readings(result.notation_applied)
     scored: list[tuple[int, int, int, Example]] = []
     for element in result.elements:
         if element.kind is not Kind.EQUATION or not (element.text or "").strip():
             continue
         fix = fixes.get(element.id)
-        if fix is None or not _used(fix) or fix.equation is None or not fix.equation.speech:
+        if fix is None or not _used(fix) or fix.equation is None:
+            continue
+        if not (fix.equation.speech or reading_for(fix.equation, course)):
             continue
         parts = flattened_parts(element, fix)
         if _bold_lost(element, fix):
@@ -511,7 +514,11 @@ def _examples(
             varied.append(example)
     chosen = {example.element_id for example in varied}
     varied += [example for example in ranked if example.element_id not in chosen]
-    return varied[:MAX_EXAMPLES]
+    return [
+        replace(example, html_reading=reading_for(equation, course))
+        for example in varied[:MAX_EXAMPLES]
+        if (equation := fixes[example.element_id].equation) is not None
+    ]
 
 
 def _first_fixes(result: DocumentResult) -> dict[str, Fix]:

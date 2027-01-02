@@ -188,6 +188,10 @@
   connection's round trip of 100 ms, in about 0.5 seconds at 77 pages, where it took 0.65, and in 0.9 at 156 pages, where
   it took 1.3. The server works half as long for it, so several people who answer at once wait less for each other. What an
   answer stores and what the pages show are the same as before. Short documents were quick already and stay so.
+- A document converted before an update that changed how equations are read aloud is as quick to review and open as a new
+  one. The first answer now saves the new readings. Before, every question, draft and opening of its page made them all
+  again: with 1,100 equations on 100 pages the next question came after 2.8 seconds on the server and now comes after 0.5.
+  What the pages say is the same, and a reading that a person wrote stays as it is.
 - After an answer, the next question's picture from the PDF comes sooner in Chrome and Edge: in a document of 5 pages, with a
   connection's round trip of 100 ms, in about 0.55 seconds, where it took 0.73, and on a slow line (1.5 Mbit/s) in 0.7 to
   1.3, where it took 2.1. The server starts on it when the answer is stored, not when the browser asks. When several people

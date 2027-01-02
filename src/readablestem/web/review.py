@@ -221,11 +221,16 @@ def store_change(
     write (its number is returned). Every such write goes through here, because a change to what
     students get takes back "I have read it against the PDF" (nobody has read this version), and
     the write's notice says so; "Looks right" on an optional note changes nothing they get. The
-    caller has marked the file out of date (`output.output_changed`)."""
+    caller has marked the file out of date (`output.output_changed`).
+
+    The spoken readings that older rules wrote are stored as the rules in force say them, as they
+    are when the file is made again. Each page that shows a question would make them all again."""
+    from readablestem.pipeline.speech import refresh_readings
     from readablestem.web import read_results
 
     if not all(isinstance(c, ReviewChange) and c.same_content for c in changes):
         take_back_reading(request, result)
+    refresh_readings(result)
     job.result_json = read_results.Stored(job.result_json or {}, result)
     return bump_result_version(job)
 
