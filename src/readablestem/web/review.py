@@ -65,7 +65,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -221,11 +221,16 @@ def store_change(
     write (its number is returned). Every such write goes through here, because a change to what
     students get takes back "I have read it against the PDF" (nobody has read this version), and
     the write's notice says so; "Looks right" on an optional note changes nothing they get. The
-    caller has marked the file out of date (`output.output_changed`)."""
+    caller has marked the file out of date (`output.output_changed`).
+
+    The spoken readings that older rules wrote are stored as the rules in force say them, as they
+    are when the file is made again. Each page that shows a question would make them all again."""
+    from readablestem.pipeline.speech import refresh_readings
     from readablestem.web import read_results
 
     if not all(isinstance(c, ReviewChange) and c.same_content for c in changes):
         take_back_reading(request, result)
+    refresh_readings(result)
     job.result_json = read_results.Stored(job.result_json or {}, result)
     return bump_result_version(job)
 
@@ -282,7 +287,7 @@ class ReviewChange:
     def same_content(self) -> bool:
         """Students get the same: a person only looked at what was there, or undid that."""
         kept = (SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS) - {"checks", "reviewed"}
-        return all(self.before.get(name) == self.after.get(name) for name in kept)
+        return content_of(self.before, kept) == content_of(self.after, kept)
 
     @property
     def element_id(self) -> str:
@@ -520,6 +525,16 @@ def snapshot(fix: Fix) -> dict[str, Any]:
     decision can change, so `undo_last` can put it back. Snapshots stored before the
     checks and `reviewed` were in them cannot be undone."""
     return fix.model_dump(mode="json", include=set(SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS))
+
+
+def content_of(fields: Mapping[str, Any], names: Collection[str]) -> dict[str, Any]:
+    """These fields of a snapshot, to compare with another's. An equation's spoken reading is left
+    out: it is made from the MathML, and made again when the rules change (`store_change`)."""
+    found = {name: fields.get(name) for name in names}
+    if isinstance(equation := found.get("equation"), Mapping):
+        made = {"speech", "speech_version"}
+        found["equation"] = {k: v for k, v in equation.items() if k not in made}
+    return found
 
 
 def field_id(prefix: str, element_id: str) -> str:

@@ -191,6 +191,10 @@
 - While questions are open in a long document, a change to a line (its words, a heading, a quotation, a split, left out or
   put back) is stored in less time: on our test machine 0.47 seconds at 100 pages, where it took 0.67. What is stored is
   the same.
+- A document converted before an update that changed how equations are read aloud is as quick to review and open as a new
+  one. The first answer now saves the new readings. Before, every question, draft and opening of its page made them all
+  again: with 1,100 equations on 100 pages the next question came after 2.8 seconds on the server and now comes after 0.5.
+  What the pages say is the same, and a reading that a person wrote stays as it is.
 - After an answer, the next question's picture from the PDF comes sooner in Chrome and Edge: in a document of 5 pages, with a
   connection's round trip of 100 ms, in about 0.55 seconds, where it took 0.73, and on a slow line (1.5 Mbit/s) in 0.7 to
   1.3, where it took 2.1. The server starts on it when the answer is stored, not when the browser asks. When several people
@@ -287,6 +291,10 @@
   of the parts, where each was already prepared for the page, and prepares only the others: on our test machine the first
   joined file of 160 pages with 317 pictures comes in 3 seconds, where it took 12, and one of 317 pages in 6, where it
   took 15. The file is the same as before, byte for byte.
+- The joined file of a document over 100 pages comes at once when it is taken again and no part has changed: on our test
+  machine in 0.08 seconds for 300 pages, where it took 0.45. The page that lists the parts opens in 0.01 seconds, where it
+  took 0.24 for 300 pages and 0.9 for 1,000. Documents converted before this release get the faster list with their next
+  change or the next version of the converter. The files are the same as before.
 - The pages say beforehand that a long document gets no page to paste into Canvas. A Canvas page holds about 500 KB, often
   20 to 40 pages of a PDF, and only the README in the zip said so, after the download. That README also told people to
   download the zip again for a page that it cannot have.

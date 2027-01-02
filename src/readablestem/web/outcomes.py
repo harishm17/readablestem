@@ -48,6 +48,7 @@ from readablestem.web.review import (
     USE_LOCAL_NOTE,
     WITNESS_KEY,
     ReviewChange,
+    content_of,
 )
 
 # In a ReviewEdit's `after`: what that write recorded for this change, as
@@ -178,7 +179,7 @@ def _outcome(
     if _ADDED_ID.fullmatch(change.element_id):
         return None  # content added by hand: the addition was the outcome
     before = change.before
-    if _content(before) != _content(first or before):
+    if content_of(before, CONTENT_FIELDS) != content_of(first or before, CONTENT_FIELDS):
         return None  # the reviewer's own change already stands, and was counted
     if change.action in _FIX_OUTCOMES:
         outcome = _FIX_OUTCOMES[change.action]
@@ -255,10 +256,6 @@ def _made(
     if reason == events.NO_REASON:
         source = events.BROWSING
     return events.Outcome(kind, reason, outcome, origin, source, count)
-
-
-def _content(snapshot: Mapping[str, Any]) -> tuple:
-    return tuple(snapshot.get(name) for name in CONTENT_FIELDS)
 
 
 def _flag_reason(fix: Fix, before: Mapping[str, Any]) -> str:

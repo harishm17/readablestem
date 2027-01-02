@@ -258,6 +258,8 @@ them, `pipeline/combine.py` joins).
 - If a part changes or is deleted while the file is made, nothing is sent.
 - HTML, Word and EPUB only. The joined HTML is kept on the first part, whichever type was asked for, and Word and EPUB are made from
   it, so the pages are drawn once for all three. A file over `export_store.MAX_BYTES` is not kept and is made again each time.
+- A kept file is found by the versions on the rows of its parts, not by their results. So whatever writes a result must move one
+  of them (`output.moves`, or `html_stale` and `html_version` for a file made again).
 - Its pictures are taken from the files of the parts (`figure_images.take_back`), where they were already prepared.
 - The joined files are deleted when any of the parts is.
 
