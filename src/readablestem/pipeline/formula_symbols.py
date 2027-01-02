@@ -152,7 +152,11 @@ def _plain(stream: list[str]) -> list[str]:
 
 def _slot(elem: ET.Element) -> list[str]:
     """The stream of an element that fills a slot: a group when it holds several atoms."""
-    stream = _walk(elem)
+    return _grouped(_walk(elem))
+
+
+def _grouped(stream: list[str]) -> list[str]:
+    """`stream`, as a group when it holds several atoms."""
     return [GROUP_OPEN, *stream, GROUP_CLOSE] if len(_plain(stream)) > 1 else stream
 
 
@@ -171,18 +175,18 @@ def _walk(elem: ET.Element) -> list[str]:
     if tag == "mmultiscripts" and children:
         return _multiscripts(children)
     if tag in _SCRIPT_TAGS and len(children) in (2, 3):
-        base = _walk(children[0])
+        base, script = _walk(children[0]), _walk(children[1])
         if tag in _SUP and len(children) == 2:
-            bare = _plain(_walk(children[1]))
+            bare = _plain(script)
             if bare and all(a == _DEGREE or a in _PRIMES for a in bare):
                 return [*base, *bare]  # 90^\circ is 90°, f^\prime is f′
         out = list(base)
         if tag in _SUB:
-            out += ["_", *_slot(children[1])]
+            out += ["_", *_grouped(script)]
         elif tag in _SUP:
-            out += ["^", *_slot(children[1])]
+            out += ["^", *_grouped(script)]
         else:
-            out += ["_", *_slot(children[1]), "^", *_slot(children[2])]
+            out += ["_", *_grouped(script), "^", *_slot(children[2])]
         return out
     if tag == "mfrac" and len(children) == 2 and _no_bar(elem):
         # A binomial coefficient (`\binom`, a fraction with no bar) is two entries one over the
