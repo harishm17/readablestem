@@ -148,6 +148,7 @@ from readablestem.web import (
     carry_edits,
     carry_places,
     carry_snapshot,
+    drafts,
     events,
     finished_page,
     office_census,
@@ -1561,6 +1562,8 @@ class Worker:
         if not stored:
             log_event(logger, "job_result_discarded", job_id=job_id)
             return DISCARDED
+        if attempt.page is not None:
+            drafts.keep_equations(job_id, attempt.page.equations)
         result = output.result
         log_event(
             logger,

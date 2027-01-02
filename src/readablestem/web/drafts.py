@@ -20,6 +20,7 @@ way while somebody turns its pages, which would otherwise read it from the datab
   process has deleted the document nobody passes the access check, so nothing renews it.
 - The document's cleaned equations (`cleaned_equations`) are kept beside it, at most
   `EQUATIONS_BYTES` in all, and leave when it does: after an answer nearly all are the same again.
+  The first draft after a conversion has those of the page the worker made (`keep_equations`).
 - Of several requests for the same document at once, one makes the page and the others wait for it.
 """
 
@@ -28,7 +29,7 @@ from __future__ import annotations
 import contextlib
 import json
 import threading
-from collections.abc import Callable, Generator, Hashable, Iterable
+from collections.abc import Callable, Generator, Hashable, Iterable, Mapping
 from weakref import WeakValueDictionary
 
 from sqlalchemy.orm import Session
@@ -113,6 +114,11 @@ def cleaned_equations(job_id: str) -> Generator[None]:
     kept = EQUATIONS.get(job_id, None, "equations")
     with cleaned_before(json.loads(kept) if kept is not None else {}) as cleaned:
         yield
+    keep_equations(job_id, cleaned)
+
+
+def keep_equations(job_id: str, cleaned: Mapping[str, str | None]) -> None:
+    """Keep the equations cleaned for a page of this document (`cleaned_before`) for the next."""
     EQUATIONS.drop_job(job_id)  # also when there are none now, or too many to keep
     if cleaned:
         EQUATIONS.put(job_id, None, "equations", json.dumps(cleaned).encode("ascii"))
