@@ -74,7 +74,8 @@ DefConstructor('\rstem@steps@end', sub { rstemStepsTo($_[0], 0); return; },
 sub rstemBreaks {
   my ($line) = @_;
   AssignValue(RSTEM_BREAKS => [$STATE->getFrameDepth, T_CS($line)]);
-  Let('\rstem@newline', '\\\\');
+  # (in an algorithm inside another one it is `\rstem@break` already, which would call itself)
+  Let('\rstem@newline', '\\\\') unless XEquals(T_CS('\\\\'), T_CS('\rstem@break'));
   Let('\\\\',           '\rstem@break');
   return; }
 DefMacro('\rstem@break', sub {
