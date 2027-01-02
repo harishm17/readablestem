@@ -1682,11 +1682,11 @@ def cell_label(cell: TableCell) -> str:
 
 
 def is_maths_cell(grid: TableGrid, cell: TableCell) -> bool:
-    """Edited as LaTeX: a maths cell, or a cell of the grid read from the PDF that holds
+    """Edited as LaTeX: a maths cell of `grid`, or one of a grid read from the PDF that holds
     flattened maths (`assemble_tables.flattened_cells`)."""
-    from readablestem.pipeline.assemble_tables import flattened_cells
+    from readablestem.pipeline.assemble_tables import flattened_maths
 
-    return cell.latex is not None or any(c is cell for c in flattened_cells(grid))
+    return cell.latex is not None or (grid.source == "local" and flattened_maths(cell))
 
 
 def find_cell(grid: TableGrid, row: int, col: int) -> TableCell | None:
@@ -1772,6 +1772,21 @@ def grid_as_text(fix: Fix, element: Element | None) -> TableGrid | None:
     return grid
 
 
+def cells_on_page(
+    grid: TableGrid, element: Element
+) -> dict[int, tuple[float, float, float, float]]:
+    """Where each cell of `grid` that has a place on the page is, by the cell's `id`: its own
+    box, else the box of the cell of the grid read from the PDF that stands in its place."""
+    from readablestem.pipeline.table_step import cells_behind
+
+    boxes = {id(c): c.bbox for c in grid.cells if c.bbox is not None}
+    if len(boxes) < len(grid.cells) and element.table is not None:
+        for cell, behind in cells_behind(grid, element.table):
+            if behind and (box := behind[0].bbox) is not None:
+                boxes.setdefault(id(cell), box)
+    return boxes
+
+
 def cell_region(
     fix: Fix, element: Element, row: str, col: str
 ) -> tuple[TableGrid, TableCell, tuple[float, float, float, float]] | str:
@@ -1788,13 +1803,7 @@ def cell_region(
         return "That cell is not in the table any more. Choose it again from the list."
     if not is_maths_cell(grid, cell):
         return "Only a cell that holds math is read as an equation."
-    box = cell.bbox
-    if box is None and element.table is not None:
-        from readablestem.pipeline.table_step import cells_behind
-
-        box = next(
-            (b[0].bbox for c, b in cells_behind(grid, element.table) if c is cell and b), None
-        )
+    box = cells_on_page(grid, element).get(id(cell))
     if box is None:
         return "This cell has no place on the page to read from. Type the LaTeX yourself."
     return grid, cell, box

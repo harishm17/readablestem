@@ -319,6 +319,8 @@
 - A list inside another list after `min` or `max` is put into words in less time. The words are the same.
 - Formulas with many levels are read aloud faster, and pages with such formulas are written faster. The words and the
   pages are the same, and ordinary documents take as long as before.
+- Long documents take less time to convert, and their questions open sooner in review. What is shown and stored is the
+  same, and ordinary documents take as long as before.
 - Back to a help page, a guide, or the pricing, security or offices page shows it at once in Firefox and Safari for
   somebody who is not signed in. The browser asked for the whole page again, which took a round trip to the server.
   A page opened through a link is still asked about each time, so a change shows at once.

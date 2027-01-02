@@ -118,7 +118,6 @@ from readablestem.core.types import (
     Stage,
     Status,
     TagFacts,
-    inline_marker,
 )
 from readablestem.models import question
 from readablestem.models.base import T, VisionClient, VisionRequest
@@ -512,9 +511,12 @@ def _budget_scope(fix: Fix) -> str | None:
 # --------------------------------------------------------------------------- context
 
 
+_PLACEHOLDER = "[equation]"
+
+
 def _without_markers(text: str) -> str:
     """Document text for the model: our inline markers become a readable placeholder."""
-    return assemble.INLINE_MARKER_RE.sub("[equation]", text)
+    return assemble.INLINE_MARKER_RE.sub(_PLACEHOLDER, text)
 
 
 def _head(text: str, limit: int) -> str:
@@ -525,16 +527,25 @@ def _tail(text: str, limit: int) -> str:
     return text if len(text) <= limit else "... " + text[-limit:].lstrip()
 
 
-def _inline_context(element: Element, parent: Element) -> str | None:
-    """A window of the parent paragraph centred on this equation's marker."""
-    text = parent.text or parent.caption_marked or ""
-    marker = inline_marker(element.id)
-    at = text.find(marker)
-    if at == -1:
-        return None
+def _marked_places(text: str) -> tuple[str, dict[str, tuple[int, int]]]:
+    """`text` as `_without_markers` has it, and where in it each inline element's (first)
+    placeholder starts and ends, by the element's id."""
+    places: dict[str, tuple[int, int]] = {}
+    pieces: list[str] = []
+    done = length = 0
+    for marker in assemble.INLINE_MARKER_RE.finditer(text):
+        pieces += [text[done : marker.start()], _PLACEHOLDER]
+        length += marker.start() - done
+        places.setdefault(marker[1], (length, length + len(_PLACEHOLDER)))
+        length += len(_PLACEHOLDER)
+        done = marker.end()
+    return "".join([*pieces, text[done:]]), places
+
+
+def _inline_context(text: str, place: tuple[int, int]) -> str | None:
+    """A window of the paragraph (`_marked_places`) centred on the equation at `place`."""
     half = CONTEXT_CHARS // 2
-    before = _without_markers(text[:at])
-    after = _without_markers(text[at + len(marker) :])
+    before, after = text[: place[0]], text[place[1] :]
     if not (before.strip() or after.strip()):
         return None
     return f"{_tail(before, half)}[this equation]{_head(after, half)}".strip()
@@ -570,14 +581,19 @@ def context_texts(elements: list[Element]) -> dict[str, str | None]:
     """
     by_id = {e.id: e for e in elements}
     text_at = [i for i, e in enumerate(elements) if e.kind in _TEXT_KINDS and e.text]
+    marked: dict[str, tuple[str, dict[str, tuple[int, int]]]] = {}  # by the paragraph's id
     result: dict[str, str | None] = {}
     for index, element in enumerate(elements):
         if element.kind not in _MODEL_KINDS:
             continue
         parent = by_id.get(element.parent_id or "")
         parent_text = parent.text or parent.caption_marked if parent is not None else None
-        if parent is not None and parent_text and inline_marker(element.id) in parent_text:
-            context = _inline_context(element, parent)
+        if parent is not None and parent_text:
+            if parent.id not in marked:
+                marked[parent.id] = _marked_places(parent_text)
+            text, places = marked[parent.id]
+            place = places.get(element.id)
+            context = _inline_context(text, place) if place is not None else None
             if context is not None:
                 result[element.id] = context
                 continue

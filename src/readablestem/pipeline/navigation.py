@@ -68,6 +68,7 @@ class _Entry:
     first: TocEntry
     also: list[TocEntry] = field(default_factory=list)
     children: list[_Entry] = field(default_factory=list)
+    words: dict[str, _Entry] = field(default_factory=dict)  # the first of `children` that says each
 
 
 def skip_link(authored_class: str, target_id: str = MAIN_ID) -> str:
@@ -80,24 +81,23 @@ def _tree(entries: Sequence[TocEntry]) -> list[_Entry]:
     before it nests one level only; one above the first heading is a sibling of it. A heading
     with the words of an earlier one under the same parent is merged into it, so a heading
     that repeats ("Teacher Support" in every section) is one line."""
-    roots: list[_Entry] = []
+    top = _Entry(TocEntry(0, "", ""))
     path: list[_Entry] = []
     for entry in entries:
         while path and path[-1].first.level >= entry.level:
             path.pop()
-        siblings = path[-1].children if path else roots
+        above = path[-1] if path else top
         words = " ".join(entry.text.casefold().split())
-        same = next(
-            (s for s in siblings if " ".join(s.first.text.casefold().split()) == words), None
-        )
+        same = above.words.get(words)
         if same is not None and same.first.level == entry.level:
             same.also.append(entry)
             path.append(same)
         else:
             line = _Entry(entry)
-            siblings.append(line)
+            above.children.append(line)
+            above.words.setdefault(words, line)
             path.append(line)
-    return roots
+    return top.children
 
 
 def _list(lines: Sequence[_Entry]) -> str:

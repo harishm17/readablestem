@@ -37,8 +37,7 @@ from readablestem.pipeline.table_step import (
 from readablestem.web.messages import explain_check
 from readablestem.web.review import (
     cell_label,
-    cell_region,
-    find_cell,
+    cells_on_page,
     first_col_is_header,
     first_row_is_header,
     grid_as_text,
@@ -177,9 +176,12 @@ def cell_choices(
     flat = {id(c) for c in flattened_cells(grid)}
     local = element.table if element is not None else None
     equations = table_math.cell_equations(grid, local) if local is not None else {}
+    on_page = cells_on_page(grid, element) if element and fix and grid.is_data else {}
+    seen: set[tuple[int, int]] = set()
     for cell in sorted(grid.cells, key=lambda c: (c.row, c.col)):
-        if find_cell(grid, cell.row, cell.col) is not cell:
+        if (cell.row, cell.col) in seen:
             continue  # a second cell at the same place (a broken grid): never reachable
+        seen.add((cell.row, cell.col))
         position = cell_label(cell)
         maths = is_maths_cell(grid, cell)
         tied = (cell.row, cell.col) in equations
@@ -194,10 +196,7 @@ def cell_choices(
                 tied=tied,
                 value=(cell.latex or "") if maths else cell.text,
                 flat=cell.text if id(cell) in flat else "",
-                readable=maths
-                and fix is not None
-                and element is not None
-                and not isinstance(cell_region(fix, element, str(cell.row), str(cell.col)), str),
+                readable=maths and id(cell) in on_page,
             )
         )
     return out

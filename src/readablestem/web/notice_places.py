@@ -27,7 +27,7 @@ from urllib.parse import quote, urlencode
 from readablestem.core import inline, triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind, Notice
 from readablestem.pipeline import notices as notice_rules
-from readablestem.pipeline.text_pass import context_words, unclear_link_text, visible_text
+from readablestem.pipeline.text_pass import unclear_link, visible_text
 
 SNIPPET_CHARS = 70
 NAME_CHARS = 60
@@ -89,14 +89,13 @@ def readable(text: str) -> str:
 
 def unclear_links(element: Element) -> list[str]:
     """The text of each link in the element that says nothing on its own, as the text pass
-    judged it when it made the notice (`text_pass.unclear_link_text`)."""
+    judged it when it made the notice (`text_pass.unclear_link`)."""
     text = element.text or ""
     found = []
     for link in element.links:
         if link.kind in ("crossref", "typed"):
             continue  # not links of the file: the pass never judged their text
-        shown = visible_text(text, link.start, link.end)
-        if shown and unclear_link_text(shown, context_words(text, link.start, link.end)):
+        if shown := unclear_link(text, link.start, link.end):
             found.append(_shorten(shown, NAME_CHARS))
     return found
 

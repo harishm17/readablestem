@@ -48,6 +48,7 @@ of a stored result writes the same file.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
@@ -180,7 +181,8 @@ def _usable[S: (Link, ScriptRun, Run)](
     (the earliest wins)."""
 
     def inside(offset: int) -> bool:
-        return any(start < offset < end for start, end in markers)
+        before = bisect_left(markers, (offset,)) - 1  # the last marker that starts before it
+        return before >= 0 and offset < markers[before][1]
 
     out: list[S] = []
     for span in sorted(spans, key=lambda s: (s.start, s.end)):
@@ -295,7 +297,9 @@ def render_inline_text(
     out: list[str] = []
     done = 0
     for at, note in notes:  # the text up to each note, the note, the rest
-        upto = sum(1 for seg in segments if seg.end <= at)
+        upto = done
+        while upto < len(segments) and segments[upto].end <= at:
+            upto += 1
         out.append(_write(text, segments[done:upto], hrefs, kinds, link_attrs, tokens))
         out.append(note_inline(note, text, at))
         done = upto
@@ -462,39 +466,45 @@ def _segments(
     ):
         cuts |= {span.start, span.end}
     edges = sorted(cuts)
+    number = {edge: n for n, edge in enumerate(edges)}
+
+    def covering(spans: Sequence[Link | Run | ScriptRun]) -> list[int | None]:
+        """For each piece, which of `spans` covers it (the first one that does)."""
+        found: list[int | None] = [None] * len(edges)
+        for i, span in enumerate(spans):
+            for piece in range(number[span.start], number[span.end]):
+                if found[piece] is None:
+                    found[piece] = i
+        return found
+
+    linked, raised, deleted, token_at = map(covering, (links, scripts, struck, tokens))
+    line_end, written = map(covering, (line_ends, hand))
+    style_at = {kind: covering(styled.get(kind, ())) for kind in STYLE_TAGS}
+    starts, ends = {s for s, _ in picked}, {e for _, e in picked}
     segments = []
-    for start, end in pairwise(edges):
+    for n, (start, end) in enumerate(pairwise(edges)):
         maths = placed[start][1] if start in placed and placed[start][0] == end else None
-        link = next(
-            (i for i, k in enumerate(links) if k.start <= start and end <= k.end and maths is None),
-            None,
-        )
-        script = next(
-            (r.kind for r in scripts if r.start <= start and end <= r.end and maths is None), None
-        )
-        deleted = any(r.start <= start and end <= r.end for r in struck)
-        token = next(
-            (
-                i
-                for i, r in enumerate(tokens)
-                if r.start <= start and end <= r.end and maths is None
-            ),
-            None,
-        )
+        words = maths is None
+        script, token = raised[n], token_at[n] if words else None
         # A blank is written as it is: no style tag goes round it. (Nor `<code>` round maths.)
         styles = tuple(
             kind
-            for kind in STYLE_TAGS
-            if token is None
-            and (maths is None or kind != "code")
-            and any(r.start <= start and end <= r.end for r in styled.get(kind, ()))
+            for kind, covered in style_at.items()
+            if token is None and (words or kind != "code") and covered[n] is not None
         )
-        line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
-        written = any(r.start <= start and end <= r.end for r in hand)
-        edge = (any(start == s for s, _ in picked), any(end == e for _, e in picked))
         segments.append(
             _Segment(
-                start, end, maths, link, script, deleted, token, line_end, styles, written, edge
+                start,
+                end,
+                maths,
+                linked[n] if words else None,
+                scripts[script].kind if words and script is not None else None,
+                deleted[n] is not None,
+                token,
+                words and line_end[n] is not None,
+                styles,
+                written[n] is not None,
+                (start in starts, end in ends),
             )
         )
     return segments
